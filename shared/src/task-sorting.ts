@@ -104,6 +104,16 @@ const dueOrPastDue = (t: Task, today: Date, now: Date): boolean => {
 export const dueTimeHasPassed = (t: Task, now: Date): boolean =>
   !!t.dueTime && newSafeDateTime(t.due, t.dueTime) <= now
 
+// Predicted duration (timeFrame, minutes) under which a task counts as a
+// "quick win" — cheap enough that knocking it out early is worth it.
+export const QUICK_WIN_MINUTES = 5
+
+// True iff the task's predicted duration is known and under
+// QUICK_WIN_MINUTES. timeFrame 0 means "no estimate" (or a timekeeper
+// child whose time is tracked elsewhere) — that's unknown, not quick.
+export const isQuickWin = (t: Task): boolean =>
+  t.timeFrame > 0 && t.timeFrame < QUICK_WIN_MINUTES
+
 export const sortTasks = (
   tasks: Task[],
   today: Date,
@@ -141,6 +151,16 @@ export const sortTasks = (
     // deadline (flags #2–#4) still outranks "I started a timer on this
     // once."
     (t) => currentTimerSeconds(t, now) > 0,
+
+    // quick win — predicted duration under QUICK_WIN_MINUTES. Grab the
+    // cheap ones early. Same placement logic as the timer flag: it only
+    // reorders within a tier already set above (never pulls a
+    // not-yet-due task over a due one, never beats a due-time alarm or a
+    // strict deadline), and it sits just below the timer flag so a task
+    // you're already partway through still wins over starting a new one.
+    // Ahead of the recurrence heuristics: a 3-minute task is worth doing
+    // first even if it'll be back tomorrow.
+    (t) => isQuickWin(t),
 
     // completing this task means it won't come back for at least 2 days
     (t) => {

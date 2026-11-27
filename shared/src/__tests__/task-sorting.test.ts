@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   dueTimeHasPassed,
   findNextActionableSubtask,
+  isQuickWin,
   isActionableSubtask,
   isSnoozed,
   showsInTopTasks,
@@ -124,7 +125,10 @@ describe('sortTasks', () => {
         makeTask({ id: 'due-today', due: '2026-5-15' }),
       ]
       sortTasks(tasks, today)
-      expect(tasks.map((t) => t.id)).toEqual(['due-today', 'future-in-progress'])
+      expect(tasks.map((t) => t.id)).toEqual([
+        'due-today',
+        'future-in-progress',
+      ])
     })
 
     it('still lets logged time break ties among not-yet-due (can-do-early) tasks', () => {
@@ -168,6 +172,54 @@ describe('sortTasks', () => {
       ]
       sortTasks(tasks, today, now)
       expect(tasks.map((t) => t.id)).toEqual(['timed-passed', 'in-progress'])
+    })
+  })
+
+  describe('quick wins', () => {
+    it('a sub-5-minute task ranks above a longer one in the same tier, even if due later', () => {
+      const tasks = [
+        makeTask({ id: 'long-older', due: '2026-5-10', timeFrame: 30 }),
+        makeTask({ id: 'quick-newer', due: '2026-5-15', timeFrame: 3 }),
+      ]
+      sortTasks(tasks, today)
+      expect(tasks.map((t) => t.id)).toEqual(['quick-newer', 'long-older'])
+    })
+
+    it('does NOT let a not-yet-due quick task jump ahead of a due-today task', () => {
+      const tasks = [
+        makeTask({ id: 'future-quick', due: '2026-5-20', timeFrame: 2 }),
+        makeTask({ id: 'due-today', due: '2026-5-15', timeFrame: 60 }),
+      ]
+      sortTasks(tasks, today)
+      expect(tasks.map((t) => t.id)).toEqual(['due-today', 'future-quick'])
+    })
+
+    it('a strict deadline still outranks a quick win', () => {
+      const tasks = [
+        makeTask({ id: 'quick', due: '2026-5-15', timeFrame: 2 }),
+        makeTask({
+          id: 'strict',
+          due: '2026-5-15',
+          strictDeadline: true,
+          timeFrame: 60,
+        }),
+      ]
+      sortTasks(tasks, today)
+      expect(tasks.map((t) => t.id)).toEqual(['strict', 'quick'])
+    })
+
+    it('a task with logged timer time still outranks an untouched quick win', () => {
+      const tasks = [
+        makeTask({ id: 'quick', due: '2026-5-15', timeFrame: 2 }),
+        makeTask({
+          id: 'in-progress',
+          due: '2026-5-15',
+          timeFrame: 45,
+          timerAccumulatedSeconds: 300,
+        }),
+      ]
+      sortTasks(tasks, today)
+      expect(tasks.map((t) => t.id)).toEqual(['in-progress', 'quick'])
     })
   })
 
@@ -445,5 +497,21 @@ describe('showsInTopTasks', () => {
     const t = makeTask({ due: '2026-5-20' }) as Record<string, unknown>
     delete t.canDoEarly
     expect(showsInTopTasks(t as never, day)).toBe(true)
+  })
+})
+
+describe('isQuickWin', () => {
+  it('true under 5 minutes', () => {
+    expect(isQuickWin(makeTask({ timeFrame: 1 }))).toBe(true)
+    expect(isQuickWin(makeTask({ timeFrame: 4 }))).toBe(true)
+  })
+
+  it('false at exactly 5 minutes and above', () => {
+    expect(isQuickWin(makeTask({ timeFrame: 5 }))).toBe(false)
+    expect(isQuickWin(makeTask({ timeFrame: 30 }))).toBe(false)
+  })
+
+  it('false with no estimate (timeFrame 0)', () => {
+    expect(isQuickWin(makeTask({ timeFrame: 0 }))).toBe(false)
   })
 })
