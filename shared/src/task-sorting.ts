@@ -1,5 +1,6 @@
 import type { Task, SubTask } from './types'
 import { newSafeDate, newSafeDateTime, nextDueDate } from './helpers'
+import { currentTimerSeconds } from './timer-utils'
 
 const subtaskIsSnoozed = (s: SubTask) =>
   !!s.snooze && new Date(s.snooze) >= new Date()
@@ -127,6 +128,19 @@ export const sortTasks = (
 
     // strict deadline and due today or past due
     (t) => dueOrPastDue(t, today, now) && t.strictDeadline,
+
+    // has a current timer value — running or paused, any time already
+    // logged. You've already invested effort here, so resuming/finishing
+    // it outranks an equally-due task you haven't touched yet. This is
+    // NOT gated on dueOrPastDue: it also lets an in-progress can-do-early
+    // task rise above an untouched one in that same not-yet-due tier.
+    // But it's ungated the OTHER way too — it only ever breaks ties
+    // within a tier already fixed by the flags above it, so it can't let
+    // a not-yet-due task with logged time jump ahead of a due-today task
+    // (flag #3 already decided that), and a due-time alarm or a strict
+    // deadline (flags #2–#4) still outranks "I started a timer on this
+    // once."
+    (t) => currentTimerSeconds(t, now) > 0,
 
     // completing this task means it won't come back for at least 2 days
     (t) => {

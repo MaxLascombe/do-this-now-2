@@ -84,6 +84,93 @@ describe('sortTasks', () => {
     expect(tasks.map((t) => t.id)).toEqual(['short', 'long', 'no-time'])
   })
 
+  describe('timer value', () => {
+    it('a task with logged timer seconds ranks above an untouched one in the same tier', () => {
+      const tasks = [
+        makeTask({ id: 'untouched', due: '2026-5-15' }),
+        makeTask({
+          id: 'in-progress',
+          due: '2026-5-15',
+          timerAccumulatedSeconds: 120,
+        }),
+      ]
+      sortTasks(tasks, today)
+      expect(tasks.map((t) => t.id)).toEqual(['in-progress', 'untouched'])
+    })
+
+    it('counts a currently-RUNNING timer too, not just banked seconds', () => {
+      const now = new Date(2026, 4, 15, 9, 5)
+      const startedAt = new Date(2026, 4, 15, 9, 0)
+      const tasks = [
+        makeTask({ id: 'untouched', due: '2026-5-15' }),
+        makeTask({
+          id: 'running',
+          due: '2026-5-15',
+          timerStartedAt: startedAt,
+          timerAccumulatedSeconds: 0,
+        }),
+      ]
+      sortTasks(tasks, today, now)
+      expect(tasks.map((t) => t.id)).toEqual(['running', 'untouched'])
+    })
+
+    it('does NOT let a not-yet-due task with logged time jump ahead of a due-today task', () => {
+      const tasks = [
+        makeTask({
+          id: 'future-in-progress',
+          due: '2026-5-20',
+          timerAccumulatedSeconds: 600,
+        }),
+        makeTask({ id: 'due-today', due: '2026-5-15' }),
+      ]
+      sortTasks(tasks, today)
+      expect(tasks.map((t) => t.id)).toEqual(['due-today', 'future-in-progress'])
+    })
+
+    it('still lets logged time break ties among not-yet-due (can-do-early) tasks', () => {
+      const tasks = [
+        makeTask({ id: 'future-untouched', due: '2026-5-20' }),
+        makeTask({
+          id: 'future-in-progress',
+          due: '2026-5-20',
+          timerAccumulatedSeconds: 600,
+        }),
+      ]
+      sortTasks(tasks, today)
+      expect(tasks.map((t) => t.id)).toEqual([
+        'future-in-progress',
+        'future-untouched',
+      ])
+    })
+
+    it('a strict deadline with no timer still outranks a non-strict task with logged time', () => {
+      const tasks = [
+        makeTask({
+          id: 'in-progress',
+          due: '2026-5-15',
+          timerAccumulatedSeconds: 600,
+        }),
+        makeTask({ id: 'strict', due: '2026-5-15', strictDeadline: true }),
+      ]
+      sortTasks(tasks, today)
+      expect(tasks.map((t) => t.id)).toEqual(['strict', 'in-progress'])
+    })
+
+    it('a passed due-time with no timer still outranks a generic due-today task with logged time', () => {
+      const now = new Date(2026, 4, 15, 9, 0)
+      const tasks = [
+        makeTask({
+          id: 'in-progress',
+          due: '2026-5-15',
+          timerAccumulatedSeconds: 600,
+        }),
+        makeTask({ id: 'timed-passed', due: '2026-5-15', dueTime: '04:00' }),
+      ]
+      sortTasks(tasks, today, now)
+      expect(tasks.map((t) => t.id)).toEqual(['timed-passed', 'in-progress'])
+    })
+  })
+
   describe('dueTime', () => {
     // 2026-05-15 09:00 local
     const now = new Date(2026, 4, 15, 9, 0)
