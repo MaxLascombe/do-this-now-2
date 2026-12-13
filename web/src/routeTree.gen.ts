@@ -9,50 +9,40 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as StatsRouteImport } from './routes/stats'
-import { Route as SettingsRouteImport } from './routes/settings'
-import { Route as NewTaskRouteImport } from './routes/new-task'
-import { Route as HistoryRouteImport } from './routes/history'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as HistoryRouteImport } from './routes/history'
+import { Route as NewTaskRouteImport } from './routes/new-task'
+import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as StatsRouteImport } from './routes/stats'
+import { Route as ApiEventsRouteImport } from './routes/api/events'
+import { Route as ApiSelectionRouteImport } from './routes/api/selection'
+import { Route as ApiSettingsRouteImport } from './routes/api/settings'
+import { Route as ApiStatsRouteImport } from './routes/api/stats'
+import { Route as ApiTasksRouteImport } from './routes/api/tasks'
 import { Route as TasksIndexRouteImport } from './routes/tasks.index'
 import { Route as TasksIdRouteImport } from './routes/tasks.$id'
-import { Route as ApiTasksRouteImport } from './routes/api/tasks'
-import { Route as ApiStatsRouteImport } from './routes/api/stats'
-import { Route as ApiSettingsRouteImport } from './routes/api/settings'
-import { Route as ApiSelectionRouteImport } from './routes/api/selection'
-import { Route as ApiEventsRouteImport } from './routes/api/events'
+import { Route as ApiAdminBackfillEmojisRouteImport } from './routes/api/admin/backfill-emojis'
+import { Route as ApiHistoryDateRouteImport } from './routes/api/history.$date'
+import { Route as ApiLockscreenDeviceRouteImport } from './routes/api/lockscreen.device'
+import { Route as ApiLockscreenProgressRouteImport } from './routes/api/lockscreen.progress'
+import { Route as ApiLockscreenPushTokenRouteImport } from './routes/api/lockscreen.push-token'
+import { Route as ApiLockscreenTimerRouteImport } from './routes/api/lockscreen.timer'
+import { Route as ApiProgressRecapRouteImport } from './routes/api/progress.recap'
+import { Route as ApiProgressTodayRouteImport } from './routes/api/progress.today'
+import { Route as ApiTasksIdRouteImport } from './routes/api/tasks.$id'
+import { Route as ApiTasksSnoozeManyRouteImport } from './routes/api/tasks.snooze-many'
+import { Route as ApiTasksSuggestEmojisRouteImport } from './routes/api/tasks.suggest-emojis'
 import { Route as TasksIdIndexRouteImport } from './routes/tasks.$id.index'
 import { Route as TasksIdEditRouteImport } from './routes/tasks.$id.edit'
-import { Route as ApiTasksSuggestEmojisRouteImport } from './routes/api/tasks.suggest-emojis'
-import { Route as ApiTasksSnoozeManyRouteImport } from './routes/api/tasks.snooze-many'
-import { Route as ApiTasksIdRouteImport } from './routes/api/tasks.$id'
-import { Route as ApiProgressTodayRouteImport } from './routes/api/progress.today'
-import { Route as ApiProgressRecapRouteImport } from './routes/api/progress.recap'
-import { Route as ApiLockscreenTimerRouteImport } from './routes/api/lockscreen.timer'
-import { Route as ApiLockscreenPushTokenRouteImport } from './routes/api/lockscreen.push-token'
-import { Route as ApiLockscreenProgressRouteImport } from './routes/api/lockscreen.progress'
-import { Route as ApiLockscreenDeviceRouteImport } from './routes/api/lockscreen.device'
-import { Route as ApiHistoryDateRouteImport } from './routes/api/history.$date'
-import { Route as ApiAdminBackfillEmojisRouteImport } from './routes/api/admin/backfill-emojis'
-import { Route as ApiTasksIdUnsnoozeRouteImport } from './routes/api/tasks.$id.unsnooze'
-import { Route as ApiTasksIdTimerRouteImport } from './routes/api/tasks.$id.timer'
-import { Route as ApiTasksIdSnoozeRouteImport } from './routes/api/tasks.$id.snooze'
-import { Route as ApiTasksIdCompleteRouteImport } from './routes/api/tasks.$id.complete'
 import { Route as ApiHistoryIdUndoRouteImport } from './routes/api/history.$id.undo'
+import { Route as ApiTasksIdCompleteRouteImport } from './routes/api/tasks.$id.complete'
+import { Route as ApiTasksIdSnoozeRouteImport } from './routes/api/tasks.$id.snooze'
+import { Route as ApiTasksIdTimerRouteImport } from './routes/api/tasks.$id.timer'
+import { Route as ApiTasksIdUnsnoozeRouteImport } from './routes/api/tasks.$id.unsnooze'
 
-const StatsRoute = StatsRouteImport.update({
-  id: '/stats',
-  path: '/stats',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SettingsRoute = SettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const NewTaskRoute = NewTaskRouteImport.update({
-  id: '/new-task',
-  path: '/new-task',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HistoryRoute = HistoryRouteImport.update({
@@ -60,9 +50,44 @@ const HistoryRoute = HistoryRouteImport.update({
   path: '/history',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const NewTaskRoute = NewTaskRouteImport.update({
+  id: '/new-task',
+  path: '/new-task',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StatsRoute = StatsRouteImport.update({
+  id: '/stats',
+  path: '/stats',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiEventsRoute = ApiEventsRouteImport.update({
+  id: '/api/events',
+  path: '/api/events',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSelectionRoute = ApiSelectionRouteImport.update({
+  id: '/api/selection',
+  path: '/api/selection',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSettingsRoute = ApiSettingsRouteImport.update({
+  id: '/api/settings',
+  path: '/api/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiStatsRoute = ApiStatsRouteImport.update({
+  id: '/api/stats',
+  path: '/api/stats',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTasksRoute = ApiTasksRouteImport.update({
+  id: '/api/tasks',
+  path: '/api/tasks',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TasksIndexRoute = TasksIndexRouteImport.update({
@@ -75,30 +100,60 @@ const TasksIdRoute = TasksIdRouteImport.update({
   path: '/tasks/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiTasksRoute = ApiTasksRouteImport.update({
-  id: '/api/tasks',
-  path: '/api/tasks',
+const ApiAdminBackfillEmojisRoute = ApiAdminBackfillEmojisRouteImport.update({
+  id: '/api/admin/backfill-emojis',
+  path: '/api/admin/backfill-emojis',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiStatsRoute = ApiStatsRouteImport.update({
-  id: '/api/stats',
-  path: '/api/stats',
+const ApiHistoryDateRoute = ApiHistoryDateRouteImport.update({
+  id: '/api/history/$date',
+  path: '/api/history/$date',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiSettingsRoute = ApiSettingsRouteImport.update({
-  id: '/api/settings',
-  path: '/api/settings',
+const ApiLockscreenDeviceRoute = ApiLockscreenDeviceRouteImport.update({
+  id: '/api/lockscreen/device',
+  path: '/api/lockscreen/device',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiSelectionRoute = ApiSelectionRouteImport.update({
-  id: '/api/selection',
-  path: '/api/selection',
+const ApiLockscreenProgressRoute = ApiLockscreenProgressRouteImport.update({
+  id: '/api/lockscreen/progress',
+  path: '/api/lockscreen/progress',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiEventsRoute = ApiEventsRouteImport.update({
-  id: '/api/events',
-  path: '/api/events',
+const ApiLockscreenPushTokenRoute = ApiLockscreenPushTokenRouteImport.update({
+  id: '/api/lockscreen/push-token',
+  path: '/api/lockscreen/push-token',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ApiLockscreenTimerRoute = ApiLockscreenTimerRouteImport.update({
+  id: '/api/lockscreen/timer',
+  path: '/api/lockscreen/timer',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiProgressRecapRoute = ApiProgressRecapRouteImport.update({
+  id: '/api/progress/recap',
+  path: '/api/progress/recap',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiProgressTodayRoute = ApiProgressTodayRouteImport.update({
+  id: '/api/progress/today',
+  path: '/api/progress/today',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTasksIdRoute = ApiTasksIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => ApiTasksRoute,
+} as any)
+const ApiTasksSnoozeManyRoute = ApiTasksSnoozeManyRouteImport.update({
+  id: '/snooze-many',
+  path: '/snooze-many',
+  getParentRoute: () => ApiTasksRoute,
+} as any)
+const ApiTasksSuggestEmojisRoute = ApiTasksSuggestEmojisRouteImport.update({
+  id: '/suggest-emojis',
+  path: '/suggest-emojis',
+  getParentRoute: () => ApiTasksRoute,
 } as any)
 const TasksIdIndexRoute = TasksIdIndexRouteImport.update({
   id: '/',
@@ -110,69 +165,14 @@ const TasksIdEditRoute = TasksIdEditRouteImport.update({
   path: '/edit',
   getParentRoute: () => TasksIdRoute,
 } as any)
-const ApiTasksSuggestEmojisRoute = ApiTasksSuggestEmojisRouteImport.update({
-  id: '/suggest-emojis',
-  path: '/suggest-emojis',
-  getParentRoute: () => ApiTasksRoute,
-} as any)
-const ApiTasksSnoozeManyRoute = ApiTasksSnoozeManyRouteImport.update({
-  id: '/snooze-many',
-  path: '/snooze-many',
-  getParentRoute: () => ApiTasksRoute,
-} as any)
-const ApiTasksIdRoute = ApiTasksIdRouteImport.update({
-  id: '/$id',
-  path: '/$id',
-  getParentRoute: () => ApiTasksRoute,
-} as any)
-const ApiProgressTodayRoute = ApiProgressTodayRouteImport.update({
-  id: '/api/progress/today',
-  path: '/api/progress/today',
+const ApiHistoryIdUndoRoute = ApiHistoryIdUndoRouteImport.update({
+  id: '/api/history/$id/undo',
+  path: '/api/history/$id/undo',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiProgressRecapRoute = ApiProgressRecapRouteImport.update({
-  id: '/api/progress/recap',
-  path: '/api/progress/recap',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiLockscreenTimerRoute = ApiLockscreenTimerRouteImport.update({
-  id: '/api/lockscreen/timer',
-  path: '/api/lockscreen/timer',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiLockscreenPushTokenRoute = ApiLockscreenPushTokenRouteImport.update({
-  id: '/api/lockscreen/push-token',
-  path: '/api/lockscreen/push-token',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiLockscreenProgressRoute = ApiLockscreenProgressRouteImport.update({
-  id: '/api/lockscreen/progress',
-  path: '/api/lockscreen/progress',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiLockscreenDeviceRoute = ApiLockscreenDeviceRouteImport.update({
-  id: '/api/lockscreen/device',
-  path: '/api/lockscreen/device',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiHistoryDateRoute = ApiHistoryDateRouteImport.update({
-  id: '/api/history/$date',
-  path: '/api/history/$date',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiAdminBackfillEmojisRoute = ApiAdminBackfillEmojisRouteImport.update({
-  id: '/api/admin/backfill-emojis',
-  path: '/api/admin/backfill-emojis',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiTasksIdUnsnoozeRoute = ApiTasksIdUnsnoozeRouteImport.update({
-  id: '/unsnooze',
-  path: '/unsnooze',
-  getParentRoute: () => ApiTasksIdRoute,
-} as any)
-const ApiTasksIdTimerRoute = ApiTasksIdTimerRouteImport.update({
-  id: '/timer',
-  path: '/timer',
+const ApiTasksIdCompleteRoute = ApiTasksIdCompleteRouteImport.update({
+  id: '/complete',
+  path: '/complete',
   getParentRoute: () => ApiTasksIdRoute,
 } as any)
 const ApiTasksIdSnoozeRoute = ApiTasksIdSnoozeRouteImport.update({
@@ -180,15 +180,15 @@ const ApiTasksIdSnoozeRoute = ApiTasksIdSnoozeRouteImport.update({
   path: '/snooze',
   getParentRoute: () => ApiTasksIdRoute,
 } as any)
-const ApiTasksIdCompleteRoute = ApiTasksIdCompleteRouteImport.update({
-  id: '/complete',
-  path: '/complete',
+const ApiTasksIdTimerRoute = ApiTasksIdTimerRouteImport.update({
+  id: '/timer',
+  path: '/timer',
   getParentRoute: () => ApiTasksIdRoute,
 } as any)
-const ApiHistoryIdUndoRoute = ApiHistoryIdUndoRouteImport.update({
-  id: '/api/history/$id/undo',
-  path: '/api/history/$id/undo',
-  getParentRoute: () => rootRouteImport,
+const ApiTasksIdUnsnoozeRoute = ApiTasksIdUnsnoozeRouteImport.update({
+  id: '/unsnooze',
+  path: '/unsnooze',
+  getParentRoute: () => ApiTasksIdRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -411,25 +411,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/stats': {
-      id: '/stats'
-      path: '/stats'
-      fullPath: '/stats'
-      preLoaderRoute: typeof StatsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/settings': {
-      id: '/settings'
-      path: '/settings'
-      fullPath: '/settings'
-      preLoaderRoute: typeof SettingsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/new-task': {
-      id: '/new-task'
-      path: '/new-task'
-      fullPath: '/new-task'
-      preLoaderRoute: typeof NewTaskRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/history': {
@@ -439,11 +425,60 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HistoryRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/new-task': {
+      id: '/new-task'
+      path: '/new-task'
+      fullPath: '/new-task'
+      preLoaderRoute: typeof NewTaskRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/stats': {
+      id: '/stats'
+      path: '/stats'
+      fullPath: '/stats'
+      preLoaderRoute: typeof StatsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/events': {
+      id: '/api/events'
+      path: '/api/events'
+      fullPath: '/api/events'
+      preLoaderRoute: typeof ApiEventsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/selection': {
+      id: '/api/selection'
+      path: '/api/selection'
+      fullPath: '/api/selection'
+      preLoaderRoute: typeof ApiSelectionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/settings': {
+      id: '/api/settings'
+      path: '/api/settings'
+      fullPath: '/api/settings'
+      preLoaderRoute: typeof ApiSettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/stats': {
+      id: '/api/stats'
+      path: '/api/stats'
+      fullPath: '/api/stats'
+      preLoaderRoute: typeof ApiStatsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/tasks': {
+      id: '/api/tasks'
+      path: '/api/tasks'
+      fullPath: '/api/tasks'
+      preLoaderRoute: typeof ApiTasksRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/tasks/': {
@@ -460,40 +495,82 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TasksIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/tasks': {
-      id: '/api/tasks'
-      path: '/api/tasks'
-      fullPath: '/api/tasks'
-      preLoaderRoute: typeof ApiTasksRouteImport
+    '/api/admin/backfill-emojis': {
+      id: '/api/admin/backfill-emojis'
+      path: '/api/admin/backfill-emojis'
+      fullPath: '/api/admin/backfill-emojis'
+      preLoaderRoute: typeof ApiAdminBackfillEmojisRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/stats': {
-      id: '/api/stats'
-      path: '/api/stats'
-      fullPath: '/api/stats'
-      preLoaderRoute: typeof ApiStatsRouteImport
+    '/api/history/$date': {
+      id: '/api/history/$date'
+      path: '/api/history/$date'
+      fullPath: '/api/history/$date'
+      preLoaderRoute: typeof ApiHistoryDateRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/settings': {
-      id: '/api/settings'
-      path: '/api/settings'
-      fullPath: '/api/settings'
-      preLoaderRoute: typeof ApiSettingsRouteImport
+    '/api/lockscreen/device': {
+      id: '/api/lockscreen/device'
+      path: '/api/lockscreen/device'
+      fullPath: '/api/lockscreen/device'
+      preLoaderRoute: typeof ApiLockscreenDeviceRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/selection': {
-      id: '/api/selection'
-      path: '/api/selection'
-      fullPath: '/api/selection'
-      preLoaderRoute: typeof ApiSelectionRouteImport
+    '/api/lockscreen/progress': {
+      id: '/api/lockscreen/progress'
+      path: '/api/lockscreen/progress'
+      fullPath: '/api/lockscreen/progress'
+      preLoaderRoute: typeof ApiLockscreenProgressRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/events': {
-      id: '/api/events'
-      path: '/api/events'
-      fullPath: '/api/events'
-      preLoaderRoute: typeof ApiEventsRouteImport
+    '/api/lockscreen/push-token': {
+      id: '/api/lockscreen/push-token'
+      path: '/api/lockscreen/push-token'
+      fullPath: '/api/lockscreen/push-token'
+      preLoaderRoute: typeof ApiLockscreenPushTokenRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/api/lockscreen/timer': {
+      id: '/api/lockscreen/timer'
+      path: '/api/lockscreen/timer'
+      fullPath: '/api/lockscreen/timer'
+      preLoaderRoute: typeof ApiLockscreenTimerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/progress/recap': {
+      id: '/api/progress/recap'
+      path: '/api/progress/recap'
+      fullPath: '/api/progress/recap'
+      preLoaderRoute: typeof ApiProgressRecapRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/progress/today': {
+      id: '/api/progress/today'
+      path: '/api/progress/today'
+      fullPath: '/api/progress/today'
+      preLoaderRoute: typeof ApiProgressTodayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/tasks/$id': {
+      id: '/api/tasks/$id'
+      path: '/$id'
+      fullPath: '/api/tasks/$id'
+      preLoaderRoute: typeof ApiTasksIdRouteImport
+      parentRoute: typeof ApiTasksRoute
+    }
+    '/api/tasks/snooze-many': {
+      id: '/api/tasks/snooze-many'
+      path: '/snooze-many'
+      fullPath: '/api/tasks/snooze-many'
+      preLoaderRoute: typeof ApiTasksSnoozeManyRouteImport
+      parentRoute: typeof ApiTasksRoute
+    }
+    '/api/tasks/suggest-emojis': {
+      id: '/api/tasks/suggest-emojis'
+      path: '/suggest-emojis'
+      fullPath: '/api/tasks/suggest-emojis'
+      preLoaderRoute: typeof ApiTasksSuggestEmojisRouteImport
+      parentRoute: typeof ApiTasksRoute
     }
     '/tasks/$id/': {
       id: '/tasks/$id/'
@@ -509,95 +586,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TasksIdEditRouteImport
       parentRoute: typeof TasksIdRoute
     }
-    '/api/tasks/suggest-emojis': {
-      id: '/api/tasks/suggest-emojis'
-      path: '/suggest-emojis'
-      fullPath: '/api/tasks/suggest-emojis'
-      preLoaderRoute: typeof ApiTasksSuggestEmojisRouteImport
-      parentRoute: typeof ApiTasksRoute
-    }
-    '/api/tasks/snooze-many': {
-      id: '/api/tasks/snooze-many'
-      path: '/snooze-many'
-      fullPath: '/api/tasks/snooze-many'
-      preLoaderRoute: typeof ApiTasksSnoozeManyRouteImport
-      parentRoute: typeof ApiTasksRoute
-    }
-    '/api/tasks/$id': {
-      id: '/api/tasks/$id'
-      path: '/$id'
-      fullPath: '/api/tasks/$id'
-      preLoaderRoute: typeof ApiTasksIdRouteImport
-      parentRoute: typeof ApiTasksRoute
-    }
-    '/api/progress/today': {
-      id: '/api/progress/today'
-      path: '/api/progress/today'
-      fullPath: '/api/progress/today'
-      preLoaderRoute: typeof ApiProgressTodayRouteImport
+    '/api/history/$id/undo': {
+      id: '/api/history/$id/undo'
+      path: '/api/history/$id/undo'
+      fullPath: '/api/history/$id/undo'
+      preLoaderRoute: typeof ApiHistoryIdUndoRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/progress/recap': {
-      id: '/api/progress/recap'
-      path: '/api/progress/recap'
-      fullPath: '/api/progress/recap'
-      preLoaderRoute: typeof ApiProgressRecapRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/lockscreen/timer': {
-      id: '/api/lockscreen/timer'
-      path: '/api/lockscreen/timer'
-      fullPath: '/api/lockscreen/timer'
-      preLoaderRoute: typeof ApiLockscreenTimerRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/lockscreen/push-token': {
-      id: '/api/lockscreen/push-token'
-      path: '/api/lockscreen/push-token'
-      fullPath: '/api/lockscreen/push-token'
-      preLoaderRoute: typeof ApiLockscreenPushTokenRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/lockscreen/progress': {
-      id: '/api/lockscreen/progress'
-      path: '/api/lockscreen/progress'
-      fullPath: '/api/lockscreen/progress'
-      preLoaderRoute: typeof ApiLockscreenProgressRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/lockscreen/device': {
-      id: '/api/lockscreen/device'
-      path: '/api/lockscreen/device'
-      fullPath: '/api/lockscreen/device'
-      preLoaderRoute: typeof ApiLockscreenDeviceRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/history/$date': {
-      id: '/api/history/$date'
-      path: '/api/history/$date'
-      fullPath: '/api/history/$date'
-      preLoaderRoute: typeof ApiHistoryDateRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/admin/backfill-emojis': {
-      id: '/api/admin/backfill-emojis'
-      path: '/api/admin/backfill-emojis'
-      fullPath: '/api/admin/backfill-emojis'
-      preLoaderRoute: typeof ApiAdminBackfillEmojisRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/tasks/$id/unsnooze': {
-      id: '/api/tasks/$id/unsnooze'
-      path: '/unsnooze'
-      fullPath: '/api/tasks/$id/unsnooze'
-      preLoaderRoute: typeof ApiTasksIdUnsnoozeRouteImport
-      parentRoute: typeof ApiTasksIdRoute
-    }
-    '/api/tasks/$id/timer': {
-      id: '/api/tasks/$id/timer'
-      path: '/timer'
-      fullPath: '/api/tasks/$id/timer'
-      preLoaderRoute: typeof ApiTasksIdTimerRouteImport
+    '/api/tasks/$id/complete': {
+      id: '/api/tasks/$id/complete'
+      path: '/complete'
+      fullPath: '/api/tasks/$id/complete'
+      preLoaderRoute: typeof ApiTasksIdCompleteRouteImport
       parentRoute: typeof ApiTasksIdRoute
     }
     '/api/tasks/$id/snooze': {
@@ -607,19 +607,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTasksIdSnoozeRouteImport
       parentRoute: typeof ApiTasksIdRoute
     }
-    '/api/tasks/$id/complete': {
-      id: '/api/tasks/$id/complete'
-      path: '/complete'
-      fullPath: '/api/tasks/$id/complete'
-      preLoaderRoute: typeof ApiTasksIdCompleteRouteImport
+    '/api/tasks/$id/timer': {
+      id: '/api/tasks/$id/timer'
+      path: '/timer'
+      fullPath: '/api/tasks/$id/timer'
+      preLoaderRoute: typeof ApiTasksIdTimerRouteImport
       parentRoute: typeof ApiTasksIdRoute
     }
-    '/api/history/$id/undo': {
-      id: '/api/history/$id/undo'
-      path: '/api/history/$id/undo'
-      fullPath: '/api/history/$id/undo'
-      preLoaderRoute: typeof ApiHistoryIdUndoRouteImport
-      parentRoute: typeof rootRouteImport
+    '/api/tasks/$id/unsnooze': {
+      id: '/api/tasks/$id/unsnooze'
+      path: '/unsnooze'
+      fullPath: '/api/tasks/$id/unsnooze'
+      preLoaderRoute: typeof ApiTasksIdUnsnoozeRouteImport
+      parentRoute: typeof ApiTasksIdRoute
     }
   }
 }
