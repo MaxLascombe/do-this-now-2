@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
+import type { ErrorComponentProps } from '@tanstack/react-router'
 
-export function ErrorBoundary({ reset }: { error: Error; reset: () => void }) {
+export function ErrorBoundary({ reset }: ErrorComponentProps) {
   return (
     <div className="flex min-h-screen w-screen flex-col items-center justify-center gap-6 px-6 text-center">
       <div className="font-mono text-[10px] tracking-[0.4em] text-zinc-500 uppercase">
