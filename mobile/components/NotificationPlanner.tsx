@@ -1,6 +1,7 @@
 import {
   useAllTasks,
   useProgressToday,
+  useSelection,
   useSettings,
 } from '@dtn/shared/queries'
 import { useEffect, useRef } from 'react'
@@ -16,6 +17,14 @@ export function NotificationPlanner() {
   const tasks = useAllTasks()
   const progress = useProgressToday()
   const settings = useSettings()
+  const selection = useSelection()
+  // Only the parts that move the schedule — not every 3s poll's new object.
+  const between = selection.data?.selectedTaskId
+    ? null
+    : (selection.data?.between ?? null)
+  const betweenKey = between
+    ? `${String(between.startedAt)}|${between.accumulatedSeconds}`
+    : ''
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const replan = () => {
@@ -27,6 +36,7 @@ export function NotificationPlanner() {
           progress: progress.data,
           settings: settings.data,
           toggles,
+          between,
         }).catch((err) => console.warn('notification replan failed', err)),
       )
     }, 1500)
@@ -35,7 +45,7 @@ export function NotificationPlanner() {
   // Data-driven replans, debounced — mutations invalidate these queries, so
   // every completion/snooze/edit reflows the schedule shortly after.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(replan, [tasks.data, progress.data, settings.data])
+  useEffect(replan, [tasks.data, progress.data, settings.data, betweenKey])
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {

@@ -29,6 +29,7 @@ import { Route as ApiLockscreenPushTokenRouteImport } from './routes/api/lockscr
 import { Route as ApiLockscreenTimerRouteImport } from './routes/api/lockscreen.timer'
 import { Route as ApiProgressRecapRouteImport } from './routes/api/progress.recap'
 import { Route as ApiProgressTodayRouteImport } from './routes/api/progress.today'
+import { Route as ApiSelectionBetweenRouteImport } from './routes/api/selection.between'
 import { Route as ApiTasksIdRouteImport } from './routes/api/tasks.$id'
 import { Route as ApiTasksSnoozeManyRouteImport } from './routes/api/tasks.snooze-many'
 import { Route as ApiTasksSuggestEmojisRouteImport } from './routes/api/tasks.suggest-emojis'
@@ -140,6 +141,11 @@ const ApiProgressTodayRoute = ApiProgressTodayRouteImport.update({
   path: '/api/progress/today',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSelectionBetweenRoute = ApiSelectionBetweenRouteImport.update({
+  id: '/between',
+  path: '/between',
+  getParentRoute: () => ApiSelectionRoute,
+} as any)
 const ApiTasksIdRoute = ApiTasksIdRouteImport.update({
   id: '/$id',
   path: '/$id',
@@ -198,7 +204,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/stats': typeof StatsRoute
   '/api/events': typeof ApiEventsRoute
-  '/api/selection': typeof ApiSelectionRoute
+  '/api/selection': typeof ApiSelectionRouteWithChildren
   '/api/settings': typeof ApiSettingsRoute
   '/api/stats': typeof ApiStatsRoute
   '/api/tasks': typeof ApiTasksRouteWithChildren
@@ -212,6 +218,7 @@ export interface FileRoutesByFullPath {
   '/api/lockscreen/timer': typeof ApiLockscreenTimerRoute
   '/api/progress/recap': typeof ApiProgressRecapRoute
   '/api/progress/today': typeof ApiProgressTodayRoute
+  '/api/selection/between': typeof ApiSelectionBetweenRoute
   '/api/tasks/$id': typeof ApiTasksIdRouteWithChildren
   '/api/tasks/snooze-many': typeof ApiTasksSnoozeManyRoute
   '/api/tasks/suggest-emojis': typeof ApiTasksSuggestEmojisRoute
@@ -230,7 +237,7 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/stats': typeof StatsRoute
   '/api/events': typeof ApiEventsRoute
-  '/api/selection': typeof ApiSelectionRoute
+  '/api/selection': typeof ApiSelectionRouteWithChildren
   '/api/settings': typeof ApiSettingsRoute
   '/api/stats': typeof ApiStatsRoute
   '/api/tasks': typeof ApiTasksRouteWithChildren
@@ -243,6 +250,7 @@ export interface FileRoutesByTo {
   '/api/lockscreen/timer': typeof ApiLockscreenTimerRoute
   '/api/progress/recap': typeof ApiProgressRecapRoute
   '/api/progress/today': typeof ApiProgressTodayRoute
+  '/api/selection/between': typeof ApiSelectionBetweenRoute
   '/api/tasks/$id': typeof ApiTasksIdRouteWithChildren
   '/api/tasks/snooze-many': typeof ApiTasksSnoozeManyRoute
   '/api/tasks/suggest-emojis': typeof ApiTasksSuggestEmojisRoute
@@ -262,7 +270,7 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/stats': typeof StatsRoute
   '/api/events': typeof ApiEventsRoute
-  '/api/selection': typeof ApiSelectionRoute
+  '/api/selection': typeof ApiSelectionRouteWithChildren
   '/api/settings': typeof ApiSettingsRoute
   '/api/stats': typeof ApiStatsRoute
   '/api/tasks': typeof ApiTasksRouteWithChildren
@@ -276,6 +284,7 @@ export interface FileRoutesById {
   '/api/lockscreen/timer': typeof ApiLockscreenTimerRoute
   '/api/progress/recap': typeof ApiProgressRecapRoute
   '/api/progress/today': typeof ApiProgressTodayRoute
+  '/api/selection/between': typeof ApiSelectionBetweenRoute
   '/api/tasks/$id': typeof ApiTasksIdRouteWithChildren
   '/api/tasks/snooze-many': typeof ApiTasksSnoozeManyRoute
   '/api/tasks/suggest-emojis': typeof ApiTasksSuggestEmojisRoute
@@ -310,6 +319,7 @@ export interface FileRouteTypes {
     | '/api/lockscreen/timer'
     | '/api/progress/recap'
     | '/api/progress/today'
+    | '/api/selection/between'
     | '/api/tasks/$id'
     | '/api/tasks/snooze-many'
     | '/api/tasks/suggest-emojis'
@@ -341,6 +351,7 @@ export interface FileRouteTypes {
     | '/api/lockscreen/timer'
     | '/api/progress/recap'
     | '/api/progress/today'
+    | '/api/selection/between'
     | '/api/tasks/$id'
     | '/api/tasks/snooze-many'
     | '/api/tasks/suggest-emojis'
@@ -373,6 +384,7 @@ export interface FileRouteTypes {
     | '/api/lockscreen/timer'
     | '/api/progress/recap'
     | '/api/progress/today'
+    | '/api/selection/between'
     | '/api/tasks/$id'
     | '/api/tasks/snooze-many'
     | '/api/tasks/suggest-emojis'
@@ -392,7 +404,7 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   StatsRoute: typeof StatsRoute
   ApiEventsRoute: typeof ApiEventsRoute
-  ApiSelectionRoute: typeof ApiSelectionRoute
+  ApiSelectionRoute: typeof ApiSelectionRouteWithChildren
   ApiSettingsRoute: typeof ApiSettingsRoute
   ApiStatsRoute: typeof ApiStatsRoute
   ApiTasksRoute: typeof ApiTasksRouteWithChildren
@@ -551,6 +563,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiProgressTodayRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/selection/between': {
+      id: '/api/selection/between'
+      path: '/between'
+      fullPath: '/api/selection/between'
+      preLoaderRoute: typeof ApiSelectionBetweenRouteImport
+      parentRoute: typeof ApiSelectionRoute
+    }
     '/api/tasks/$id': {
       id: '/api/tasks/$id'
       path: '/$id'
@@ -624,6 +643,18 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface ApiSelectionRouteChildren {
+  ApiSelectionBetweenRoute: typeof ApiSelectionBetweenRoute
+}
+
+const ApiSelectionRouteChildren: ApiSelectionRouteChildren = {
+  ApiSelectionBetweenRoute: ApiSelectionBetweenRoute,
+}
+
+const ApiSelectionRouteWithChildren = ApiSelectionRoute._addFileChildren(
+  ApiSelectionRouteChildren,
+)
+
 interface ApiTasksIdRouteChildren {
   ApiTasksIdCompleteRoute: typeof ApiTasksIdCompleteRoute
   ApiTasksIdSnoozeRoute: typeof ApiTasksIdSnoozeRoute
@@ -678,7 +709,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   StatsRoute: StatsRoute,
   ApiEventsRoute: ApiEventsRoute,
-  ApiSelectionRoute: ApiSelectionRoute,
+  ApiSelectionRoute: ApiSelectionRouteWithChildren,
   ApiSettingsRoute: ApiSettingsRoute,
   ApiStatsRoute: ApiStatsRoute,
   ApiTasksRoute: ApiTasksRouteWithChildren,

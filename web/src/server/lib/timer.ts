@@ -1,11 +1,13 @@
 import { and, eq, isNotNull, ne } from 'drizzle-orm'
 
-import { tasks } from '@dtn/shared/schema'
+import { tasks, userState } from '@dtn/shared/schema'
 import { isSnoozed } from '@dtn/shared/task-sorting'
 import { ceilTaskTime } from '@dtn/shared/timer-utils'
 import { db } from '../../db'
+import { addToBetweenTx, applyBetweenActionTx, takeBetweenTx } from './between'
 import { syncLockScreenSoon } from './lockscreen'
 import { setSelectionTx } from './selection'
+import type { BetweenAction, BetweenState } from '@dtn/shared/between'
 import type { Task } from '@dtn/shared/schema'
 
 export type TimerAction = (
@@ -68,10 +70,10 @@ async function resolveTimerTarget(
 // Pause any other timers currently running for this user, banking their
 // elapsed time. Runs on the caller's transaction so a failure aborts the
 // enclosing start.
-async function pauseOtherRunningTimers(
+export async function pauseOtherRunningTimers(
   conn: Conn,
   userId: string,
-  exceptId: string,
+  exceptId: string | null,
   now: Date,
 ): Promise<void> {
   const running = await conn
@@ -80,7 +82,7 @@ async function pauseOtherRunningTimers(
     .where(
       and(
         eq(tasks.userId, userId),
-        ne(tasks.id, exceptId),
+        exceptId ? ne(tasks.id, exceptId) : undefined,
         isNotNull(tasks.timerStartedAt),
       ),
     )
@@ -126,6 +128,68 @@ export async function pauseTimerTx(
     .where(and(eq(tasks.userId, userId), eq(tasks.id, target.id)))
 }
 
+// Is the clock running for `id` — its resolved (Child→Keeper) timer? False
+// when the task is gone. Read before an action that may unselect it, to
+// decide whether the clock carries on as Between Time (ADR-0009).
+export async function clockRunningForTx(
+  conn: Conn,
+  userId: string,
+  id: string,
+): Promise<boolean> {
+  const task = await loadTask(conn, userId, id)
+  if (!task) return false
+  const target = task.timekeeperId
+    ? await loadTask(conn, userId, task.timekeeperId)
+    : task
+  return target?.timerStartedAt != null
+}
+
+// The Selected Task just lost its selection: bank any task timer still
+// running (a Child's Keeper, say) and carry the clock on as Between Time,
+// optionally seeding it with `seconds` (a deleted task's banked time).
+// `run` false only banks — leaving a paused task starts nothing.
+export async function leaveToBetweenTx(
+  conn: Conn,
+  userId: string,
+  now: Date,
+  { seconds = 0, run = true }: { seconds?: number; run?: boolean } = {},
+): Promise<void> {
+  await pauseOtherRunningTimers(conn, userId, null, now)
+  if (!run && seconds <= 0) return
+  await addToBetweenTx(conn, userId, seconds, run, now)
+}
+
+// The Between Time widget's controls (pause/resume, ± adjust, Clear).
+export async function applyBetweenAction(
+  userId: string,
+  action: BetweenAction,
+): Promise<BetweenState> {
+  const result = await db.transaction(async (tx) => {
+    const rows = await tx
+      .select({ selectedTaskId: userState.selectedTaskId })
+      .from(userState)
+      .where(eq(userState.userId, userId))
+      .limit(1)
+    const serverNow = new Date()
+    const at = action.at
+      ? new Date(Math.min(new Date(action.at).getTime(), serverNow.getTime()))
+      : serverNow
+    const next = await applyBetweenActionTx(
+      tx,
+      userId,
+      action,
+      rows[0]?.selectedTaskId ?? null,
+      at,
+    )
+    return {
+      startedAt: next.betweenStartedAt,
+      accumulatedSeconds: next.betweenAccumulatedSeconds,
+    }
+  })
+  syncLockScreenSoon(userId)
+  return result
+}
+
 export async function applyTimerAction(
   userId: string,
   id: string,
@@ -162,6 +226,9 @@ export async function applyTimerAction(
           await pauseOtherRunningTimers(tx, userId, target.id, now)
           nextStartedAt = now
         }
+        // Selecting takes all of Between Time onto this task's timer
+        // (ADR-0009) — the time spent deciding is part of the work.
+        nextAccumulated += await takeBetweenTx(tx, userId, now)
         // Starting a timer *is* selecting the task. Store the id the user
         // acted on (a child, not the resolved keeper) so the Focus View
         // shows what they picked. Committed with the timer in one tx.

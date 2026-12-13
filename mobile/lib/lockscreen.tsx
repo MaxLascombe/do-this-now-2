@@ -1,4 +1,10 @@
 import { useAuth } from "@clerk/clerk-expo";
+import {
+  BETWEEN_EMOJI,
+  BETWEEN_LABEL,
+  BETWEEN_LOCKSCREEN_ID,
+  betweenActive,
+} from "@dtn/shared/between";
 import { useSelection, useTask } from "@dtn/shared/queries";
 import * as SecureStore from "expo-secure-store";
 import { useEffect } from "react";
@@ -25,16 +31,20 @@ export const getLockScreenDeviceToken = () => localSyncDeviceToken;
 export function useLockScreenSync() {
   const { getToken, isSignedIn } = useAuth();
 
-  // when the selection empties, end the activity locally instead of waiting on the APNs end push
+  // When there's nothing to show — no Selected Task and no Between Time
+  // (ADR-0009) — end the activity locally instead of waiting on the APNs end push.
   const selection = useSelection();
   const selectedTaskId = selection.data?.selectedTaskId ?? null;
+  const between = selection.data?.between ?? null;
+  const showBetween = !selectedTaskId && betweenActive(between);
   const selectionLoaded = selection.data !== undefined;
   useEffect(() => {
-    if (Platform.OS !== "ios" || selectedTaskId || !selectionLoaded) return;
+    if (Platform.OS !== "ios" || selectedTaskId || showBetween || !selectionLoaded)
+      return;
     if (typeof LockScreenBridge?.endAllActivities === "function") {
       void LockScreenBridge.endAllActivities();
     }
-  }, [selectionLoaded, selectedTaskId]);
+  }, [selectionLoaded, selectedTaskId, showBetween]);
 
   // Local-first mirror: every action that can change the lock screen
   // (select, timer start/pause/adjust, edits, task switch) lands in the
@@ -58,7 +68,20 @@ export function useLockScreenSync() {
           accumulatedSeconds: timerTask.timerAccumulatedSeconds,
           targetMinutes: Math.ceil(timerTask.timeFrame),
         })
-      : null;
+      : showBetween && between
+        ? // Between Time face — mirrors the server's buildLockScreenState.
+          JSON.stringify({
+            taskId: BETWEEN_LOCKSCREEN_ID,
+            title: BETWEEN_LABEL,
+            emoji: BETWEEN_EMOJI,
+            running: between.startedAt != null,
+            startedAtEpoch: between.startedAt
+              ? new Date(between.startedAt).getTime() / 1000
+              : null,
+            accumulatedSeconds: between.accumulatedSeconds,
+            targetMinutes: 0,
+          })
+        : null;
   useEffect(() => {
     if (Platform.OS !== "ios" || !stateJson) return;
     if (typeof LockScreenBridge?.syncActivity === "function") {

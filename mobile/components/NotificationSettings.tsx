@@ -31,7 +31,7 @@ const ROWS: Array<{ key: keyof NotificationToggles; label: string; hint: string 
   {
     key: 'runawayTimer',
     label: 'Runaway timer',
-    hint: 'when a timer passes 3× its plan or midnight',
+    hint: 'when a timer passes 3× its plan or midnight, or Between Time runs 5 min',
   },
 ]
 

@@ -5,7 +5,9 @@ import {
   ApiProvider,
   type ApiClient,
   type SelectionResult,
+  type SnoozeTaskResult,
 } from '@dtn/shared/api-client'
+import type { BetweenState } from '@dtn/shared/between'
 import { getTzOffsetMin } from '@dtn/shared/time'
 import { UndoProvider } from '@dtn/shared/undo'
 import type { UserSettings } from '@dtn/shared/settings'
@@ -94,15 +96,19 @@ function createMobileApi(getToken: () => Promise<string | null>): ApiClient {
           body: {
             countMeasurement: opts?.countMeasurement ?? true,
             keepSelection: opts?.keepSelection ?? false,
+            flow: opts?.flow ?? false,
           },
         }),
-      snooze: (id, allSubtasks = false) =>
-        call<{ scope: 'subtask' | 'task' }>(`/api/tasks/${id}/snooze`, {
+      snooze: (id, opts) =>
+        call<SnoozeTaskResult>(`/api/tasks/${id}/snooze`, {
           method: 'POST',
-          body: { allSubtasks },
+          body: { allSubtasks: opts?.allSubtasks ?? false, flow: opts?.flow ?? false },
         }),
-      unsnooze: (id) =>
-        call<Task>(`/api/tasks/${id}/unsnooze`, { method: 'POST' }),
+      unsnooze: (id, opts) =>
+        call<Task>(`/api/tasks/${id}/unsnooze`, {
+          method: 'POST',
+          body: { reselect: opts?.reselect ?? false },
+        }),
       snoozeMany: (ids) =>
         call<{ count: number }>('/api/tasks/snooze-many', {
           method: 'POST',
@@ -123,11 +129,19 @@ function createMobileApi(getToken: () => Promise<string | null>): ApiClient {
       get: () => call<SelectionResult>('/api/selection'),
       unselect: () =>
         call<SelectionResult>('/api/selection', { method: 'DELETE' }),
+      between: (action) =>
+        call<BetweenState>('/api/selection/between', {
+          method: 'POST',
+          body: action,
+        }),
     },
     history: {
       forDate: (date) => call<HistoryEntry[]>(`/api/history/${date}`),
-      undo: (historyId) =>
-        call<Task>(`/api/history/${historyId}/undo`, { method: 'POST' }),
+      undo: (historyId, opts) =>
+        call<Task>(`/api/history/${historyId}/undo`, {
+          method: 'POST',
+          body: { reselect: opts?.reselect ?? false },
+        }),
     },
     progress: {
       today: () => call(`/api/progress/today`),

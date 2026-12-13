@@ -50,7 +50,7 @@ function usePlanPulse(taskId: string, atPlan: boolean): Animated.Value {
   return scale
 }
 
-function GuardButton({
+export function GuardButton({
   label,
   dim,
   onPress,
@@ -184,7 +184,8 @@ export function TimerWidget({
           style={{
             flexDirection: 'row',
             alignItems: 'center',
-            justifyContent: 'space-between',
+            alignSelf: 'center',
+            gap: 24,
             borderRadius: 16,
             borderWidth: 1,
             borderColor: running ? ACCENT : '#3f3f46',

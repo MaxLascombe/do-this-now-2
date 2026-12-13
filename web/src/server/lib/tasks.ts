@@ -8,6 +8,12 @@ import { getUserSettings } from './settings'
 import { ceilTaskTime } from '@dtn/shared/timer-utils'
 import { db } from '../../db'
 import { syncLockScreenSoon } from './lockscreen'
+import { lockSelectedIdTx } from './selection'
+import {
+  clockRunningForTx,
+  currentTimerSeconds,
+  leaveToBetweenTx,
+} from './timer'
 import type { TaskInput } from '@dtn/shared/task-input'
 import type { Task } from '@dtn/shared/schema'
 
@@ -181,10 +187,32 @@ export async function deleteTask(userId: string, id: string): Promise<void> {
         `Can't delete: ${childCount} task${childCount === 1 ? '' : 's'} track time under this one. Detach them first.`,
       )
     }
+    // Deleting the Selected Task conserves its time (ADR-0009): its banked
+    // seconds move into Between Time — running if its clock was — and
+    // nothing is selected. A Child's time is already on its Keeper, so only
+    // the clock carries on. Read before the DELETE: the FK nulls the pointer.
+    const now = new Date()
+    const wasSelected = (await lockSelectedIdTx(tx, userId)) === id
+    let carry: { seconds: number; run: boolean } | null = null
+    if (wasSelected) {
+      const rows = await tx
+        .select()
+        .from(tasks)
+        .where(and(eq(tasks.userId, userId), eq(tasks.id, id)))
+        .limit(1)
+      const task = rows.at(0)
+      if (task) {
+        carry = {
+          seconds: task.timekeeperId ? 0 : currentTimerSeconds(task, now),
+          run: await clockRunningForTx(tx, userId, id),
+        }
+      }
+    }
     await tx.insert(taskEvents).values({ userId, taskId: id, kind: 'deleted' })
     await tx
       .delete(tasks)
       .where(and(eq(tasks.userId, userId), eq(tasks.id, id)))
+    if (carry) await leaveToBetweenTx(tx, userId, now, carry)
   })
   // Deleting the Selected Task clears the pointer via the FK with no app
   // code running — this hook is the only thing that ends its activity.

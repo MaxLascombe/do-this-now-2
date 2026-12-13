@@ -6,7 +6,7 @@ import { db } from '../../db'
 import { completeTask } from './actions'
 import { buildLockScreenState } from './lockscreen'
 import { getSelection } from './selection'
-import { applyTimerAction } from './timer'
+import { applyBetweenAction, applyTimerAction } from './timer'
 import type { LockScreenState } from './lockscreen'
 import type { Task } from '@dtn/shared/schema'
 
@@ -56,6 +56,12 @@ export async function applyLockScreenTimerAction(
         await applyTimerAction(userId, selected.id, { kind: 'pause', at })
       }
     }
+  } else {
+    // Nothing Selected: the face is Between Time, and so is the control.
+    await applyBetweenAction(userId, {
+      kind: action === 'resume' ? 'start' : 'pause',
+      at,
+    })
   }
 
   // No explicit sync here: applyTimerAction / completeTask fire it from

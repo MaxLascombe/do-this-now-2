@@ -40,11 +40,20 @@ export const webApiClient: ApiClient = {
           tzOffsetMin: getTzOffsetMin(),
           countMeasurement: opts?.countMeasurement,
           keepSelection: opts?.keepSelection,
+          flow: opts?.flow,
         },
       }),
-    snooze: (id, allSubtasks = false) =>
-      actionFns.snoozeTask({ data: { id, allSubtasks } }),
-    unsnooze: (id) => actionFns.unsnoozeTask({ data: { id } }),
+    snooze: (id, opts) =>
+      actionFns.snoozeTask({
+        data: {
+          id,
+          allSubtasks: opts?.allSubtasks ?? false,
+          flow: opts?.flow,
+          tzOffsetMin: getTzOffsetMin(),
+        },
+      }),
+    unsnooze: (id, opts) =>
+      actionFns.unsnoozeTask({ data: { id, reselect: opts?.reselect } }),
     snoozeMany: (ids) => actionFns.snoozeManyTasks({ data: { ids } }),
     suggestEmojis: (title) => taskFns.suggestEmojis({ data: { title } }),
     timer: (id, action) => actionFns.taskTimer({ data: { id, action } }),
@@ -52,15 +61,20 @@ export const webApiClient: ApiClient = {
   selection: {
     get: () => selectionFns.getSelection(),
     unselect: () => selectionFns.unselect(),
+    between: (action) => actionFns.betweenTimer({ data: { action } }),
   },
   history: {
     forDate: (date) =>
       actionFns.getHistory({
         data: { date, tzOffsetMin: getTzOffsetMin() },
       }),
-    undo: (historyId) =>
+    undo: (historyId, opts) =>
       actionFns.uncompleteTask({
-        data: { historyId, tzOffsetMin: getTzOffsetMin() },
+        data: {
+          historyId,
+          tzOffsetMin: getTzOffsetMin(),
+          reselect: opts?.reselect,
+        },
       }),
   },
   progress: {
