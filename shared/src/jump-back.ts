@@ -29,13 +29,17 @@ export function staysInJumpBackOnComplete(
   return task.timeframeType === 'fixed' && task.repeat !== 'No Repeat'
 }
 
-// What the panel shows: the recents minus the current Selected Task.
+// What the panel shows: the recents minus the current Selected Task and minus
+// anything already on the page (the Top Tasks rows), backfilled from deeper in
+// the list so the panel never repeats a task the user can already see.
 export function visibleJumpBack(
   items: readonly JumpBackItem[] | undefined,
   selectedTaskId: string | null | undefined,
+  onPageIds: readonly string[] = [],
 ): JumpBackItem[] {
+  const hidden = new Set(onPageIds)
   return (items ?? [])
-    .filter((i) => i.id !== selectedTaskId)
+    .filter((i) => i.id !== selectedTaskId && !hidden.has(i.id))
     .slice(0, JUMP_BACK_SHOWN)
 }
 

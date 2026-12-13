@@ -519,13 +519,15 @@ export function useSelection() {
   })
 }
 
-// Jump Back In: up to three recently Selected tasks, minus the current one.
+// Jump Back In: up to three recently Selected tasks, minus the current one
+// and minus `onPageIds` (tasks already shown on the page, e.g. the Top Tasks).
 // Rides on the selection poll, so it converges across devices with it.
-export function useJumpBack() {
+export function useJumpBack(onPageIds: readonly string[] = []) {
   const selection = useSelection()
   return visibleJumpBack(
     selection.data?.jumpBack,
     selection.data?.selectedTaskId,
+    onPageIds,
   )
 }
 

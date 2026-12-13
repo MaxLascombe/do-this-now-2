@@ -14,8 +14,13 @@ const FIRST_KEY = 4
 // Jump Back In (CONTEXT.md): the last three Selected tasks other than the
 // current one. One click selects the task and starts its timer — the task
 // just left slides onto the top of this list. Home only, both views.
-export function JumpBackIn() {
-  const items = useJumpBack()
+export function JumpBackIn({
+  onPageIds = [],
+}: {
+  // Tasks already visible on Home (the Top Tasks rows); never repeated here.
+  onPageIds?: readonly string[]
+} = {}) {
+  const items = useJumpBack(onPageIds)
   const timer = useTaskTimer()
   const prefetchTask = usePrefetchTask()
   const resume = (id: string) =>

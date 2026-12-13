@@ -254,7 +254,9 @@ export default function Home() {
   return (
     <View style={{ flex: 1, backgroundColor: '#0a0a0a' }}>
       <Stack.Screen options={{ headerShown: false }} />
-      {!isBusy && <JumpBackIn />}
+      {!isBusy && (
+        <JumpBackIn onPageIds={focusTask ? [] : topThree.map((t) => t.id)} />
+      )}
       {isBusy ? (
         <View
           accessible

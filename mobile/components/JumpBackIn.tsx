@@ -7,8 +7,13 @@ import { PlayIcon } from './icons'
 // Selected tasks other than the current one. Tapping one selects it and starts
 // its timer; the task just left slides onto the top. Home only, both views.
 // Looks follow web's small-screen rendering (ADR-0005), type one step larger.
-export function JumpBackIn() {
-  const items = useJumpBack()
+export function JumpBackIn({
+  onPageIds = [],
+}: {
+  // Tasks already visible on Home (the Top Tasks rows); never repeated here.
+  onPageIds?: readonly string[]
+} = {}) {
+  const items = useJumpBack(onPageIds)
   const timer = useTaskTimer()
 
   if (items.length === 0) return null

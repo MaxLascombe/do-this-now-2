@@ -475,7 +475,7 @@ function Home() {
         onOpenSheet={() => setSheetOpen(true)}
         onCloseSheet={() => setSheetOpen(false)}
       />
-      <JumpBackIn />
+      <JumpBackIn onPageIds={focusTask ? [] : topThree.map((t) => t.id)} />
 
       {focusTask ? (
         <Hero

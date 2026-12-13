@@ -50,6 +50,13 @@ describe('visibleJumpBack', () => {
     ])
   })
 
+  it('skips tasks already on the page and backfills from the stack', () => {
+    const items = ['a', 'b', 'c', 'd', 'e'].map(item)
+    expect(
+      visibleJumpBack(items, null, ['a', 'c']).map((i) => i.id),
+    ).toEqual(['b', 'd', 'e'])
+  })
+
   it('tolerates a cache without the field', () => {
     expect(visibleJumpBack(undefined, 'a')).toEqual([])
   })
