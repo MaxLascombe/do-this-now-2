@@ -1,5 +1,6 @@
 import { useAuth } from '@clerk/clerk-expo'
 import {
+  ApiError,
   apiErrorFromResponse,
   type CompleteTaskResult,
   ApiProvider,
@@ -18,8 +19,11 @@ import { getLockScreenDeviceToken } from './lockscreen'
 import { QueryProvider } from './query-client'
 
 // ADR-0007: the sign-in screen may only appear on a definitive revocation
-// signal. Track consecutive unauthenticated API responses; any success
-// resets the count. SignedOutOverlay subscribes.
+// signal. Track consecutive unauthenticated API responses to requests that
+// CARRIED a token; any success resets the count. SignedOutOverlay subscribes.
+// Requests made while Clerk has no token (the resume flicker) never reach
+// the server and never count — a 401 we caused by sending no token says
+// nothing about the session.
 let consecutiveAuthFailures = 0
 const authFailureListeners = new Set<(n: number) => void>()
 const setAuthFailures = (n: number) => {
@@ -28,6 +32,7 @@ const setAuthFailures = (n: number) => {
   authFailureListeners.forEach((cb) => cb(n))
 }
 export const getAuthFailureCount = () => consecutiveAuthFailures
+export const resetAuthFailures = () => setAuthFailures(0)
 export function onAuthFailureCount(cb: (n: number) => void): () => void {
   authFailureListeners.add(cb)
   return () => authFailureListeners.delete(cb)
@@ -76,6 +81,12 @@ async function jsonFetch<T>(
 function createMobileApi(getToken: () => Promise<string | null>): ApiClient {
   const call = async <T,>(path: string, init?: FetchInit): Promise<T> => {
     const token = await getToken()
+    if (!token) {
+      // Clerk is mid-refresh or momentarily signed out. Don't send a
+      // token-less request the server is guaranteed to 401; React Query
+      // retries, and cached data stays on screen meanwhile.
+      throw new ApiError({ code: 'no_session_token', status: 0 })
+    }
     return jsonFetch<T>(token, path, init)
   }
 

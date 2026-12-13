@@ -1,5 +1,5 @@
 import type { SignInResource } from '@clerk/types'
-import { useSignIn, useSSO } from '@clerk/clerk-expo'
+import { useClerk, useSignIn, useSSO } from '@clerk/clerk-expo'
 import { faApple, faGoogle } from '@fortawesome/free-brands-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome'
 import * as AuthSession from 'expo-auth-session'
@@ -17,6 +17,8 @@ import {
   View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+
+import { isSessionExistsError, recoverSession } from '../lib/session-recovery'
 
 // Required by expo-web-browser to dismiss the auth session sheet on
 // iOS / Android when the user finishes signing in via OAuth.
@@ -36,6 +38,7 @@ function clerkErrorMessage(e: unknown): string {
 export function SignInScreen() {
   const { signIn, setActive, isLoaded } = useSignIn()
   const { startSSOFlow } = useSSO()
+  const clerk = useClerk()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -49,6 +52,19 @@ export function SignInScreen() {
   } | null>(null)
   const [totpCode, setTotpCode] = useState('')
   const [mfaLoading, setMfaLoading] = useState(false)
+
+  // Clerk says we're already signed in: we were never really signed out,
+  // the local client was just stale. Recover that session instead of
+  // dead-ending on an error. Returns true if the error was handled.
+  const recoverIfSessionExists = async (e: unknown): Promise<boolean> => {
+    if (!isSessionExistsError(e)) return false
+    try {
+      if (await recoverSession(clerk)) return true
+    } catch {
+      // fall through to the error message
+    }
+    return false
+  }
 
   useEffect(() => {
     void WebBrowser.warmUpAsync()
@@ -72,6 +88,7 @@ export function SignInScreen() {
         setError(`Sign-in incomplete: ${result.status}`)
       }
     } catch (e) {
+      if (await recoverIfSessionExists(e)) return
       setError(clerkErrorMessage(e))
     } finally {
       setEmailLoading(false)
@@ -190,6 +207,7 @@ export function SignInScreen() {
       }
       // else: user cancelled — no error
     } catch (e) {
+      if (await recoverIfSessionExists(e)) return
       setError(clerkErrorMessage(e))
     } finally {
       setOauthLoading(null)
