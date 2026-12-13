@@ -84,3 +84,6 @@ distribution.
 - `ANTHROPIC_API_KEY` (Claude API — needed for `/api/tasks/suggest-emojis`)
 - `EXPO_PUBLIC_API_URL` (where the mobile client points)
 - `EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY`
+
+Moving Clerk from the development to the production instance:
+[docs/clerk-production.md](docs/clerk-production.md).
