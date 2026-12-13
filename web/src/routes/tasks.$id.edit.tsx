@@ -139,6 +139,7 @@ function EditTask() {
         timeFrame={task.timeFrame}
         timekeeperId={task.timekeeperId}
         timeframeType={task.timeframeType}
+        rolling={task.rolling ?? false}
         subtasks={task.subtasks}
         tags={task.tags}
         isEdit

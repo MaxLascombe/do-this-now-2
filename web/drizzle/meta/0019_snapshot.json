@@ -1,5 +1,5 @@
 {
-  "id": "13bfe71f-c575-403e-8154-894f5847760f",
+  "id": "f5b45bd9-9671-4296-82cf-b2e73105d504",
   "prevId": "66fc43bc-bf9c-47e0-8085-080f3dccceb5",
   "version": "7",
   "dialect": "postgresql",
@@ -550,7 +550,14 @@
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true,
-          "default": "'fixed'"
+          "default": "'fluid'"
+        },
+        "rolling": {
+          "name": "rolling",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "timer_started_at": {
           "name": "timer_started_at",
@@ -722,13 +729,6 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
-        },
-        "recent_task_ids": {
-          "name": "recent_task_ids",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
         },
         "updated_at": {
           "name": "updated_at",

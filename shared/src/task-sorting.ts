@@ -1,5 +1,5 @@
 import type { Task, SubTask } from './types'
-import { newSafeDate, newSafeDateTime, nextDueDate } from './helpers'
+import { newSafeDate, newSafeDateTime, nextOccurrence } from './helpers'
 import { currentTimerSeconds } from './timer-utils'
 
 const subtaskIsSnoozed = (s: SubTask) =>
@@ -165,14 +165,14 @@ export const sortTasks = (
     // completing this task means it won't come back for at least 2 days
     (t) => {
       if (!dueOrPastDue(t, today, now)) return false
-      const next = nextDueDate(t)
+      const next = nextOccurrence(t, today)
       return next === undefined || next >= in2Days
     },
 
     // completing this task means it won't come back today
     (t) => {
       if (!dueOrPastDue(t, today, now)) return false
-      const next = nextDueDate(t)
+      const next = nextOccurrence(t, today)
       return next === undefined || next >= tmrw
     },
   ]

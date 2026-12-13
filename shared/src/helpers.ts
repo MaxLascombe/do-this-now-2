@@ -120,6 +120,35 @@ export const nextDueDate = (task: Task): Date | undefined => {
   return newSafeDate(dateString(date))
 }
 
+// The local-midnight Date for `now` — comparable with newSafeDate(due).
+// Server callers pass the user's tz-resolved day (getUserToday) instead.
+export const startOfDay = (now: Date): Date =>
+  new Date(now.getFullYear(), now.getMonth(), now.getDate())
+
+// "When does this task come back if it's finished on `today`?" — the one
+// question every completion path, ranking flag, and Daily Target walker
+// asks (ADR-0008). Anchored tasks step from their previous due date;
+// Rolling tasks apply the same repeat rule as if that due date were today,
+// so lateness is forgiven and finishing early shortens the cycle.
+export const nextOccurrence = (task: Task, today: Date): Date | undefined =>
+  task.rolling
+    ? nextDueDate({ ...task, due: dateString(today) })
+    : nextDueDate(task)
+
+// One step of a Daily Target projection: the occurrence after `due`,
+// assuming each is done on time. A Rolling task whose `due` is already past
+// is assumed done today, so its overdue debt collapses to that single
+// occurrence and the next one projects from today (ADR-0008).
+export const projectNextOccurrence = (
+  task: Task,
+  due: Date,
+  today: Date,
+): Date | undefined =>
+  nextDueDate({
+    ...task,
+    due: dateString(task.rolling && due < today ? today : due),
+  })
+
 // Average number of days between occurrences of a repeating task — e.g.
 // Weekdays is 7/5 (5 occurrences per 7 days), a Custom M/W/F week is 7/3.
 // Returns Infinity for non-repeating tasks so `time / frequency` contributes
