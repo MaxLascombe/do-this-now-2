@@ -15,7 +15,7 @@ import { Stack, type ErrorBoundaryProps } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect, useState } from 'react'
-import { Text, TextInput } from 'react-native'
+import { AppState, Text, TextInput } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 
@@ -27,9 +27,11 @@ import {
   getAuthFailureCount,
   MobileApiAndQuery,
   onAuthFailureCount,
+  resetAuthFailures,
 } from '../lib/api-client'
 import { NotificationPlanner } from '../components/NotificationPlanner'
 import { useLockScreenSync } from '../lib/lockscreen'
+import { recoverSession } from '../lib/session-recovery'
 import { tokenCache } from '../lib/token-cache'
 
 // expo-router renders this for any uncaught render error in the tree.
@@ -45,12 +47,17 @@ function LockScreenSync() {
 
 // ADR-0007 (never sign-in on resume): the login screen has exactly two
 // triggers — a client holding NO session at all (first launch, after an
-// explicit sign-out), or the API answering unauthenticated repeatedly
-// while no session is recoverable. Everything else — token refreshes,
+// explicit sign-out), or the API answering unauthenticated repeatedly to
+// requests that carried a token. Everything else — token refreshes,
 // resume flickers, setActive retries — keeps the app rendered on cached
 // data, indefinitely, like offline. There is NO timeout that flips to
 // the login page: every previous incarnation of this overlay leaked
 // through its timeout on slow networks.
+//
+// And whenever the overlay IS up, it keeps trying to recover in the
+// background (reload the Clerk client + setActive) — on a backoff and on
+// every return to the foreground — so a stale "signed out" view heals by
+// itself instead of needing a quit-and-reopen.
 const DEFINITIVE_AUTH_FAILURES = 3
 
 function SignedOutOverlay() {
@@ -59,27 +66,49 @@ function SignedOutOverlay() {
   const [authFailures, setAuthFailuresState] = useState(getAuthFailureCount())
   useEffect(() => onAuthFailureCount(setAuthFailuresState), [])
 
-  // While signed-out-with-a-session (the resume state), keep reactivating
-  // in the background with backoff — quietly, forever.
+  // Signed in again: the old 401 streak is history. Without this, a later
+  // flicker would show the login screen immediately on stale failures.
+  useEffect(() => {
+    if (isSignedIn) resetAuthFailures()
+  }, [isSignedIn])
+
+  // While signed out, keep recovering in the background with backoff —
+  // quietly, until isSignedIn flips (which unmounts this effect). Covers
+  // both the resume flicker and a stale client that only a fresh /client
+  // fetch can fix.
   useEffect(() => {
     if (!isLoaded || isSignedIn) return
     let cancelled = false
+    let inFlight = false
     let delay = 800
     let timer: ReturnType<typeof setTimeout>
-    const tryReactivate = () => {
-      if (cancelled) return
-      const session =
-        clerk.client?.activeSessions?.[0] ?? clerk.client?.sessions?.[0]
-      if (!session) return
-      void clerk.setActive({ session: session.id }).catch(() => {
-        delay = Math.min(delay * 2, 30_000)
-        timer = setTimeout(tryReactivate, delay)
-      })
+    const attempt = async () => {
+      if (cancelled || inFlight) return
+      inFlight = true
+      try {
+        await recoverSession(clerk)
+      } catch {
+        // retry below
+      } finally {
+        inFlight = false
+      }
     }
-    timer = setTimeout(tryReactivate, delay)
+    const loop = async () => {
+      await attempt()
+      if (cancelled) return
+      delay = Math.min(delay * 2, 30_000)
+      timer = setTimeout(loop, delay)
+    }
+    timer = setTimeout(loop, delay)
+    // Coming back to the foreground is exactly when this state shows up —
+    // retry right away instead of waiting out the backoff.
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void attempt()
+    })
     return () => {
       cancelled = true
       clearTimeout(timer)
+      sub.remove()
     }
   }, [isLoaded, isSignedIn, clerk])
 
