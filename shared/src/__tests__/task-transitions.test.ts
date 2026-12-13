@@ -293,6 +293,20 @@ describe('applyFullCompletion', () => {
       expect(r.nextTask?.due).toBe('2026-5-2')
     })
 
+    it('a zero first measurement keeps the estimate (never seeds 0 minutes)', () => {
+      const t = makeTask({
+        timeFrame: 30,
+        timeframeType: 'fluid',
+        measurementCount: 0,
+        repeat: 'Daily',
+        due: '2026-5-1',
+      })
+      const r = applyFullCompletion({ task: t, actualSeconds: 0, now })
+      expect(r.nextTask?.timeFrame).toBe(30)
+      expect(r.nextTask?.measurementCount).toBe(0)
+      expect(r.nextTask?.due).toBe('2026-5-2')
+    })
+
     it('running average while n<14', () => {
       const t = makeTask({
         timeFrame: 10,
