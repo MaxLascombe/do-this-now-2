@@ -143,7 +143,7 @@ export function findMinutesOnTargetDay(
   let minutes = 0
 
   for (const task of allTasks) {
-    // Walk real occurrences via nextDueDate (projectNextOccurrence) — calendar-pattern matching
+    // Walk real occurrences via projectNextOccurrence — calendar-pattern matching
     // ignored repeatInterval (every-2-weeks counted weekly) and month-length.
     let due: Date | undefined = newSafeDate(task.due)
     while (due !== undefined && due.getTime() < targetMs) {
