@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { dateString, newSafeDate, startOfDay } from './helpers'
 import type { Task } from './types'
 
 export const subTaskSchema = z.object({
@@ -166,6 +167,15 @@ export function taskToInput(task: Task): TaskInput {
     subtasks: task.subtasks,
     tags: task.tags,
   }
+}
+
+// The row menu's "Due today": same task, due date moved to `now`'s day.
+export function dueTodayInput(task: Task, now: Date = new Date()): TaskInput {
+  return { ...taskToInput(task), due: dateString(now) }
+}
+
+export function isDueToday(task: Pick<Task, 'due'>, now: Date = new Date()) {
+  return newSafeDate(task.due).getTime() === startOfDay(now).getTime()
 }
 
 // ADR-0008: one-off tasks don't choose Fluid/Fixed — they're stored fluid,
