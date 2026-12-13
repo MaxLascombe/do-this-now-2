@@ -5,6 +5,12 @@ import {
 } from '@dtn/shared/queries'
 import { Play } from 'lucide-react'
 
+import useKeyAction from '../hooks/useKeyAction'
+
+// Numbering continues past the Top Tasks' 1–3, so the panel reads 4, 5, 6 —
+// and those keys resume the task straight away, on Home in either view.
+const FIRST_KEY = 4
+
 // Jump Back In (CONTEXT.md): the last three Selected tasks other than the
 // current one. One click selects the task and starts its timer — the task
 // just left slides onto the top of this list. Home only, both views.
@@ -12,6 +18,16 @@ export function JumpBackIn() {
   const items = useJumpBack()
   const timer = useTaskTimer()
   const prefetchTask = usePrefetchTask()
+  const resume = (id: string) =>
+    timer.mutate({ id, action: { kind: 'start' } })
+
+  useKeyAction(
+    items.map((t, i) => ({
+      key: String(FIRST_KEY + i),
+      description: `Jump back in: ${t.title}`,
+      action: () => resume(t.id),
+    })),
+  )
 
   if (items.length === 0) return null
 
@@ -25,18 +41,22 @@ export function JumpBackIn() {
           jump back in
         </div>
         <ul className="flex flex-col gap-1">
-          {items.map((t) => (
+          {items.map((t, i) => (
             <li key={t.id}>
               <button
                 type="button"
-                onClick={() =>
-                  timer.mutate({ id: t.id, action: { kind: 'start' } })
-                }
+                onClick={() => resume(t.id)}
                 onMouseEnter={() => prefetchTask(t.id)}
                 aria-label={`Resume ${t.title}`}
                 title={t.title}
                 className="group flex w-full items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/60 px-2.5 py-1.5 font-mono text-xs text-zinc-300 transition-colors hover:border-zinc-600 hover:bg-zinc-900 hover:text-zinc-100"
               >
+                <span
+                  className="hidden w-3 shrink-0 text-center tabular-nums text-zinc-600 md:inline-block"
+                  aria-hidden="true"
+                >
+                  {FIRST_KEY + i}
+                </span>
                 <span className="text-sm leading-none">{t.emoji}</span>
                 <span className="min-w-0 flex-1 truncate text-left text-zinc-200">
                   {t.title}
