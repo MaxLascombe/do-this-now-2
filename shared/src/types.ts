@@ -57,6 +57,9 @@ export type Task = {
   timeFrame: number
   timekeeperId: string | null
   timeframeType: TimeframeType
+  // Rolling (CONTEXT.md): the next occurrence counts from the day it's
+  // finished. Optional: cached/legacy rows predate the column (→ false).
+  rolling?: boolean
   // Per-task timer state. The current value is
   //   timerAccumulatedSeconds + (now - timerStartedAt) when running,
   //   timerAccumulatedSeconds                            when paused.

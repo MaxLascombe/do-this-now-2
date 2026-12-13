@@ -2,6 +2,7 @@ import { and, eq } from 'drizzle-orm'
 
 import { getUserLocalNow, getUserToday } from '@dtn/shared/helpers'
 import { taskEvents, tasks } from '@dtn/shared/schema'
+import { normalizeRepeatMode } from '@dtn/shared/task-input'
 import { showsInTopTasks, sortTasks } from '@dtn/shared/task-sorting'
 import { getUserSettings } from './settings'
 import { ceilTaskTime } from '@dtn/shared/timer-utils'
@@ -103,7 +104,10 @@ export async function createTask(
   userId: string,
   rawInput: TaskInput,
 ): Promise<Task> {
-  const input = normalizeSurface(rawInput)
+  // A brand-new task has no children, so it can't be a Keeper yet.
+  const input = normalizeRepeatMode(normalizeSurface(rawInput), {
+    isKeeper: false,
+  })
   return db.transaction(async (tx) => {
     if (input.timekeeperId) {
       await assertKeeperEligible(userId, input.timekeeperId, tx)
@@ -121,8 +125,11 @@ export async function updateTask(
   id: string,
   rawInput: TaskInput,
 ): Promise<Task | null> {
-  const input = normalizeSurface(rawInput)
+  const surfaced = normalizeSurface(rawInput)
   const result = await db.transaction(async (tx) => {
+    // A Keeper (has children) keeps its stored type even as a one-off.
+    const childCount = await countChildren(userId, id, tx)
+    const input = normalizeRepeatMode(surfaced, { isKeeper: childCount > 0 })
     if (input.timekeeperId) {
       // Self-reference is also blocked by the CHECK constraint, but check
       // here too for a friendlier error.
@@ -134,7 +141,6 @@ export async function updateTask(
     // If this task is itself a keeper (has children), block transitions
     // that would invalidate the keeper rules: can't go fluid, can't go
     // zero-time. Force the user to detach children first.
-    const childCount = await countChildren(userId, id, tx)
     if (childCount > 0) {
       if (input.timeframeType !== 'fixed') {
         throw new Error(

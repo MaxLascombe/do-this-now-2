@@ -1,4 +1,4 @@
-import { dateString, nextDueDate } from './helpers'
+import { dateString, nextDueDate, nextOccurrence, startOfDay } from './helpers'
 import { findNextActionableSubtask } from './task-sorting'
 import { HOUR_MS } from './time'
 import type { SubTask, Task } from './types'
@@ -27,6 +27,9 @@ export function willAdvanceSubtask(task: Task, now: Date = new Date()): boolean 
 export function completeTaskTransition(
   task: Task,
   now: Date = new Date(),
+  // The user's calendar day — Rolling tasks reschedule from it. Server
+  // callers pass getUserToday(tz).todayDate; clients default to local.
+  today: Date = startOfDay(now),
 ): CompleteTransition {
   let current = task
   if (current.subtasks.length > 0 && current.subtasks.some((s) => !s.done)) {
@@ -47,7 +50,7 @@ export function completeTaskTransition(
     }
   }
 
-  const newDue = nextDueDate(current)
+  const newDue = nextOccurrence(current, today)
   if (current.repeat === 'No Repeat' || newDue === undefined) {
     return { kind: 'finish-and-delete', snapshot: current, advanced: true }
   }
@@ -84,6 +87,9 @@ export type FullCompletionInput = {
   // task still completes, history rows still write; only the running
   // estimate is preserved as-is. Default true (normal completion path).
   countMeasurement?: boolean
+  // The user's calendar day; Rolling tasks reschedule from it. Defaults to
+  // the local day of `now` (right on clients; servers pass the tz day).
+  today?: Date
 }
 
 export type FullCompletionResult = {
@@ -113,6 +119,7 @@ export function applyFullCompletion(
   input: FullCompletionInput,
 ): FullCompletionResult {
   const { task, now } = input
+  const today = input.today ?? startOfDay(now)
   const actualSeconds = Math.max(0, input.actualSeconds)
   const countMeasurement = input.countMeasurement ?? true
   const repeating = task.repeat !== 'No Repeat'
@@ -121,7 +128,7 @@ export function applyFullCompletion(
   // completion as a 1× advance with 0 seconds credit — the keeper's own
   // completion is what drives the day's progress for this group of tasks.
   if (task.timekeeperId !== null || task.timeFrame === 0) {
-    const nextDue = repeating ? nextDueDate(task) : undefined
+    const nextDue = repeating ? nextOccurrence(task, today) : undefined
     if (!nextDue) {
       return {
         completions: 1,
@@ -165,7 +172,7 @@ export function applyFullCompletion(
       else newTimeFrame = (task.timeFrame * 13 + actualMinutes) / 14
       newMeasurementCount = Math.min(14, n + 1)
     }
-    const nextDue = repeating ? nextDueDate(task) : undefined
+    const nextDue = repeating ? nextOccurrence(task, today) : undefined
     if (!nextDue) {
       return {
         completions: 1,
@@ -221,9 +228,12 @@ export function applyFullCompletion(
   // Advance N times by iterating nextDueDate so Weekdays / Custom-week
   // repeats step through the right calendar — adding completions*interval
   // days directly would skip those rules.
+  // Rolling is fluid-only (ADR-0008), so this anchored N-step walk never
+  // meets a Rolling task; nextOccurrence keeps it honest if that changes.
   let advanced = task
   for (let i = 0; i < completions; i++) {
-    const due = nextDueDate(advanced)
+    const due =
+      i === 0 ? nextOccurrence(advanced, today) : nextDueDate(advanced)
     if (!due) break
     advanced = { ...advanced, due: dateString(due) }
   }

@@ -422,6 +422,7 @@ function Hero({
     task.repeatInterval,
     task.repeatUnit,
     task.repeatWeekdays,
+    task.rolling ?? false,
   )
 
   // Tick once a second while the timer runs so the Done gate re-evaluates

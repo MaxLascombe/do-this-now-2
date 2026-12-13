@@ -624,6 +624,7 @@ function Hero({
     task.repeatInterval,
     task.repeatUnit,
     task.repeatWeekdays,
+    task.rolling ?? false,
   )
   const titleText = nextSub?.title ?? task.title
 

@@ -18,6 +18,7 @@ const INPUT_KEYS = [
   'timeFrame',
   'timekeeperId',
   'timeframeType',
+  'rolling',
   'subtasks',
   'tags',
 ]

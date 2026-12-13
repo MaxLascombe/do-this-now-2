@@ -81,6 +81,7 @@ const TaskForm = ({
   timeFrame: initialTimeFrame,
   timekeeperId: initialTimekeeperId,
   timeframeType: initialTimeframeType,
+  rolling: initialRolling,
   subtasks: initialSubtasks,
   tags: initialTags,
   submitForm,
@@ -140,6 +141,7 @@ const TaskForm = ({
   const [timeframeType, setTimeframeType] = useState<TimeframeType>(
     initialTimeframeType ?? 'fluid',
   )
+  const [rolling, setRolling] = useState(initialRolling ?? false)
 
   const nextSubtaskKey = useRef(0)
   const newKey = () => `s${++nextSubtaskKey.current}`
@@ -233,6 +235,7 @@ const TaskForm = ({
       timeFrame,
       timekeeperId,
       timeframeType,
+      rolling,
       subtasks,
       tags,
     })
@@ -633,22 +636,26 @@ const TaskForm = ({
           </Field>
 
           {timeFrame > 0 ? (
-            <Field label="Time frame type">
-              <div className="flex flex-col gap-2">
-                <TimeframeTypeOption
-                  active={timeframeType === 'fixed'}
-                  label="Fixed — target time"
-                  description="The time frame is the goal. If you overshoot, the extra rolls into the next instance. Best for habits where the time itself is the point (read 30 min/day)."
-                  onClick={() => setTimeframeType('fixed')}
-                />
-                <TimeframeTypeOption
-                  active={timeframeType === 'fluid'}
-                  label="Fluid — measured time"
-                  description="The time frame is a live estimate. Each completion self-tunes the value via a 14-day rolling average. Best when you want a realistic recurring estimate (workout, design review)."
-                  onClick={() => setTimeframeType('fluid')}
-                />
-              </div>
-            </Field>
+            // One-off tasks don't choose: they're stored fluid (ADR-0008).
+            repeat !== 'No Repeat' && (
+              <Field label="Time frame type">
+                <div className="flex flex-col gap-2">
+                  <TimeframeTypeOption
+                    active={timeframeType === 'fluid'}
+                    label="Fluid — measured time"
+                    description="The time frame is a live estimate. Each completion self-tunes the value via a 14-day rolling average. Best when you want a realistic recurring estimate (workout, design review)."
+                    isDefault
+                    onClick={() => setTimeframeType('fluid')}
+                  />
+                  <TimeframeTypeOption
+                    active={timeframeType === 'fixed'}
+                    label="Fixed — target time"
+                    description="The time frame is the goal. If you overshoot, the extra carries over to the next instance. Best for habits where the time itself is the point (read 30 min/day)."
+                    onClick={() => setTimeframeType('fixed')}
+                  />
+                </div>
+              </Field>
+            )
           ) : (
             <Field
               label="Tracked under"
@@ -704,6 +711,21 @@ const TaskForm = ({
               )}
             </Field>
           )}
+
+          {timeFrame > 0 &&
+            repeat !== 'No Repeat' &&
+            timeframeType === 'fluid' && (
+              <Field label="Rolling?">
+                <div className="flex items-center gap-3 font-mono">
+                  <Toggle label="Rolling" on={rolling} onChange={setRolling} />
+                  <span className="text-xs text-zinc-500">
+                    {rolling
+                      ? 'next repeat counts from when you finish — running late never adds debt'
+                      : 'next repeat counts from the due date — missed time stays owed'}
+                  </span>
+                </div>
+              </Field>
+            )}
 
           <Field label="Strict deadline?">
             <div className="flex items-center gap-3 font-mono">
@@ -909,11 +931,13 @@ const TimeframeTypeOption = ({
   active,
   label,
   description,
+  isDefault = false,
   onClick,
 }: {
   active: boolean
   label: string
   description: string
+  isDefault?: boolean
   onClick: () => void
 }) => (
   <button
@@ -935,6 +959,11 @@ const TimeframeTypeOption = ({
         }
       />
       <span className="text-sm font-semibold text-zinc-100">{label}</span>
+      {isDefault && (
+        <span className="rounded-full border border-zinc-700 px-2 py-0.5 text-[10px] tracking-wider text-zinc-400 uppercase">
+          Default
+        </span>
+      )}
     </div>
     <p className="mt-1 pl-5 text-xs leading-5 text-zinc-500">{description}</p>
   </button>
