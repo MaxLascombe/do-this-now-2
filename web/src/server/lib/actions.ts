@@ -1,5 +1,6 @@
 import { and, eq, gte, lt } from 'drizzle-orm'
 
+import { staysInJumpBackOnComplete } from '@dtn/shared/jump-back'
 import { history, taskEvents, tasks, userState } from '@dtn/shared/schema'
 import { isSnoozed } from '@dtn/shared/task-sorting'
 import {
@@ -14,6 +15,8 @@ import { syncLockScreenSoon } from './lockscreen'
 import { finalizeTodayProgress } from './progress'
 import {
   clearSelectionIfTx,
+  dropRecentTx,
+  getSelection,
   setSelectionTx,
   type Selection,
 } from './selection'
@@ -88,6 +91,7 @@ export async function completeTask(
       // case it leaves the active list and should be deselected.
       if (isSnoozed(transition.nextTask)) {
         await clearSelectionIfTx(tx, userId, task.id, now)
+        await dropRecentTx(tx, userId, task.id)
       }
       return { advanced: false, historyId: null }
     }
@@ -145,6 +149,11 @@ export async function completeTask(
     // row selected (a one-off's delete clears the pointer via the FK anyway).
     if (!(keepSelection && result.nextTask !== null)) {
       await clearSelectionIfTx(tx, userId, task.id, now)
+    }
+    // Completion leaves Jump Back In — except a fixed repeating task: its
+    // completion just closes a chunk of ongoing work (CONTEXT.md).
+    if (!staysInJumpBackOnComplete(task)) {
+      await dropRecentTx(tx, userId, task.id)
     }
     return { advanced: true, historyId: inserted[0]?.id ?? null }
   })
@@ -299,6 +308,9 @@ export async function snoozeTask(
     // subtask snooze that keeps the task active leaves the selection intact.
     if (isSnoozed(transition.nextTask)) {
       await clearSelectionIfTx(tx, userId, task.id, now)
+      // Snoozing means "not now" — it leaves Jump Back In too, and only
+      // returns once the task is selected again.
+      await dropRecentTx(tx, userId, task.id)
     }
 
     return { scope: transition.scope }
@@ -359,6 +371,7 @@ export async function snoozeManyTasks(
       // already does this; without it a batch snooze left the Focus View
       // and the Lock Screen Timer pointing at a snoozed task.
       await clearSelectionIfTx(tx, userId, task.id, now)
+      await dropRecentTx(tx, userId, task.id)
       count++
     }
     return { count }
@@ -397,20 +410,20 @@ export async function getHistory(
 // silently clobber a selection made in the gap between reading and clearing.
 // Idempotent when nothing is selected.
 export async function unselect(userId: string): Promise<Selection> {
-  const result = await db.transaction(async (tx) => {
+  await db.transaction(async (tx) => {
     const rows = await tx
       .select({ selectedTaskId: userState.selectedTaskId })
       .from(userState)
       .where(eq(userState.userId, userId))
       .for('update')
     const selectedTaskId = rows[0]?.selectedTaskId ?? null
-    if (!selectedTaskId) return { selectedTaskId: null }
+    if (!selectedTaskId) return
 
     const now = new Date()
     await pauseTimerTx(tx, userId, selectedTaskId, now)
     await setSelectionTx(tx, userId, null, now)
-    return { selectedTaskId: null }
   })
   syncLockScreenSoon(userId)
-  return result
+  // Echo the full state (Jump Back In included) so the client cache stays whole.
+  return getSelection(userId)
 }

@@ -43,13 +43,13 @@ describe.skipIf(!process.env.DATABASE_URL)('selection (integration)', () => {
   afterAll(cleanup)
 
   it('is empty when nothing has been selected', async () => {
-    expect(await getSelection(TEST_USER)).toEqual({ selectedTaskId: null })
+    expect(await getSelection(TEST_USER)).toMatchObject({ selectedTaskId: null })
   })
 
   it('starting a timer selects that task', async () => {
     const task = await makeTask()
     await applyTimerAction(TEST_USER, task.id, { kind: 'start' })
-    expect(await getSelection(TEST_USER)).toEqual({ selectedTaskId: task.id })
+    expect(await getSelection(TEST_USER)).toMatchObject({ selectedTaskId: task.id })
   })
 
   it('selects the child the user acted on, not its keeper', async () => {
@@ -61,7 +61,7 @@ describe.skipIf(!process.env.DATABASE_URL)('selection (integration)', () => {
     })
     await applyTimerAction(TEST_USER, child.id, { kind: 'start' })
     // Selection is the picked child…
-    expect(await getSelection(TEST_USER)).toEqual({ selectedTaskId: child.id })
+    expect(await getSelection(TEST_USER)).toMatchObject({ selectedTaskId: child.id })
     // …while the timer runs on the keeper row.
     const [keeperRow] = await db
       .select()
@@ -75,21 +75,21 @@ describe.skipIf(!process.env.DATABASE_URL)('selection (integration)', () => {
     const b = await makeTask({ title: 'B' })
     await applyTimerAction(TEST_USER, a.id, { kind: 'start' })
     await applyTimerAction(TEST_USER, b.id, { kind: 'start' })
-    expect(await getSelection(TEST_USER)).toEqual({ selectedTaskId: b.id })
+    expect(await getSelection(TEST_USER)).toMatchObject({ selectedTaskId: b.id })
   })
 
   it('unselect pauses the running timer and clears the pointer', async () => {
     const task = await makeTask()
     await applyTimerAction(TEST_USER, task.id, { kind: 'start' })
     const result = await unselect(TEST_USER)
-    expect(result).toEqual({ selectedTaskId: null })
-    expect(await getSelection(TEST_USER)).toEqual({ selectedTaskId: null })
+    expect(result).toMatchObject({ selectedTaskId: null })
+    expect(await getSelection(TEST_USER)).toMatchObject({ selectedTaskId: null })
     const [row] = await db.select().from(tasks).where(eq(tasks.id, task.id))
     expect(row.timerStartedAt).toBeNull()
   })
 
   it('unselect is a no-op when nothing is selected', async () => {
-    expect(await unselect(TEST_USER)).toEqual({ selectedTaskId: null })
+    expect(await unselect(TEST_USER)).toMatchObject({ selectedTaskId: null })
   })
 
   it('keeps pointer and timer consistent across a Return then a new select', async () => {
@@ -100,7 +100,7 @@ describe.skipIf(!process.env.DATABASE_URL)('selection (integration)', () => {
     await applyTimerAction(TEST_USER, y.id, { kind: 'start' })
     // Invariant the atomic unselect protects: the pointer names exactly the
     // task whose timer is running, never a stale/null mismatch.
-    expect(await getSelection(TEST_USER)).toEqual({ selectedTaskId: y.id })
+    expect(await getSelection(TEST_USER)).toMatchObject({ selectedTaskId: y.id })
     const [xr] = await db.select().from(tasks).where(eq(tasks.id, x.id))
     const [yr] = await db.select().from(tasks).where(eq(tasks.id, y.id))
     expect(xr.timerStartedAt).toBeNull()
@@ -111,7 +111,7 @@ describe.skipIf(!process.env.DATABASE_URL)('selection (integration)', () => {
     const task = await makeTask()
     await applyTimerAction(TEST_USER, task.id, { kind: 'start' })
     await db.delete(tasks).where(eq(tasks.id, task.id))
-    expect(await getSelection(TEST_USER)).toEqual({ selectedTaskId: null })
+    expect(await getSelection(TEST_USER)).toMatchObject({ selectedTaskId: null })
   })
 
   it('completing the selected task clears the pointer', async () => {
@@ -122,14 +122,14 @@ describe.skipIf(!process.env.DATABASE_URL)('selection (integration)', () => {
     await completeTask(TEST_USER, task.id, 0)
     const [row] = await db.select().from(tasks).where(eq(tasks.id, task.id))
     expect(row).toBeDefined() // rescheduled, still exists
-    expect(await getSelection(TEST_USER)).toEqual({ selectedTaskId: null })
+    expect(await getSelection(TEST_USER)).toMatchObject({ selectedTaskId: null })
   })
 
   it('snoozing the selected task clears the pointer', async () => {
     const task = await makeTask()
     await applyTimerAction(TEST_USER, task.id, { kind: 'start' })
     await snoozeTask(TEST_USER, task.id)
-    expect(await getSelection(TEST_USER)).toEqual({ selectedTaskId: null })
+    expect(await getSelection(TEST_USER)).toMatchObject({ selectedTaskId: null })
   })
 
   it('batch-snoozing tasks that include the selected one clears the pointer', async () => {
@@ -137,7 +137,7 @@ describe.skipIf(!process.env.DATABASE_URL)('selection (integration)', () => {
     const other = await makeTask({ title: 'Other' })
     await applyTimerAction(TEST_USER, selected.id, { kind: 'start' })
     await snoozeManyTasks(TEST_USER, [other.id, selected.id])
-    expect(await getSelection(TEST_USER)).toEqual({ selectedTaskId: null })
+    expect(await getSelection(TEST_USER)).toMatchObject({ selectedTaskId: null })
   })
 
   it('batch-snoozing only non-selected tasks leaves the pointer untouched', async () => {
@@ -145,7 +145,7 @@ describe.skipIf(!process.env.DATABASE_URL)('selection (integration)', () => {
     const other = await makeTask({ title: 'Other' })
     await applyTimerAction(TEST_USER, selected.id, { kind: 'start' })
     await snoozeManyTasks(TEST_USER, [other.id])
-    expect(await getSelection(TEST_USER)).toEqual({
+    expect(await getSelection(TEST_USER)).toMatchObject({
       selectedTaskId: selected.id,
     })
   })
@@ -155,7 +155,7 @@ describe.skipIf(!process.env.DATABASE_URL)('selection (integration)', () => {
     const other = await makeTask({ title: 'Other' })
     await applyTimerAction(TEST_USER, selected.id, { kind: 'start' })
     await completeTask(TEST_USER, other.id, 0)
-    expect(await getSelection(TEST_USER)).toEqual({
+    expect(await getSelection(TEST_USER)).toMatchObject({
       selectedTaskId: selected.id,
     })
   })
@@ -165,8 +165,77 @@ describe.skipIf(!process.env.DATABASE_URL)('selection (integration)', () => {
     const other = await makeTask({ title: 'Other' })
     await applyTimerAction(TEST_USER, selected.id, { kind: 'start' })
     await snoozeTask(TEST_USER, other.id)
-    expect(await getSelection(TEST_USER)).toEqual({
+    expect(await getSelection(TEST_USER)).toMatchObject({
       selectedTaskId: selected.id,
+    })
+  })
+
+  describe('Jump Back In', () => {
+    const ids = async () =>
+      (await getSelection(TEST_USER)).jumpBack.map((i) => i.title)
+    const start = (id: string) =>
+      applyTimerAction(TEST_USER, id, { kind: 'start' })
+
+    it('lists recent selections newest first, the current one at the head', async () => {
+      const a = await makeTask({ title: 'A' })
+      const b = await makeTask({ title: 'B' })
+      const c = await makeTask({ title: 'C' })
+      await start(a.id)
+      await start(b.id)
+      await start(c.id)
+      await start(a.id)
+      expect(await ids()).toEqual(['A', 'C', 'B'])
+    })
+
+    it('survives Return, so the task just left is first to resume', async () => {
+      const a = await makeTask({ title: 'A' })
+      const b = await makeTask({ title: 'B' })
+      await start(a.id)
+      await start(b.id)
+      await unselect(TEST_USER)
+      const sel = await getSelection(TEST_USER)
+      expect(sel.selectedTaskId).toBeNull()
+      expect(sel.jumpBack.map((i) => i.title)).toEqual(['B', 'A'])
+    })
+
+    it('drops a snoozed task and keeps it out after the snooze ends', async () => {
+      const a = await makeTask({ title: 'A' })
+      const b = await makeTask({ title: 'B' })
+      await start(a.id)
+      await start(b.id)
+      await snoozeTask(TEST_USER, a.id)
+      expect(await ids()).toEqual(['B'])
+      await db.update(tasks).set({ snooze: null }).where(eq(tasks.id, a.id))
+      expect(await ids()).toEqual(['B'])
+    })
+
+    it('drops a deleted task', async () => {
+      const a = await makeTask({ title: 'A' })
+      const b = await makeTask({ title: 'B' })
+      await start(a.id)
+      await start(b.id)
+      await db.delete(tasks).where(eq(tasks.id, a.id))
+      expect(await ids()).toEqual(['B'])
+    })
+
+    it('keeps a completed fixed repeating task, drops a fluid one', async () => {
+      const fixed = await makeTask({
+        title: 'Fixed',
+        repeat: 'Daily',
+        timeframeType: 'fixed',
+      })
+      const fluid = await makeTask({
+        title: 'Fluid',
+        repeat: 'Daily',
+        timeframeType: 'fluid',
+      })
+      const other = await makeTask({ title: 'Other' })
+      await start(fixed.id)
+      await start(fluid.id)
+      await start(other.id)
+      await completeTask(TEST_USER, fixed.id, 0)
+      await completeTask(TEST_USER, fluid.id, 0)
+      expect(await ids()).toEqual(['Other', 'Fixed'])
     })
   })
 })

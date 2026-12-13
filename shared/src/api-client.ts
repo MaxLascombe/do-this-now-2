@@ -6,6 +6,7 @@ import {
 } from 'react'
 
 import type { HistoryEntry, RecapDay, StatsResult, Task } from './types'
+import type { JumpBackItem } from './jump-back'
 import type { TaskInput } from './task-input'
 import type { UserSettings } from './settings'
 
@@ -74,7 +75,14 @@ export type ProgressTodayResult = {
   horizonDays: number
 }
 
-export type SelectionResult = { selectedTaskId: string | null }
+// `jumpBack`: Jump Back In — recently Selected tasks that can still be
+// resumed, newest first, possibly headed by the current Selected Task (the
+// panel hides it; see visibleJumpBack). Optional so a cache persisted by an
+// older client, or an older server, still parses.
+export type SelectionResult = {
+  selectedTaskId: string | null
+  jumpBack?: JumpBackItem[]
+}
 // historyId: the completion's history row (null on a subtask advance) — the
 // global undo stack reverses a Done through it.
 export type CompleteTaskResult = { advanced: boolean; historyId: string | null }
@@ -93,6 +101,8 @@ export type TimerAction = (
   | { kind: 'add'; seconds: number }
   | { kind: 'reset' }
 ) & { at?: string /* ISO client-click time */ }
+
+export type { JumpBackItem }
 
 export interface ApiClient {
   tasks: {

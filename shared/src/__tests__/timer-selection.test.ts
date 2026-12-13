@@ -41,7 +41,9 @@ describe('timer start ↔ selection pointer', () => {
 
     await d.onMutate({ id: 'child-1', action: { kind: 'start' } })
 
-    expect(qc.getQueryData(selectionKey)).toEqual({ selectedTaskId: 'child-1' })
+    expect(qc.getQueryData(selectionKey)).toMatchObject({
+      selectedTaskId: 'child-1',
+    })
   })
 
   it('writes the pointer synchronously, before onMutate yields', () => {
@@ -54,7 +56,9 @@ describe('timer start ↔ selection pointer', () => {
 
     void d.onMutate({ id: 'child-1', action: { kind: 'start' } })
 
-    expect(qc.getQueryData(selectionKey)).toEqual({ selectedTaskId: 'child-1' })
+    expect(qc.getQueryData(selectionKey)).toMatchObject({
+      selectedTaskId: 'child-1',
+    })
   })
 
   it('re-asserts the pointer on success, overriding a stale null that raced it', async () => {
@@ -69,7 +73,9 @@ describe('timer start ↔ selection pointer', () => {
 
     await d.onSuccess(serverTask, vars, ctx)
 
-    expect(qc.getQueryData(selectionKey)).toEqual({ selectedTaskId: 'child-1' })
+    expect(qc.getQueryData(selectionKey)).toMatchObject({
+      selectedTaskId: 'child-1',
+    })
   })
 
   it('leaves the pointer alone for a pause', async () => {
@@ -81,6 +87,25 @@ describe('timer start ↔ selection pointer', () => {
     const ctx = await d.onMutate(vars)
     await d.onSuccess(serverTask, vars, ctx)
 
-    expect(qc.getQueryData(selectionKey)).toEqual({ selectedTaskId: 'child-1' })
+    expect(qc.getQueryData(selectionKey)).toMatchObject({
+      selectedTaskId: 'child-1',
+    })
+  })
+
+  it('moves the started task to the head of Jump Back In, so the one left shows first', async () => {
+    const qc = new QueryClient()
+    const d = defaultsFor(qc)
+    const it = (id: string) => ({ id, emoji: '🧪', title: id })
+    qc.setQueryData(selectionKey, {
+      selectedTaskId: 'a',
+      jumpBack: [it('a'), it('b'), it('c')],
+    })
+
+    await d.onMutate({ id: 'c', action: { kind: 'start' } })
+
+    expect(qc.getQueryData(selectionKey)).toEqual({
+      selectedTaskId: 'c',
+      jumpBack: [it('c'), it('a'), it('b')],
+    })
   })
 })

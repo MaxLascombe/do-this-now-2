@@ -27,7 +27,8 @@
     "./api-client": "./src/api-client.ts",
     "./undo": "./src/undo.ts",
     "./queries": "./src/queries.ts",
-    "./timer-utils": "./src/timer-utils.ts"
+    "./timer-utils": "./src/timer-utils.ts",
+    "./jump-back": "./src/jump-back.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.1",
