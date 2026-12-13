@@ -163,7 +163,11 @@ export function applyFullCompletion(
   if (task.timeframeType === 'fluid') {
     let newTimeFrame = task.timeFrame
     let newMeasurementCount = task.measurementCount
-    if (countMeasurement) {
+    // A first measurement of zero would seed a 0-minute estimate, which the
+    // DB forbids for a task with no timekeeper (tasks_timeframe_timekeeper_xor)
+    // and which carries no information anyway — skip it, keep the estimate.
+    const emptyFirst = task.measurementCount === 0 && actualSeconds === 0
+    if (countMeasurement && !emptyFirst) {
       const actualMinutes = actualSeconds / 60
       const n = task.measurementCount
       if (n === 0) newTimeFrame = actualMinutes
