@@ -63,6 +63,7 @@ type Props = {
     timeFrame: number
     timekeeperId: string | null
     timeframeType: TimeframeType
+    rolling: boolean
     subtasks: SubTask[]
     tags: string[]
   }>
@@ -121,6 +122,7 @@ export function TaskForm({
   const [timeframeType, setTimeframeType] = useState<TimeframeType>(
     initial.timeframeType ?? 'fluid',
   )
+  const [rolling, setRolling] = useState(initial.rolling ?? false)
   const nextSubtaskKey = useRef(0)
   const newKey = () => `s${++nextSubtaskKey.current}`
   const [subtasks, setSubtasks] = useState<Array<SubTask & { _key: string }>>(
@@ -253,6 +255,7 @@ export function TaskForm({
       timeFrame,
       timekeeperId,
       timeframeType,
+      rolling,
       subtasks,
       tags,
     })
@@ -679,22 +682,26 @@ export function TaskForm({
         </Field>
 
         {timeFrame > 0 ? (
-          <Field label="Time frame type">
-            <View style={{ gap: 8 }}>
-              <TimeframeTypeOption
-                active={timeframeType === 'fixed'}
-                label="Fixed — target time"
-                description="The time frame is the goal. If you overshoot, the extra rolls into the next instance. Best for habits where the time itself is the point (read 30 min/day)."
-                onPress={() => setTimeframeType('fixed')}
-              />
-              <TimeframeTypeOption
-                active={timeframeType === 'fluid'}
-                label="Fluid — measured time"
-                description="The time frame is a live estimate. Each completion self-tunes the value via a 14-day rolling average. Best when you want a realistic recurring estimate (workout, design review)."
-                onPress={() => setTimeframeType('fluid')}
-              />
-            </View>
-          </Field>
+          // One-off tasks don't choose: they're stored fluid (ADR-0008).
+          repeat !== 'No Repeat' && (
+            <Field label="Time frame type">
+              <View style={{ gap: 8 }}>
+                <TimeframeTypeOption
+                  active={timeframeType === 'fluid'}
+                  label="Fluid — measured time"
+                  description="The time frame is a live estimate. Each completion self-tunes the value via a 14-day rolling average. Best when you want a realistic recurring estimate (workout, design review)."
+                  isDefault
+                  onPress={() => setTimeframeType('fluid')}
+                />
+                <TimeframeTypeOption
+                  active={timeframeType === 'fixed'}
+                  label="Fixed — target time"
+                  description="The time frame is the goal. If you overshoot, the extra carries over to the next instance. Best for habits where the time itself is the point (read 30 min/day)."
+                  onPress={() => setTimeframeType('fixed')}
+                />
+              </View>
+            </Field>
+          )
         ) : (
           <Field
             label="Tracked under"
@@ -720,6 +727,41 @@ export function TaskForm({
             )}
           </Field>
         )}
+
+        {timeFrame > 0 &&
+          repeat !== 'No Repeat' &&
+          timeframeType === 'fluid' && (
+            <Field label="Rolling?">
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 12,
+                  paddingVertical: 4,
+                }}
+              >
+                <RNSwitch
+                  accessibilityLabel="Rolling"
+                  value={rolling}
+                  onValueChange={setRolling}
+                  trackColor={{ false: '#27272a', true: ACCENT }}
+                  thumbColor="#fafafa"
+                />
+                <Text
+                  style={{
+                    fontFamily: 'JetBrainsMono_400Regular',
+                    fontSize: 13,
+                    color: '#71717a',
+                    flexShrink: 1,
+                  }}
+                >
+                  {rolling
+                    ? 'next repeat counts from when you finish — running late never adds debt'
+                    : 'next repeat counts from the due date — missed time stays owed'}
+                </Text>
+              </View>
+            </Field>
+          )}
 
         <Field label="Strict deadline?">
           <View style={{ alignItems: 'flex-start', paddingVertical: 4 }}>
@@ -1312,11 +1354,13 @@ function TimeframeTypeOption({
   active,
   label,
   description,
+  isDefault = false,
   onPress,
 }: {
   active: boolean
   label: string
   description: string
+  isDefault?: boolean
   onPress: () => void
 }) {
   return (
@@ -1355,6 +1399,28 @@ function TimeframeTypeOption({
         >
           {label}
         </Text>
+        {isDefault && (
+          <View
+            style={{
+              borderRadius: 999,
+              borderWidth: 1,
+              borderColor: '#3f3f46',
+              paddingHorizontal: 8,
+              paddingVertical: 2,
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: 'JetBrainsMono_400Regular',
+                fontSize: 10,
+                letterSpacing: 1,
+                color: '#a1a1aa',
+              }}
+            >
+              DEFAULT
+            </Text>
+          </View>
+        )}
       </View>
       <Text
         style={{

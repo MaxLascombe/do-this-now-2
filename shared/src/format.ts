@@ -23,6 +23,23 @@ export function formatRepeat(
   repeatInterval: number,
   repeatUnit: RepeatUnit | string,
   repeatWeekdays: readonly boolean[] | RepeatWeekdays,
+  // Rolling (CONTEXT.md) appends " · rolling" to whatever label results.
+  rolling: boolean = false,
+): string | null {
+  const base = formatRepeatBase(
+    repeat,
+    repeatInterval,
+    repeatUnit,
+    repeatWeekdays,
+  )
+  return base !== null && rolling ? `${base} · rolling` : base
+}
+
+function formatRepeatBase(
+  repeat: RepeatOption | string,
+  repeatInterval: number,
+  repeatUnit: RepeatUnit | string,
+  repeatWeekdays: readonly boolean[] | RepeatWeekdays,
 ): string | null {
   if (repeat === 'No Repeat') return null
 

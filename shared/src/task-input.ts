@@ -89,7 +89,10 @@ export const taskInputSchema = z
     // below requires `timekeeperId` to be set in that case.
     timeFrame: z.number().nonnegative(),
     timekeeperId: z.string().uuid().nullable().default(null),
-    timeframeType: timeframeTypeSchema.default('fixed'),
+    timeframeType: timeframeTypeSchema.default('fluid'),
+    // Rolling (CONTEXT.md). Absent from older clients → false. The save
+    // path forces it false where it can't apply — see normalizeRepeatMode.
+    rolling: z.boolean().default(false),
     subtasks: z.array(subTaskSchema),
     // User labels; trim, drop blanks, dedupe (case-insensitive), cap.
     tags: z
@@ -159,7 +162,29 @@ export function taskToInput(task: Task): TaskInput {
     timeFrame: task.timeFrame,
     timekeeperId: task.timekeeperId,
     timeframeType: task.timeframeType,
+    rolling: task.rolling ?? false,
     subtasks: task.subtasks,
     tags: task.tags,
   }
+}
+
+// ADR-0008: one-off tasks don't choose Fluid/Fixed — they're stored fluid,
+// except a Keeper, which must stay fixed for its children. Rolling only
+// applies to fluid, repeating tasks with a time frame of their own (never a
+// Child); anywhere else it's forced off so a stale flag can never act.
+export function normalizeRepeatMode<
+  T extends Pick<
+    TaskInput,
+    'repeat' | 'timeFrame' | 'timeframeType' | 'rolling'
+  >,
+>(input: T, opts: { isKeeper: boolean }): T {
+  const repeating = input.repeat !== 'No Repeat'
+  const timeframeType =
+    !repeating && !opts.isKeeper ? 'fluid' : input.timeframeType
+  const rolling =
+    input.rolling === true &&
+    repeating &&
+    timeframeType === 'fluid' &&
+    input.timeFrame > 0
+  return { ...input, timeframeType, rolling }
 }

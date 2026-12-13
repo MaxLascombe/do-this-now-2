@@ -156,6 +156,7 @@ const TaskRowBase = ({
     task.repeatInterval,
     task.repeatUnit,
     task.repeatWeekdays,
+    task.rolling ?? false,
   )
   const isOverdue = (() => {
     try {

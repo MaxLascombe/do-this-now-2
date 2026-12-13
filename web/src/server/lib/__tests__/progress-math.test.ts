@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   buildRecap,
+  computeDayTarget,
   computeProgress,
   findMinutesOnTargetDay,
   settleChain,
@@ -275,5 +276,37 @@ describe('findMinutesOnTargetDay', () => {
     const t = makeTask({ repeat: 'No Repeat', due: '2026-5-5', timeFrame: 50 })
     expect(findMinutesOnTargetDay(friday, [t], 3)).toBe(50) // target 5-5
     expect(findMinutesOnTargetDay(friday, [t], 0)).toBe(0) // target 5-2
+  })
+})
+
+describe('Rolling in the Daily Target (ADR-0008)', () => {
+  const today = newSafeDate('2026-12-13')
+  const overdueDaily = (rolling: boolean) =>
+    makeTask({
+      repeat: 'Daily',
+      due: '2026-12-3',
+      timeFrame: 10,
+      timeframeType: 'fluid',
+      rolling,
+    })
+
+  it('anchored overdue daily owes every missed day (10 + 15 occurrences)', () => {
+    const { cappedTodo } = computeDayTarget(
+      today,
+      [overdueDaily(false)],
+      0,
+      DEFAULT_SETTINGS,
+    )
+    expect(cappedTodo).toBe(Math.ceil((25 * 10) / DEFAULT_SETTINGS.horizonDays))
+  })
+
+  it('rolling overdue daily owes one, then projects from today (1 + 14)', () => {
+    const { cappedTodo } = computeDayTarget(
+      today,
+      [overdueDaily(true)],
+      0,
+      DEFAULT_SETTINGS,
+    )
+    expect(cappedTodo).toBe(Math.ceil((15 * 10) / DEFAULT_SETTINGS.horizonDays))
   })
 })

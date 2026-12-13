@@ -7,6 +7,7 @@ import {
   completeTaskTransition,
   snoozeTaskTransition,
 } from '@dtn/shared/task-transitions'
+import { getUserToday } from '@dtn/shared/helpers'
 import { HOUR_MS } from '@dtn/shared/time'
 import { db } from '../../db'
 import { syncLockScreenSoon } from './lockscreen'
@@ -60,7 +61,9 @@ export async function completeTask(
     if (!task) throw new TaskNotFoundError('Task not found')
 
     const now = new Date()
-    const transition = completeTaskTransition(task, now)
+    // Rolling tasks reschedule from the user's calendar day, not UTC's.
+    const today = getUserToday(tzOffsetMin, now).todayDate
+    const transition = completeTaskTransition(task, now, today)
 
     if (transition.kind === 'advance-subtask') {
       // Completing the last actionable subtask leaves the task snoozed —
@@ -100,6 +103,7 @@ export async function completeTask(
       actualSeconds,
       now,
       countMeasurement,
+      today,
     })
 
     // All N history rows share the same snapshot. Inserting in a single
@@ -202,6 +206,7 @@ export async function uncompleteTask(
       timeFrame: snap.timeFrame ?? 0,
       timekeeperId: snap.timekeeperId ?? null,
       timeframeType: snap.timeframeType ?? 'fixed',
+      rolling: snap.rolling ?? false,
       timerStartedAt: null,
       timerAccumulatedSeconds:
         row.actualSeconds ?? snap.timerAccumulatedSeconds ?? 0,

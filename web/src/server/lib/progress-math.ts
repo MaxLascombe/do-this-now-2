@@ -1,7 +1,7 @@
 import {
   dateString,
   newSafeDate,
-  nextDueDate,
+  projectNextOccurrence,
   repeatFrequencyDays,
 } from '@dtn/shared/helpers'
 import type { Task } from '@dtn/shared/schema'
@@ -74,7 +74,7 @@ function calculateTodoForDays(
     while (due !== undefined && due <= endDate) {
       totalTimeInPeriod += time
       if (task.repeat === 'No Repeat') break
-      due = nextDueDate({ ...task, due: dateString(due) })
+      due = projectNextOccurrence(task, due, today)
     }
   }
 
@@ -143,7 +143,7 @@ export function findMinutesOnTargetDay(
   let minutes = 0
 
   for (const task of allTasks) {
-    // Walk real occurrences via nextDueDate — calendar-pattern matching
+    // Walk real occurrences via projectNextOccurrence — calendar-pattern matching
     // ignored repeatInterval (every-2-weeks counted weekly) and month-length.
     let due: Date | undefined = newSafeDate(task.due)
     while (due !== undefined && due.getTime() < targetMs) {
@@ -151,7 +151,7 @@ export function findMinutesOnTargetDay(
         due = undefined
         break
       }
-      due = nextDueDate({ ...task, due: dateString(due) })
+      due = projectNextOccurrence(task, due, today)
     }
     if (due !== undefined && due.getTime() === targetMs) minutes += task.timeFrame
   }
