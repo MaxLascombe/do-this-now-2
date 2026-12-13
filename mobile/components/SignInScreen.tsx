@@ -18,7 +18,7 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
-import { isSessionExistsError, recoverSession } from '../lib/session-recovery'
+import { isSessionExistsError, recoverSession } from '@dtn/shared/session-recovery'
 
 // Required by expo-web-browser to dismiss the auth session sheet on
 // iOS / Android when the user finishes signing in via OAuth.

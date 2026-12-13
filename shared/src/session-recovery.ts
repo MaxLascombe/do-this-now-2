@@ -1,6 +1,15 @@
-import type { useClerk } from '@clerk/clerk-expo'
-
-type Clerk = ReturnType<typeof useClerk>
+// The slice of Clerk's client object this needs, typed structurally so the
+// shared package doesn't depend on Clerk (and tests can pass a fake).
+type SessionLike = { id: string }
+export type RecoverableClerk = {
+  client?: {
+    reload(): Promise<unknown>
+    lastActiveSessionId: string | null
+    activeSessions: SessionLike[]
+    sessions: SessionLike[]
+  } | null
+  setActive(params: { session: string }): Promise<unknown>
+}
 
 // ADR-0007: when Clerk's local state says "signed out" but the server still
 // holds a session for this client (resume flicker, a stale client after a
@@ -10,7 +19,9 @@ type Clerk = ReturnType<typeof useClerk>
 // way out before.
 //
 // Resolves true when a session was found and activated.
-export async function recoverSession(clerk: Clerk): Promise<boolean> {
+export async function recoverSession(
+  clerk: RecoverableClerk,
+): Promise<boolean> {
   try {
     await clerk.client?.reload()
   } catch {
@@ -31,6 +42,14 @@ export async function recoverSession(clerk: Clerk): Promise<boolean> {
 // holds a live session — i.e. we were never really signed out.
 export function isSessionExistsError(e: unknown): boolean {
   if (typeof e !== 'object' || e === null || !('errors' in e)) return false
-  const errors = (e as { errors?: { code?: string }[] }).errors
-  return !!errors?.some((err) => err.code === 'session_exists')
+  const errors: unknown = (e as { errors?: unknown }).errors
+  return (
+    Array.isArray(errors) &&
+    errors.some(
+      (err: unknown) =>
+        typeof err === 'object' &&
+        err !== null &&
+        (err as { code?: unknown }).code === 'session_exists',
+    )
+  )
 }
