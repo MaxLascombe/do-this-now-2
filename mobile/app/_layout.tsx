@@ -31,7 +31,7 @@ import {
 } from '../lib/api-client'
 import { NotificationPlanner } from '../components/NotificationPlanner'
 import { useLockScreenSync } from '../lib/lockscreen'
-import { recoverSession } from '../lib/session-recovery'
+import { recoverSession } from '@dtn/shared/session-recovery'
 import { tokenCache } from '../lib/token-cache'
 
 // expo-router renders this for any uncaught render error in the tree.

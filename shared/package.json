@@ -29,7 +29,8 @@
     "./queries": "./src/queries.ts",
     "./timer-utils": "./src/timer-utils.ts",
     "./between": "./src/between.ts",
-    "./jump-back": "./src/jump-back.ts"
+    "./jump-back": "./src/jump-back.ts",
+    "./session-recovery": "./src/session-recovery.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.1",
