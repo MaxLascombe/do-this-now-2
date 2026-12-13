@@ -18,10 +18,10 @@ export function JumpBackIn() {
   return (
     <section
       aria-label="Jump back in"
-      className="flex justify-end px-5 pt-3 md:absolute md:top-[72px] md:right-10 md:z-10 md:p-0"
+      className="flex justify-center px-5 pt-3 md:absolute md:top-[72px] md:right-10 md:z-10 md:p-0"
     >
       <div className="w-full max-w-[15rem]">
-        <div className="mb-2 px-1 font-mono text-[10px] tracking-[0.25em] text-zinc-600 uppercase">
+        <div className="mb-2 px-1 text-center font-mono text-[10px] md:text-left tracking-[0.25em] text-zinc-600 uppercase">
           jump back in
         </div>
         <ul className="flex flex-col gap-1">
