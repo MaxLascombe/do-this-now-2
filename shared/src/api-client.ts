@@ -135,7 +135,11 @@ export interface ApiClient {
     complete(id: string, opts?: CompleteTaskOptions): Promise<CompleteTaskResult>
     snooze(id: string, opts?: SnoozeTaskOptions): Promise<SnoozeTaskResult>
     // reselect: undo of a flowed Snooze — select it again, clock running.
-    unsnooze(id: string, opts?: { reselect?: boolean }): Promise<Task>
+    // undo: this reverses a snooze, so its snoozeCount goes back down too.
+    unsnooze(
+      id: string,
+      opts?: { reselect?: boolean; undo?: boolean },
+    ): Promise<Task>
     snoozeMany(ids: string[]): Promise<SnoozeManyResult>
     suggestEmojis(title: string): Promise<string[]>
     // Returns the task whose row actually holds the timer state — for

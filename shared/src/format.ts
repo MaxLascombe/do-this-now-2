@@ -191,3 +191,15 @@ export const tasksListEyebrow = (
   }).length
   return `${tasks.length} active · ${thisWeek} this week`
 }
+
+// Accessible label for a task's snooze chip; null when never snoozed.
+export function formatSnoozeCount(count: number | undefined): string | null {
+  if (!count || count <= 0) return null
+  return `snoozed ${count} ${count === 1 ? 'time' : 'times'}`
+}
+
+// Whole medians stay whole, a between-two median keeps one decimal.
+export function formatMedianSnoozes(median: number | null | undefined): string {
+  if (median === null || median === undefined) return '—'
+  return Number.isInteger(median) ? String(median) : median.toFixed(1)
+}

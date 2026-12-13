@@ -53,7 +53,9 @@ export const webApiClient: ApiClient = {
         },
       }),
     unsnooze: (id, opts) =>
-      actionFns.unsnoozeTask({ data: { id, reselect: opts?.reselect } }),
+      actionFns.unsnoozeTask({
+        data: { id, reselect: opts?.reselect, undo: opts?.undo },
+      }),
     snoozeMany: (ids) => actionFns.snoozeManyTasks({ data: { ids } }),
     suggestEmojis: (title) => taskFns.suggestEmojis({ data: { title } }),
     timer: (id, action) => actionFns.taskTimer({ data: { id, action } }),

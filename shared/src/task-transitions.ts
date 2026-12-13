@@ -69,6 +69,7 @@ export function completeTaskTransition(
       ...current,
       due: dateString(newDue),
       subtasks: resetSubtasks,
+      snoozeCount: 0,
       updatedAt: now,
     },
     advanced: true,
@@ -147,6 +148,7 @@ export function applyFullCompletion(
         ...task,
         due: dateString(nextDue),
         subtasks: resetSubtasksForNext(task),
+        snoozeCount: 0,
         updatedAt: now,
       },
     }
@@ -197,6 +199,7 @@ export function applyFullCompletion(
         subtasks: resetSubtasksForNext(task),
         timeFrame: newTimeFrame,
         measurementCount: newMeasurementCount,
+        snoozeCount: 0,
         timerStartedAt: null,
         timerAccumulatedSeconds: 0,
         updatedAt: now,
@@ -250,6 +253,7 @@ export function applyFullCompletion(
     nextTask: {
       ...advanced,
       subtasks: resetSubtasksForNext(task),
+      snoozeCount: 0,
       timerStartedAt: null,
       timerAccumulatedSeconds: carryoverSeconds,
       updatedAt: now,
@@ -268,6 +272,8 @@ export function snoozeTaskTransition(
   now: Date = new Date(),
 ): SnoozeTransition {
   const newSnooze = new Date(now.getTime() + HOUR_MS).toISOString()
+  // Every press counts, a lone subtask snooze included.
+  const snoozeCount = (task.snoozeCount ?? 0) + 1
 
   const next = allSubtasks
     ? undefined
@@ -279,12 +285,12 @@ export function snoozeTaskTransition(
     )
     return {
       scope: 'subtask',
-      nextTask: { ...task, subtasks: newSubtasks, updatedAt: now },
+      nextTask: { ...task, subtasks: newSubtasks, snoozeCount, updatedAt: now },
     }
   }
 
   return {
     scope: 'task',
-    nextTask: { ...task, snooze: newSnooze, updatedAt: now },
+    nextTask: { ...task, snooze: newSnooze, snoozeCount, updatedAt: now },
   }
 }

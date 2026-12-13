@@ -14,7 +14,7 @@ type Params = { id: string }
 
 const idSchema = z.string().uuid()
 const bodySchema = z
-  .object({ reselect: z.boolean().optional() })
+  .object({ reselect: z.boolean().optional(), undo: z.boolean().optional() })
   .optional()
   .default({})
 
@@ -27,7 +27,12 @@ export const Route = createFileRoute('/api/tasks/$id/unsnooze')({
         if (!parsed.success) return invalid(parsed.error.flatten())
         try {
           return json(
-            await unsnoozeTask(userId, params.id, parsed.data.reselect ?? false),
+            await unsnoozeTask(
+              userId,
+              params.id,
+              parsed.data.reselect ?? false,
+              parsed.data.undo ?? false,
+            ),
           )
         } catch (e) {
           if (e instanceof TaskNotFoundError) return notFound()

@@ -1,3 +1,4 @@
+import { formatMedianSnoozes } from '@dtn/shared/format'
 import { newSafeDate } from '@dtn/shared/helpers'
 import {
   heatmapCellPosition,
@@ -597,6 +598,12 @@ function Discipline({ data }: { data: StatsResult }) {
           value={String(data.abandonedCount)}
           accent="#fb7185"
         />
+        <div className="col-span-2">
+          <DisciplinePill
+            label="Snoozes before done"
+            value={formatMedianSnoozes(data.medianSnoozesBeforeDone)}
+          />
+        </div>
       </div>
     </Section>
   )

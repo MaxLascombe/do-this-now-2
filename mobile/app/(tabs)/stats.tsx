@@ -1,3 +1,4 @@
+import { formatMedianSnoozes } from '@dtn/shared/format'
 import { newSafeDate } from '@dtn/shared/helpers'
 import {
   heatmapCellPosition,
@@ -743,6 +744,12 @@ function Discipline({ data }: { data: StatsResult }) {
             label="Abandoned"
             value={String(data.abandonedCount)}
             accent={OVERDUE}
+          />
+        </View>
+        <View style={{ flexDirection: 'row', gap: 12 }}>
+          <DisciplinePill
+            label="Snoozes before done"
+            value={formatMedianSnoozes(data.medianSnoozesBeforeDone)}
           />
         </View>
       </View>

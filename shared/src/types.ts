@@ -69,6 +69,8 @@ export type Task = {
   // 14. Drives the EMA bootstrap: <14 = true running average, ≥14 = EMA.
   measurementCount: number
   snooze: string | null
+  // Snoozes of this occurrence; optional because older snapshots predate it.
+  snoozeCount?: number
   tags: string[]
   subtasks: SubTask[]
   createdAt: Date
@@ -138,6 +140,8 @@ export type StatsResult = {
   totalToday: number
   snoozesAllTime: number
   snoozesThisWeek: number
+  // Median snoozes per completion; null until one has been counted.
+  medianSnoozesBeforeDone: number | null
   abandonedCount: number
   abandonmentRate: number | null
 }
