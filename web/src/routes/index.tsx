@@ -1,5 +1,7 @@
+import { betweenActive } from '@dtn/shared/between'
 import { formatDueLabel, formatRepeat } from '@dtn/shared/format'
 import {
+  useBetweenTimer,
   useAllTasks,
   useCompleteTask,
   useDeleteTask,
@@ -32,6 +34,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { CornerUpLeft, Pencil, Play, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 
+import { BetweenTimeWidget } from '../components/BetweenTimeWidget'
 import { useConfirm } from '../components/ConfirmProvider'
 import { CountConfirmModal } from '../components/CountConfirmModal'
 import { ErrorState } from '../components/ErrorState'
@@ -231,14 +234,11 @@ function Home() {
     // server clears its own pointer in the same completion transaction).
     if (leaveFocus) exitFocus()
     // Auto-flow (ADR-0005): an explicit Done in the Focus View hands
-    // selection straight to the next Top Task, timer running. Row-level
-    // Done, subtask advances, and the pause-at-target auto-complete never
-    // reach this branch.
-    const next = leaveFocus ? tasks.find((t) => t.id !== id) : undefined
-    doneMutation.mutate(
-      { id, countMeasurement },
-      { onSuccess: () => next && selectTaskAction(next) },
-    )
+    // selection straight to the next Top Task, timer running. The server
+    // picks it after the completion lands (ADR-0009), so a repeating task
+    // that still ranks first is picked again. Row-level Done, subtask
+    // advances, and the pause-at-target auto-complete never flow.
+    doneMutation.mutate({ id, countMeasurement, flow: leaveFocus })
   }
 
   const completeTaskFor = (task: Task | null | undefined) => {
@@ -272,12 +272,18 @@ function Home() {
     // Snoozing the whole task out of the active list also leaves the Focus
     // View — mirror the server's pointer-clear so the view exits at once. A
     // lone subtask snooze that keeps the task active stays in the view.
+    // While its clock runs, that Snooze flows to the next Top Task like Done
+    // (ADR-0009) — the server decides, from the clock it sees.
+    let flow = false
     if (isFocusTask(task)) {
       const { nextTask } = snoozeTaskTransition(task, wholeTask, new Date())
-      if (isSnoozed(nextTask)) exitFocus()
+      if (isSnoozed(nextTask)) {
+        exitFocus()
+        flow = true
+      }
     }
     snoozeMutation.mutate(
-      { id, allSubtasks: wholeTask },
+      { id, allSubtasks: wholeTask, flow },
       {
         onSuccess: (res) =>
           toast({
@@ -299,6 +305,9 @@ function Home() {
     })
     if (!ok) return
     const title = task.title
+    // Deleting the Selected Task exits to the list; its time moves into
+    // Between Time server-side (ADR-0009) rather than flowing anywhere.
+    if (isFocusTask(task)) exitFocus()
     deleteMutation.mutate(task.id, {
       onSuccess: () =>
         toast({
@@ -367,7 +376,18 @@ function Home() {
     })
   }
 
+  // Between Time (ADR-0009): the clock while nothing is Selected. Shown above
+  // the Top Tasks whenever it's non-zero; Space toggles it there.
+  const between = selection.data?.between
+  const showBetween = !focusTask && betweenActive(between)
+  const betweenTimer = useBetweenTimer()
+  const toggleBetweenAction = () => {
+    if (!showBetween) return
+    betweenTimer.mutate({ kind: between?.startedAt ? 'pause' : 'start' })
+  }
+
   // Return: step off the Selected Task (pauses its timer, clears the pointer).
+  // A running clock carries on as Between Time.
   const returnAction = () => {
     if (!focusTask) return
     unselectMutation.mutate()
@@ -423,6 +443,8 @@ function Home() {
     bind(S.snoozeRest, () => snoozeFromHere(safeFocus)),
     bind(S.edit, () => goEditFor(focusedTask)),
     bind(S.delete, () => void deleteTaskFor(focusedTask)),
+    bind(S.timer, toggleBetweenAction),
+    bind(S.timerAlt, toggleBetweenAction),
   ]
 
   const keyActions: Array<KeyAction> = [
@@ -466,7 +488,12 @@ function Home() {
           onDelete={deleteTaskAction}
         />
       ) : tasks.length === 0 ? (
-        <div className="flex flex-1 items-center justify-center text-zinc-500">
+        <div className="flex flex-1 flex-col items-center justify-center text-zinc-500">
+          {showBetween && between && (
+            <div className="w-full max-w-xl px-5">
+              <BetweenTimeWidget between={between} />
+            </div>
+          )}
           {topTasksQuery.isError ? (
             <ErrorState
               message="Couldn't load your tasks."
@@ -487,6 +514,7 @@ function Home() {
         // inline so a row can be cleared without committing to it.
         <div className="flex flex-1 flex-col items-center justify-center px-5 pb-20 md:px-16">
           <div className="w-full max-w-xl">
+            {showBetween && between && <BetweenTimeWidget between={between} />}
             <RecapCard />
             <div className="mb-4 px-1 font-mono text-[10px] tracking-[0.25em] text-zinc-600 uppercase">
               what's next

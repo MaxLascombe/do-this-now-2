@@ -1,0 +1,2 @@
+ALTER TABLE "user_state" ADD COLUMN "between_started_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "user_state" ADD COLUMN "between_accumulated_seconds" double precision DEFAULT 0 NOT NULL;

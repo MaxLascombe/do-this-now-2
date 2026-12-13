@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 import { requireUserId } from './auth'
 import * as actionsLib from './lib/actions'
-import { applyTimerAction } from './lib/timer'
+import { applyBetweenAction, applyTimerAction } from './lib/timer'
 import { v, validate } from './lib/validate'
 
 export const completeTask = createServerFn({ method: 'POST' })
@@ -14,6 +14,7 @@ export const completeTask = createServerFn({ method: 'POST' })
         tzOffsetMin: v.tzOffsetMin,
         countMeasurement: z.boolean().optional(),
         keepSelection: z.boolean().optional(),
+        flow: z.boolean().optional(),
       }),
     ),
   )
@@ -24,37 +25,59 @@ export const completeTask = createServerFn({ method: 'POST' })
       data.tzOffsetMin,
       data.countMeasurement ?? true,
       data.keepSelection ?? false,
+      data.flow ?? false,
     ),
   )
 
 export const uncompleteTask = createServerFn({ method: 'POST' })
   .inputValidator(
-    validate(z.object({ historyId: v.id, tzOffsetMin: v.tzOffsetMin })),
+    validate(
+      z.object({
+        historyId: v.id,
+        tzOffsetMin: v.tzOffsetMin,
+        reselect: z.boolean().optional(),
+      }),
+    ),
   )
   .handler(async ({ data }) =>
     actionsLib.uncompleteTask(
       await requireUserId(),
       data.historyId,
       data.tzOffsetMin,
+      data.reselect ?? false,
     ),
   )
 
 export const snoozeTask = createServerFn({ method: 'POST' })
   .inputValidator(
-    validate(z.object({ id: v.id, allSubtasks: z.boolean().optional() })),
+    validate(
+      z.object({
+        id: v.id,
+        allSubtasks: z.boolean().optional(),
+        flow: z.boolean().optional(),
+        tzOffsetMin: v.tzOffsetMin.optional(),
+      }),
+    ),
   )
   .handler(async ({ data }) =>
     actionsLib.snoozeTask(
       await requireUserId(),
       data.id,
       data.allSubtasks ?? false,
+      data.flow ? { tzOffsetMin: data.tzOffsetMin ?? 0 } : undefined,
     ),
   )
 
 export const unsnoozeTask = createServerFn({ method: 'POST' })
-  .inputValidator(validate(z.object({ id: v.id })))
+  .inputValidator(
+    validate(z.object({ id: v.id, reselect: z.boolean().optional() })),
+  )
   .handler(async ({ data }) =>
-    actionsLib.unsnoozeTask(await requireUserId(), data.id),
+    actionsLib.unsnoozeTask(
+      await requireUserId(),
+      data.id,
+      data.reselect ?? false,
+    ),
   )
 
 export const snoozeManyTasks = createServerFn({ method: 'POST' })
@@ -78,6 +101,13 @@ export const taskTimer = createServerFn({ method: 'POST' })
   )
   .handler(async ({ data }) =>
     applyTimerAction(await requireUserId(), data.id, data.action),
+  )
+
+// Between Time's own controls (ADR-0009) — same verbs as a task timer.
+export const betweenTimer = createServerFn({ method: 'POST' })
+  .inputValidator(validate(z.object({ action: timerActionSchema })))
+  .handler(async ({ data }) =>
+    applyBetweenAction(await requireUserId(), data.action),
   )
 
 export const getHistory = createServerFn({ method: 'GET' })

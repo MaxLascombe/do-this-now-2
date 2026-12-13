@@ -5,6 +5,7 @@ import {
   currentTimerSeconds,
   runawayThresholdSeconds,
 } from '@dtn/shared/timer-utils'
+import { betweenGuardAt, type BetweenState } from '@dtn/shared/between'
 import type { ProgressTodayResult } from '@dtn/shared/api-client'
 import type { UserSettings } from '@dtn/shared/settings'
 import type { Task } from '@dtn/shared/types'
@@ -86,8 +87,10 @@ export async function replanNotifications(args: {
   progress: ProgressTodayResult | undefined
   settings: UserSettings | undefined
   toggles: NotificationToggles
+  // Between Time while nothing is Selected (ADR-0009); null otherwise.
+  between?: BetweenState | null
 }): Promise<void> {
-  const { tasks, progress, settings, toggles } = args
+  const { tasks, progress, settings, toggles, between } = args
   const anyOn = Object.values(toggles).some(Boolean)
   const perms = await Notifications.getPermissionsAsync()
   if (!perms.granted) return
@@ -173,6 +176,21 @@ export async function replanNotifications(args: {
         content: {
           title: `⏱ ${t.emoji} ${t.title}`,
           body: 'Timer is running away — still working?',
+        },
+        trigger: at(when),
+      })
+    }
+  }
+
+  if (toggles.runawayTimer) {
+    // Between Time's guard rides the same toggle: once it has run 5 minutes
+    // with nothing Selected, ask whether to clear it.
+    const when = betweenGuardAt(between, now)
+    if (when) {
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title: '⏳ Between tasks',
+          body: 'Between Time has been running 5 min — still deciding? Clear it or pick a task.',
         },
         trigger: at(when),
       })

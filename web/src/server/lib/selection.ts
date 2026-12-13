@@ -4,6 +4,7 @@ import { dropRecent, pushRecent } from '@dtn/shared/jump-back'
 import { tasks, userState } from '@dtn/shared/schema'
 import { isSnoozed } from '@dtn/shared/task-sorting'
 import { db } from '../../db'
+import type { BetweenState } from '@dtn/shared/between'
 import type { JumpBackItem } from '@dtn/shared/jump-back'
 
 type Conn = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0]
@@ -11,6 +12,8 @@ type Conn = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0]
 export type Selection = {
   selectedTaskId: string | null
   jumpBack: Array<JumpBackItem>
+  // Between Time (ADR-0009) rides the selection poll so every device sees it.
+  between: BetweenState
 }
 
 export async function getSelection(userId: string): Promise<Selection> {
@@ -18,13 +21,39 @@ export async function getSelection(userId: string): Promise<Selection> {
     .select({
       selectedTaskId: userState.selectedTaskId,
       recentTaskIds: userState.recentTaskIds,
+      betweenStartedAt: userState.betweenStartedAt,
+      betweenAccumulatedSeconds: userState.betweenAccumulatedSeconds,
     })
     .from(userState)
     .where(eq(userState.userId, userId))
     .limit(1)
-  const selectedTaskId = rows[0]?.selectedTaskId ?? null
-  const recent = rows[0]?.recentTaskIds ?? []
-  return { selectedTaskId, jumpBack: await loadJumpBack(userId, recent) }
+  const row = rows.at(0)
+  const selectedTaskId = row?.selectedTaskId ?? null
+  const recent = row?.recentTaskIds ?? []
+  return {
+    selectedTaskId,
+    jumpBack: await loadJumpBack(userId, recent),
+    between: {
+      startedAt: row?.betweenStartedAt ?? null,
+      accumulatedSeconds: row?.betweenAccumulatedSeconds ?? 0,
+    },
+  }
+}
+
+// The Selected Task pointer, row-locked for the rest of the transaction so a
+// concurrent select on another device queues behind the caller. Read before
+// an action that may unselect the task — after it, a one-off's delete has
+// already nulled the pointer through the FK.
+export async function lockSelectedIdTx(
+  conn: Conn,
+  userId: string,
+): Promise<string | null> {
+  const rows = await conn
+    .select({ selectedTaskId: userState.selectedTaskId })
+    .from(userState)
+    .where(eq(userState.userId, userId))
+    .for('update')
+  return rows.at(0)?.selectedTaskId ?? null
 }
 
 // Resolve stored recent ids to resumable tasks, keeping their order. Ids whose

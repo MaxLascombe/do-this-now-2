@@ -155,7 +155,7 @@ describe.skipIf(!process.env.DATABASE_URL)('actions (integration)', () => {
         ],
       })
       const result = await completeTask(TEST_USER, task.id, 300)
-      expect(result).toEqual({ advanced: false, historyId: null })
+      expect(result).toEqual({ advanced: false, historyId: null, flowedToId: null })
 
       const [updated] = await db
         .select()
@@ -259,7 +259,7 @@ describe.skipIf(!process.env.DATABASE_URL)('actions (integration)', () => {
       // with nothing actionable (s1 still snoozed) — so it should bank the
       // running timer, mirroring the snooze path.
       const result = await completeTask(TEST_USER, task.id, 300)
-      expect(result).toEqual({ advanced: false, historyId: null })
+      expect(result).toEqual({ advanced: false, historyId: null, flowedToId: null })
 
       const [updated] = await db
         .select()
@@ -286,7 +286,7 @@ describe.skipIf(!process.env.DATABASE_URL)('actions (integration)', () => {
         .where(eq(tasks.id, task.id))
 
       const result = await completeTask(TEST_USER, task.id, 300)
-      expect(result).toEqual({ advanced: false, historyId: null })
+      expect(result).toEqual({ advanced: false, historyId: null, flowedToId: null })
 
       const [updated] = await db
         .select()
@@ -301,7 +301,7 @@ describe.skipIf(!process.env.DATABASE_URL)('actions (integration)', () => {
     it('sets task.snooze when there are no subtasks', async () => {
       const task = await makeTask()
       const result = await snoozeTask(TEST_USER, task.id, false)
-      expect(result).toEqual({ scope: 'task' })
+      expect(result).toEqual({ scope: 'task', flowedToId: null })
 
       const [updated] = await db
         .select()
@@ -318,7 +318,7 @@ describe.skipIf(!process.env.DATABASE_URL)('actions (integration)', () => {
         ],
       })
       const result = await snoozeTask(TEST_USER, task.id, false)
-      expect(result).toEqual({ scope: 'subtask' })
+      expect(result).toEqual({ scope: 'subtask', flowedToId: null })
 
       const [updated] = await db
         .select()
@@ -334,7 +334,7 @@ describe.skipIf(!process.env.DATABASE_URL)('actions (integration)', () => {
         subtasks: [{ title: 's1', done: false }],
       })
       const result = await snoozeTask(TEST_USER, task.id, true)
-      expect(result).toEqual({ scope: 'task' })
+      expect(result).toEqual({ scope: 'task', flowedToId: null })
 
       const [updated] = await db
         .select()
@@ -416,7 +416,7 @@ describe.skipIf(!process.env.DATABASE_URL)('actions (integration)', () => {
       // Only one actionable subtask left — snoozing it leaves the whole
       // task snoozed.
       const result = await snoozeTask(TEST_USER, task.id, false)
-      expect(result).toEqual({ scope: 'subtask' })
+      expect(result).toEqual({ scope: 'subtask', flowedToId: null })
 
       const [updated] = await db
         .select()

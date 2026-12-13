@@ -154,7 +154,7 @@ export function TimerWidget({
     return (
       <>
         <div
-          className="flex items-center justify-between rounded-2xl border border-zinc-800 bg-zinc-900/40 px-5 py-3 font-mono"
+          className="mx-auto flex w-fit items-center gap-6 rounded-2xl border border-zinc-800 bg-zinc-900/40 px-5 py-3 font-mono"
           style={running ? { borderColor: ACCENT } : undefined}
         >
           <div className="flex items-center gap-3">

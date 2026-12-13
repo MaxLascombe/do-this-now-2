@@ -231,6 +231,14 @@ export const userState = pgTable('user_state', {
     .$type<string[]>()
     .notNull()
     .default([]),
+  // Between Time (ADR-0009): the clock while nothing is Selected. Same math
+  // as a task timer — `betweenAccumulatedSeconds + (now - betweenStartedAt)`
+  // while running, the bank alone while paused. The next Select adds it all
+  // to that task's timer and zeroes it.
+  betweenStartedAt: timestamp('between_started_at', { withTimezone: true }),
+  betweenAccumulatedSeconds: doublePrecision('between_accumulated_seconds')
+    .notNull()
+    .default(0),
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .notNull()
     .defaultNow(),

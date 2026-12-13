@@ -4,6 +4,7 @@ import { z } from 'zod'
 
 import { snoozeTask, TaskNotFoundError } from '../../server/lib/actions'
 import {
+  getTzFromRequest,
   invalid,
   notFound,
   readJsonBody,
@@ -15,7 +16,10 @@ type Params = { id: string }
 const idSchema = z.string().uuid()
 
 const snoozeBodySchema = z
-  .object({ allSubtasks: z.boolean().optional() })
+  .object({
+    allSubtasks: z.boolean().optional(),
+    flow: z.boolean().optional(),
+  })
   .optional()
   .default({})
 
@@ -36,6 +40,9 @@ export const Route = createFileRoute('/api/tasks/$id/snooze')({
               userId,
               params.id,
               parsed.data.allSubtasks ?? false,
+              parsed.data.flow
+                ? { tzOffsetMin: getTzFromRequest(request) }
+                : undefined,
             ),
           )
         } catch (e) {

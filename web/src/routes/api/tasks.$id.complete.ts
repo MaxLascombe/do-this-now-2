@@ -19,6 +19,7 @@ const completeBodySchema = z
   .object({
     countMeasurement: z.boolean().optional(),
     keepSelection: z.boolean().optional(),
+    flow: z.boolean().optional(),
   })
   .optional()
   .default({})
@@ -42,6 +43,7 @@ export const Route = createFileRoute('/api/tasks/$id/complete')({
               getTzFromRequest(request),
               parsed.data.countMeasurement ?? true,
               parsed.data.keepSelection ?? false,
+              parsed.data.flow ?? false,
             ),
           )
         } catch (e) {

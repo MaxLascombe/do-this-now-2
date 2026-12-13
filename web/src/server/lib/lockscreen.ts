@@ -13,6 +13,12 @@ import {
 import { deviceIdForToken } from './lockscreen-auth'
 import { getLockScreenOrigin, type LockScreenOrigin } from './lockscreen-origin'
 import { getSelection } from './selection'
+import {
+  BETWEEN_EMOJI,
+  BETWEEN_LABEL,
+  BETWEEN_LOCKSCREEN_ID,
+  betweenActive,
+} from '@dtn/shared/between'
 import type { Task } from '@dtn/shared/schema'
 
 // Must equal the Swift ActivityAttributes struct name — ActivityKit uses it
@@ -42,13 +48,27 @@ async function loadTask(userId: string, id: string): Promise<Task | null> {
 }
 
 // Current truth for the lock screen: the Selected Task's face over its
-// resolved (Child→Keeper) timer. Null when nothing is Selected — the
-// activity should not exist.
+// resolved (Child→Keeper) timer. With nothing Selected it follows the clock
+// (ADR-0009): a "Between tasks" face over Between Time while it's non-zero,
+// on the same ContentState (placeholder id, no plan) so no native change is
+// needed. Null when there's neither — the activity should not exist.
 export async function buildLockScreenState(
   userId: string,
 ): Promise<LockScreenState | null> {
-  const { selectedTaskId } = await getSelection(userId)
-  if (!selectedTaskId) return null
+  const { selectedTaskId, between } = await getSelection(userId)
+  if (!selectedTaskId) {
+    if (!betweenActive(between)) return null
+    const startedAt = between.startedAt ? new Date(between.startedAt) : null
+    return {
+      taskId: BETWEEN_LOCKSCREEN_ID,
+      title: BETWEEN_LABEL,
+      emoji: BETWEEN_EMOJI,
+      running: startedAt !== null,
+      startedAtEpoch: startedAt ? startedAt.getTime() / 1000 : null,
+      accumulatedSeconds: between.accumulatedSeconds,
+      targetMinutes: 0,
+    }
+  }
   const selected = await loadTask(userId, selectedTaskId)
   if (!selected) return null
   const timerTask = selected.timekeeperId

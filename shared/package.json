@@ -28,6 +28,7 @@
     "./undo": "./src/undo.ts",
     "./queries": "./src/queries.ts",
     "./timer-utils": "./src/timer-utils.ts",
+    "./between": "./src/between.ts",
     "./jump-back": "./src/jump-back.ts"
   },
   "dependencies": {

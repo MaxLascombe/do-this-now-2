@@ -15,6 +15,13 @@ import type {
   TimerAction,
 } from './api-client'
 import { useApi } from './api-client'
+import {
+  EMPTY_BETWEEN,
+  applyBetweenAction,
+  betweenSeconds,
+  type BetweenAction,
+  type BetweenState,
+} from './between'
 import { pushRecentItem, visibleJumpBack } from './jump-back'
 import { isSnoozed, showsInTopTasks, sortTasks } from './task-sorting'
 import {
@@ -84,14 +91,17 @@ export function registerOfflineMutationDefaults(
   const settle = { onSettled: () => invalidateTaskCaches(qc) }
   qc.setMutationDefaults(taskMutationKeys.complete, {
     mutationFn: (vars: CompleteVars) => {
-      const { id, countMeasurement } = normalizeComplete(vars)
-      return api.tasks.complete(id, { countMeasurement })
+      const { id, countMeasurement, flow } = normalizeComplete(vars)
+      return api.tasks.complete(id, { countMeasurement, flow })
     },
     ...settle,
   })
   qc.setMutationDefaults(taskMutationKeys.snooze, {
-    mutationFn: (vars: { id: string; allSubtasks?: boolean }) =>
-      api.tasks.snooze(vars.id, vars.allSubtasks ?? false),
+    mutationFn: (vars: SnoozeVars) =>
+      api.tasks.snooze(vars.id, {
+        allSubtasks: vars.allSubtasks ?? false,
+        flow: vars.flow,
+      }),
     ...settle,
   })
   qc.setMutationDefaults(taskMutationKeys.unsnooze, {
@@ -122,6 +132,32 @@ export const invalidateTaskCaches = (qc: QueryClient) => {
   // taskKeys.one(id) in one call.
   qc.invalidateQueries({ queryKey: taskKeys.all })
   qc.invalidateQueries({ queryKey: progressTodayKey })
+}
+
+// Task mutations that can move the selection or Between Time server-side
+// (flow, delete conserving time) also refresh the selection.
+const invalidateTaskAndSelection = (qc: QueryClient) => {
+  invalidateTaskCaches(qc)
+  qc.invalidateQueries({ queryKey: selectionKey })
+}
+
+// Is the clock running for `id` per the cache — its resolved (Child→Keeper)
+// timer? Decides whether a Focus View Snooze flows (ADR-0009).
+function cachedClockRunning(qc: QueryClient, id: string): boolean {
+  const get = (x: string) =>
+    qc.getQueryData<Task>(taskKeys.one(x)) ?? findTaskInCaches(qc, x)
+  const task = get(id)
+  const timer = task?.timekeeperId ? get(task.timekeeperId) : task
+  return timer?.timerStartedAt != null
+}
+
+// Write Between Time into the selection cache (optimistic updates).
+function setBetweenInCache(qc: QueryClient, between: BetweenState) {
+  qc.setQueryData<SelectionResult>(selectionKey, (prev) => ({
+    selectedTaskId: prev?.selectedTaskId ?? null,
+    ...prev,
+    between,
+  }))
 }
 
 // Optimistic helpers ----------------------------------------------------
@@ -536,6 +572,14 @@ export function useUnselect() {
           ? timerTask.id
           : undefined
       setSelectedInCache(qc, null)
+      // Return never stops a running clock (ADR-0009): it carries on as
+      // Between Time. Leaving a paused task starts nothing.
+      if (timerTask?.timerStartedAt) {
+        setBetweenInCache(
+          qc,
+          applyBetweenAction(prev?.between ?? EMPTY_BETWEEN, { kind: 'start' }, new Date()),
+        )
+      }
       // Mirror the manual Done path: optimistically drop the row and bump
       // today's progress so the bar moves the instant we step off, instead of
       // lagging a refetch (or, before this, never updating on Return at all).
@@ -732,15 +776,26 @@ export function useDeleteTask() {
         },
       })
     },
-    onSettled: () => invalidateTaskCaches(qc),
+    // Deleting the Selected Task moves its time into Between Time.
+    onSettled: () => invalidateTaskAndSelection(qc),
   })
 }
 
-export type CompleteVars = string | { id: string; countMeasurement?: boolean }
+// flow: explicit Done in the Focus View — the server hands selection to the
+// next Top Task (ADR-0005, server-side since ADR-0009).
+export type CompleteVars =
+  | string
+  | { id: string; countMeasurement?: boolean; flow?: boolean }
 
-function normalizeComplete(v: CompleteVars): { id: string; countMeasurement?: boolean } {
+function normalizeComplete(v: CompleteVars): {
+  id: string
+  countMeasurement?: boolean
+  flow?: boolean
+} {
   return typeof v === 'string' ? { id: v } : v
 }
+
+export type SnoozeVars = { id: string; allSubtasks?: boolean; flow?: boolean }
 
 export function useCompleteTask() {
   const api = useApi()
@@ -749,8 +804,8 @@ export function useCompleteTask() {
   return useMutation({
     mutationKey: taskMutationKeys.complete,
     mutationFn: (vars: CompleteVars) => {
-      const { id, countMeasurement } = normalizeComplete(vars)
-      return api.tasks.complete(id, { countMeasurement })
+      const { id, countMeasurement, flow } = normalizeComplete(vars)
+      return api.tasks.complete(id, { countMeasurement, flow })
     },
     onMutate: async (vars) => {
       const { id } = normalizeComplete(vars)
@@ -759,21 +814,28 @@ export function useCompleteTask() {
       return { ...snap, prevTask }
     },
     onError: (_e, _vars, ctx) => rollback(qc, ctx),
-    onSuccess: (data, _vars, ctx) => {
+    onSuccess: (data, vars, ctx) => {
+      const { flow } = normalizeComplete(vars)
+      // The server flowed selection on: show it now, not on the next poll.
+      if (data.flowedToId) {
+        void qc.cancelQueries({ queryKey: selectionKey }, { revert: false })
+        setSelectedInCache(qc, data.flowedToId)
+      }
       // Global undo: a full completion reverses server-side through its
       // history row — snapshot restored, row deleted, progress re-finalized.
       // Subtask advances (historyId null) are covered by the edit path.
+      // A flowed Done undoes the whole thing: the task comes back Selected.
       if (!data.historyId) return
       const historyId = data.historyId
       undo.push({
         label: `Done '${ctx?.prevTask?.title ?? 'task'}'`,
         run: async () => {
-          await api.history.undo(historyId)
-          invalidateTaskCaches(qc)
+          await api.history.undo(historyId, { reselect: !!flow })
+          invalidateTaskAndSelection(qc)
         },
       })
     },
-    onSettled: () => invalidateTaskCaches(qc),
+    onSettled: () => invalidateTaskAndSelection(qc),
   })
 }
 
@@ -783,24 +845,35 @@ export function useSnoozeTask() {
   const undo = useUndo()
   return useMutation({
     mutationKey: taskMutationKeys.snooze,
-    mutationFn: (vars: { id: string; allSubtasks?: boolean }) =>
-      api.tasks.snooze(vars.id, vars.allSubtasks ?? false),
+    mutationFn: (vars: SnoozeVars) =>
+      api.tasks.snooze(vars.id, {
+        allSubtasks: vars.allSubtasks ?? false,
+        flow: vars.flow,
+      }),
     onMutate: async (vars) => {
       const prevTask = findTaskInCaches(qc, vars.id)
+      // Read before the optimistic snooze banks it: a Focus View Snooze only
+      // flows (and its undo only re-selects) when the clock was running.
+      const wasRunning = cachedClockRunning(qc, vars.id)
       const snap = await optimisticSnooze(qc, vars.id, vars.allSubtasks ?? false)
-      return { ...snap, prevTask }
+      return { ...snap, prevTask, wasRunning }
     },
     onError: (_e, _vars, ctx) => rollback(qc, ctx),
-    onSuccess: (_res, vars, ctx) => {
+    onSuccess: (res, vars, ctx) => {
+      if (res.flowedToId) {
+        void qc.cancelQueries({ queryKey: selectionKey }, { revert: false })
+        setSelectedInCache(qc, res.flowedToId)
+      }
+      const reselect = !!vars.flow && !!ctx?.wasRunning
       undo.push({
         label: `Snoozed '${ctx?.prevTask?.title ?? 'task'}'`,
         run: async () => {
-          await api.tasks.unsnooze(vars.id)
-          invalidateTaskCaches(qc)
+          await api.tasks.unsnooze(vars.id, { reselect })
+          invalidateTaskAndSelection(qc)
         },
       })
     },
-    onSettled: () => invalidateTaskCaches(qc),
+    onSettled: () => invalidateTaskAndSelection(qc),
   })
 }
 
@@ -862,7 +935,7 @@ export function useSnoozeManyTasks() {
         },
       })
     },
-    onSettled: () => invalidateTaskCaches(qc),
+    onSettled: () => invalidateTaskAndSelection(qc),
   })
 }
 
@@ -992,8 +1065,21 @@ export function registerTimerMutationDefaults(qc: QueryClient, api: ApiClient) {
             value: qc.getQueryData<Task>(taskKeys.one(targetId)),
           }
         : undefined
+      // Selecting takes all of Between Time onto the task's timer (ADR-0009).
+      let taken = 0
+      if (vars.action.kind === 'start' && prevSelection?.between) {
+        const at = vars.action.at ? new Date(vars.action.at) : new Date()
+        taken = betweenSeconds(prevSelection.between, at)
+        setBetweenInCache(qc, EMPTY_BETWEEN)
+      }
       if (target) {
-        const next = applyClientTimerAction(target, vars.action)
+        const acted = applyClientTimerAction(target, vars.action)
+        const next = taken
+          ? {
+              ...acted,
+              timerAccumulatedSeconds: acted.timerAccumulatedSeconds + taken,
+            }
+          : acted
         qc.setQueryData<Task>(taskKeys.one(targetId), next)
         const patch = (xs: Task[] | undefined) =>
           xs?.map((t) => (t.id === targetId ? next : t))
@@ -1155,4 +1241,58 @@ export function usePrimeTaskCache() {
   return (task: Task) => {
     qc.setQueryData<Task>(taskKeys.one(task.id), (prev) => prev ?? task)
   }
+}
+
+// Between Time's controls (ADR-0009): pause/resume, ± adjust, Clear. Mirrors
+// the task timer's mutation — optimistic on the selection cache, server state
+// written back on success — and pushes an undo for the destructive verbs.
+export function useBetweenTimer() {
+  const api = useApi()
+  const qc = useQueryClient()
+  const undo = useUndo()
+  return useMutation<
+    BetweenState,
+    Error,
+    BetweenAction,
+    { prev?: SelectionResult; seconds: number }
+  >({
+    mutationFn: (action) => api.selection.between(action),
+    onMutate: async (action) => {
+      await qc.cancelQueries({ queryKey: selectionKey })
+      const prev = qc.getQueryData<SelectionResult>(selectionKey)
+      const now = action.at ? new Date(action.at) : new Date()
+      const current = prev?.between ?? EMPTY_BETWEEN
+      setBetweenInCache(qc, applyBetweenAction(current, action, now))
+      return { prev, seconds: Math.round(betweenSeconds(current, now)) }
+    },
+    onError: (_e, _a, ctx) => {
+      if (ctx?.prev) qc.setQueryData(selectionKey, ctx.prev)
+    },
+    onSuccess: (server, action, ctx) => {
+      setBetweenInCache(qc, server)
+      if (action.kind === 'add') {
+        const seconds = action.seconds
+        const m = Math.round(Math.abs(seconds) / 60)
+        undo.push({
+          label: seconds >= 0 ? `Between +${m}m` : `Between −${m}m`,
+          run: async () => {
+            await api.selection.between({ kind: 'add', seconds: -seconds })
+            void qc.invalidateQueries({ queryKey: selectionKey })
+          },
+        })
+      } else if (action.kind === 'reset' && ctx && ctx.seconds > 0) {
+        const seconds = ctx.seconds
+        undo.push({
+          label: 'Between Time cleared',
+          run: async () => {
+            await api.selection.between({ kind: 'add', seconds })
+            void qc.invalidateQueries({ queryKey: selectionKey })
+          },
+        })
+      }
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: selectionKey })
+    },
+  })
 }

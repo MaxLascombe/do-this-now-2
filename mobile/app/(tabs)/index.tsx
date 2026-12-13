@@ -1,3 +1,4 @@
+import { betweenActive } from '@dtn/shared/between'
 import { findNextActionableSubtask, isSnoozed } from '@dtn/shared/task-sorting'
 import {
   snoozeTaskTransition,
@@ -39,6 +40,7 @@ import {
   View,
 } from 'react-native'
 
+import { BetweenTimeWidget } from '../../components/BetweenTimeWidget'
 import { EmptyTasks } from '../../components/EmptyTasks'
 import { JumpBackIn } from '../../components/JumpBackIn'
 import { ErrorState } from '../../components/ErrorState'
@@ -104,17 +106,15 @@ export default function Home() {
     const flowing = isFocusTask(t)
     if (flowing) exitFocus()
     // Auto-flow (ADR-0005): an explicit Done in the Focus View hands
-    // selection straight to the next Top Task, timer running. Row-level
-    // Done, subtask advances, and the pause-at-target auto-complete never
-    // reach this branch. The undo toast rides along either way.
-    const next = flowing
-      ? activeTasks.find((x) => x.id !== t.id)
-      : undefined
+    // selection straight to the next Top Task, timer running. The server
+    // picks it after the completion lands (ADR-0009), so a repeating task
+    // that still ranks first is picked again. Row-level Done, subtask
+    // advances, and the pause-at-target auto-complete never flow. The undo
+    // toast rides along either way.
     doneMutation.mutate(
-      { id: t.id, countMeasurement },
+      { id: t.id, countMeasurement, flow: flowing },
       {
         onSuccess: () => {
-          if (next) startFor(next)
           toast({
             message: `Done '${t.title}'`,
             actionLabel: 'Undo',
@@ -159,12 +159,18 @@ export default function Home() {
     // Snoozing the whole task out of the active list also leaves the Focus
     // View — mirror the server's pointer-clear so the view exits at once. A
     // lone subtask snooze that keeps the task active stays in the view.
+    // While its clock runs, that Snooze flows to the next Top Task like Done
+    // (ADR-0009) — the server decides, from the clock it sees.
+    let flow = false
     if (isFocusTask(t)) {
       const { nextTask } = snoozeTaskTransition(t, wholeTask, new Date())
-      if (isSnoozed(nextTask)) exitFocus()
+      if (isSnoozed(nextTask)) {
+        exitFocus()
+        flow = true
+      }
     }
     snoozeMutation.mutate(
-      { id: t.id, allSubtasks: wholeTask },
+      { id: t.id, allSubtasks: wholeTask, flow },
       {
         onSuccess: (res) =>
           toast({
@@ -200,6 +206,9 @@ export default function Home() {
           text: 'Delete',
           style: 'destructive',
           onPress: () => {
+            // Deleting the Selected Task exits to the list; its time moves
+            // into Between Time server-side (ADR-0009).
+            if (isFocusTask(t)) exitFocus()
             deleteMutation.mutate(t.id, {
               onSuccess: () =>
                 toast({
@@ -221,7 +230,12 @@ export default function Home() {
   }
 
   // Return: step off the Selected Task (pauses its timer, clears the pointer).
+  // A running clock carries on as Between Time (ADR-0009).
   const returnAction = () => unselectMutation.mutate()
+
+  // Between Time: shown above the Top Tasks whenever it's non-zero.
+  const between = selection.data?.between
+  const showBetween = !focusTask && betweenActive(between)
 
   const toggleSubtask = (index: number) => {
     if (!focusTask) return
@@ -270,6 +284,11 @@ export default function Home() {
             padding: 24,
           }}
         >
+          {showBetween && between && (
+            <View style={{ alignSelf: 'stretch' }}>
+              <BetweenTimeWidget between={between} />
+            </View>
+          )}
           {topTasks.isError ? (
             <ErrorState
               message="Couldn't load your tasks."
@@ -323,6 +342,9 @@ export default function Home() {
                 paddingTop: 16,
               }}
             >
+              {showBetween && between && (
+                <BetweenTimeWidget between={between} />
+              )}
               <RecapCard />
               <Text
                 style={{

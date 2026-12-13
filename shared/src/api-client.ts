@@ -6,6 +6,7 @@ import {
 } from 'react'
 
 import type { HistoryEntry, RecapDay, StatsResult, Task } from './types'
+import type { BetweenAction, BetweenState } from './between'
 import type { JumpBackItem } from './jump-back'
 import type { TaskInput } from './task-input'
 import type { UserSettings } from './settings'
@@ -79,19 +80,38 @@ export type ProgressTodayResult = {
 // resumed, newest first, possibly headed by the current Selected Task (the
 // panel hides it; see visibleJumpBack). Optional so a cache persisted by an
 // older client, or an older server, still parses.
+// `between`: Between Time (ADR-0009), the clock while nothing is Selected.
+// Optional for the same reason as jumpBack.
 export type SelectionResult = {
   selectedTaskId: string | null
   jumpBack?: JumpBackItem[]
+  between?: BetweenState
 }
 // historyId: the completion's history row (null on a subtask advance) — the
-// global undo stack reverses a Done through it.
-export type CompleteTaskResult = { advanced: boolean; historyId: string | null }
+// global undo stack reverses a Done through it. flowedToId: the Top Task the
+// server auto-flowed selection to (null when it didn't flow / list empty).
+export type CompleteTaskResult = {
+  advanced: boolean
+  historyId: string | null
+  flowedToId?: string | null
+}
 export type CompleteTaskOptions = {
   countMeasurement?: boolean
   // Keep a surviving repeating row selected (the pause-at-target path).
   keepSelection?: boolean
+  // Explicit Done in the Focus View: the server hands selection to the next
+  // Top Task, ranked after the completion lands (ADR-0009).
+  flow?: boolean
 }
-export type SnoozeTaskResult = { scope: 'subtask' | 'task' }
+export type SnoozeTaskOptions = {
+  allSubtasks?: boolean
+  // Snooze in the Focus View: flows like Done when the timer was running.
+  flow?: boolean
+}
+export type SnoozeTaskResult = {
+  scope: 'subtask' | 'task'
+  flowedToId?: string | null
+}
 export type SnoozeManyResult = { count: number }
 export type DeleteTaskResult = Record<string, never>
 
@@ -113,8 +133,9 @@ export interface ApiClient {
     update(id: string, input: TaskInput): Promise<Task>
     delete(id: string): Promise<DeleteTaskResult>
     complete(id: string, opts?: CompleteTaskOptions): Promise<CompleteTaskResult>
-    snooze(id: string, allSubtasks?: boolean): Promise<SnoozeTaskResult>
-    unsnooze(id: string): Promise<Task>
+    snooze(id: string, opts?: SnoozeTaskOptions): Promise<SnoozeTaskResult>
+    // reselect: undo of a flowed Snooze — select it again, clock running.
+    unsnooze(id: string, opts?: { reselect?: boolean }): Promise<Task>
     snoozeMany(ids: string[]): Promise<SnoozeManyResult>
     suggestEmojis(title: string): Promise<string[]>
     // Returns the task whose row actually holds the timer state — for
@@ -126,12 +147,16 @@ export interface ApiClient {
   selection: {
     get(): Promise<SelectionResult>
     unselect(): Promise<SelectionResult>
+    // Between Time's own controls: pause/resume, ± adjust, Clear (reset).
+    between(action: BetweenAction): Promise<BetweenState>
   }
   history: {
     forDate(date: string): Promise<HistoryEntry[]>
     // Reverses a completion: restores the task from its snapshot (paused,
     // recorded time on the clock), deletes the row(s), re-finalizes progress.
-    undo(historyId: string): Promise<Task>
+    // reselect: undo of a flowed Done — the task comes back Selected,
+    // clock running, pausing whatever the flow selected.
+    undo(historyId: string, opts?: { reselect?: boolean }): Promise<Task>
   }
   progress: {
     today(): Promise<ProgressTodayResult>
