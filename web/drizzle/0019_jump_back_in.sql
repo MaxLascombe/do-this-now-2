@@ -1,0 +1,1 @@
+ALTER TABLE "user_state" ADD COLUMN "recent_task_ids" jsonb DEFAULT '[]'::jsonb NOT NULL;

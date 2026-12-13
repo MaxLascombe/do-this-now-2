@@ -44,6 +44,7 @@ import { SubtaskList } from '../components/SubtaskList'
 import { RowAction, RowMenu, TaskRow } from '../components/TaskRow'
 import { TimerWidget } from '../components/TimerWidget'
 import { useToast } from '../components/ToastProvider'
+import { JumpBackIn } from '../components/JumpBackIn'
 import { TopBar } from '../components/TopBar'
 import useKeyAction from '../hooks/useKeyAction'
 import { SHORTCUTS as S, bind } from '../lib/shortcuts'
@@ -452,6 +453,7 @@ function Home() {
         onOpenSheet={() => setSheetOpen(true)}
         onCloseSheet={() => setSheetOpen(false)}
       />
+      <JumpBackIn />
 
       {focusTask ? (
         <Hero

@@ -40,6 +40,7 @@ import {
 } from 'react-native'
 
 import { EmptyTasks } from '../../components/EmptyTasks'
+import { JumpBackIn } from '../../components/JumpBackIn'
 import { ErrorState } from '../../components/ErrorState'
 import { RecapCard } from '../../components/RecapCard'
 import { Skeleton, TaskRowSkeleton } from '../../components/Skeleton'
@@ -239,6 +240,7 @@ export default function Home() {
   return (
     <View style={{ flex: 1, backgroundColor: '#0a0a0a' }}>
       <Stack.Screen options={{ headerShown: false }} />
+      {!isBusy && <JumpBackIn />}
       {isBusy ? (
         <View
           accessible

@@ -15,6 +15,7 @@ import type {
   TimerAction,
 } from './api-client'
 import { useApi } from './api-client'
+import { pushRecentItem, visibleJumpBack } from './jump-back'
 import { isSnoozed, showsInTopTasks, sortTasks } from './task-sorting'
 import {
   completeTaskTransition,
@@ -146,6 +147,22 @@ function findTaskInCaches(qc: QueryClient, id: string): Task | undefined {
     qc.getQueryData<Task[]>(taskKeys.list)?.find((t) => t.id === id) ??
     qc.getQueryData<Task[]>(taskKeys.top)?.find((t) => t.id === id)
   )
+}
+
+// Write the Selected Task pointer into the selection cache without losing Jump
+// Back In. Selecting also mirrors the server's push: the task moves to the
+// head of the recents, so the task just left surfaces first in the panel.
+function setSelectedInCache(qc: QueryClient, id: string | null) {
+  qc.setQueryData<SelectionResult>(selectionKey, (prev) => {
+    if (!id) return { ...prev, selectedTaskId: null }
+    const t = qc.getQueryData<Task>(taskKeys.one(id)) ?? findTaskInCaches(qc, id)
+    const item = t ? { id: t.id, emoji: t.emoji, title: t.title } : undefined
+    return {
+      ...prev,
+      selectedTaskId: id,
+      jumpBack: pushRecentItem(prev?.jumpBack, id, item),
+    }
+  })
 }
 
 async function optimisticRemove(
@@ -465,6 +482,16 @@ export function useSelection() {
   })
 }
 
+// Jump Back In: up to three recently Selected tasks, minus the current one.
+// Rides on the selection poll, so it converges across devices with it.
+export function useJumpBack() {
+  const selection = useSelection()
+  return visibleJumpBack(
+    selection.data?.jumpBack,
+    selection.data?.selectedTaskId,
+  )
+}
+
 type UnselectCtx = {
   prev?: SelectionResult
   completeId?: string
@@ -507,7 +534,7 @@ export function useUnselect() {
         shouldCompleteOnPause(timerTask, new Date())
           ? timerTask.id
           : undefined
-      qc.setQueryData<SelectionResult>(selectionKey, { selectedTaskId: null })
+      setSelectedInCache(qc, null)
       // Mirror the manual Done path: optimistically drop the row and bump
       // today's progress so the bar moves the instant we step off, instead of
       // lagging a refetch (or, before this, never updating on Return at all).
@@ -540,7 +567,7 @@ export function useUnselect() {
 export function useExitFocus() {
   const qc = useQueryClient()
   return () => {
-    qc.setQueryData<SelectionResult>(selectionKey, { selectedTaskId: null })
+    setSelectedInCache(qc, null)
     // Cancel a poll already in flight (it predates the server clearing the
     // pointer) so it can't restore the stale selection. revert:false keeps
     // the cancel from putting the old pointer back.
@@ -944,9 +971,7 @@ export function registerTimerMutationDefaults(qc: QueryClient, api: ApiClient) {
       // View mount, refetch, and race the not-yet-committed start.
       const prevSelection = qc.getQueryData<SelectionResult>(selectionKey)
       if (vars.action.kind === 'start') {
-        qc.setQueryData<SelectionResult>(selectionKey, {
-          selectedTaskId: vars.id,
-        })
+        setSelectedInCache(qc, vars.id)
         // Drop a poll already in flight — it predates this start. revert:false
         // so cancelling can't restore the pointer we just overwrote.
         void qc.cancelQueries({ queryKey: selectionKey }, { revert: false })
@@ -999,9 +1024,7 @@ export function registerTimerMutationDefaults(qc: QueryClient, api: ApiClient) {
       // null pointer and knock the Focus View out from under the user.
       if (vars.action.kind === 'start') {
         await qc.cancelQueries({ queryKey: selectionKey }, { revert: false })
-        qc.setQueryData<SelectionResult>(selectionKey, {
-          selectedTaskId: vars.id,
-        })
+        setSelectedInCache(qc, vars.id)
       }
 
       // Global undo for the destructive timer verbs. Start/pause are excluded
@@ -1052,9 +1075,7 @@ export function registerTimerMutationDefaults(qc: QueryClient, api: ApiClient) {
           const selected =
             qc.getQueryData<SelectionResult>(selectionKey)?.selectedTaskId
           if (selected === vars.id || selected === server.id) {
-            qc.setQueryData<SelectionResult>(selectionKey, {
-              selectedTaskId: null,
-            })
+            setSelectedInCache(qc, null)
             void qc.cancelQueries({ queryKey: selectionKey }, { revert: false })
           }
         }

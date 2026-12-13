@@ -134,6 +134,13 @@
       "when": 1784721639713,
       "tag": "0018_bored_grandmaster",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797185614576,
+      "tag": "0019_jump_back_in",
+      "breakpoints": true
     }
   ]
 }
