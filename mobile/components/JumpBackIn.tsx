@@ -17,7 +17,7 @@ export function JumpBackIn() {
     <View
       accessibilityLabel="Jump back in"
       style={{
-        alignItems: 'flex-end',
+        alignItems: 'center',
         paddingHorizontal: 20,
         paddingTop: 12,
       }}
@@ -27,6 +27,7 @@ export function JumpBackIn() {
           style={{
             marginBottom: 8,
             paddingHorizontal: 4,
+            textAlign: 'center',
             fontFamily: 'JetBrainsMono_400Regular',
             fontSize: 11,
             letterSpacing: 2.5,
