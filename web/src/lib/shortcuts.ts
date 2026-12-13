@@ -65,6 +65,8 @@ export const SHORTCUTS = {
 // as separate bound keys (the individual keys are bound inline in the routes).
 const MOVE: Shortcut = { display: '↑↓', label: 'Move' }
 const PICK: Shortcut = { display: '1–3', label: 'Pick a task' }
+// Jump Back In's 4–6 are bound by the panel itself, in both Now views.
+const JUMP: Shortcut = { display: '4–6', label: 'Jump back in' }
 
 // Pair a registry shortcut with a route-local handler. Key/shift/guard come
 // from the registry, so a bound shortcut can't disagree with what ? shows.
@@ -91,7 +93,16 @@ export const HELP_GROUPS: ReadonlyArray<{
     title: 'Now — a task is selected',
     // Timer lists both keys: Space is primary, p the fallback for when a
     // focused button would swallow Space (see guardInteractive).
-    items: [S.done, S.snooze, S.edit, S.timer, S.timerAlt, S.delete, S.return],
+    items: [
+      S.done,
+      S.snooze,
+      S.edit,
+      S.timer,
+      S.timerAlt,
+      S.delete,
+      S.return,
+      JUMP,
+    ],
   },
   {
     title: 'Now — choosing a task',
@@ -104,6 +115,7 @@ export const HELP_GROUPS: ReadonlyArray<{
       S.delete,
       MOVE,
       PICK,
+      JUMP,
     ],
   },
   {
