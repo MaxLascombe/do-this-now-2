@@ -11,7 +11,9 @@ import {
   useTaskTimer,
   useTopTasks,
   useUnsnoozeTask,
+  useUpdateTask,
 } from '@dtn/shared/queries'
+import { dueTodayInput, isDueToday } from '@dtn/shared/task-input'
 import { useUndo } from '@dtn/shared/undo'
 import { isSnoozed, sortTasks } from '@dtn/shared/task-sorting'
 import { willAdvanceSubtask } from '@dtn/shared/task-transitions'
@@ -111,6 +113,7 @@ function TasksList() {
   const deleteMutation = useDeleteTask()
   const snoozeMutation = useSnoozeTask()
   const unsnoozeMutation = useUnsnoozeTask()
+  const updateMutation = useUpdateTask()
   const timer = useTaskTimer()
   const toast = useToast()
   const undoStack = useUndo()
@@ -208,6 +211,20 @@ function TasksList() {
   }
   const wakeAction = () => wakeFor(tasks.at(selectedTask))
 
+  const dueTodayFor = (t: Task) => {
+    updateMutation.mutate(
+      { id: t.id, input: dueTodayInput(t) },
+      {
+        onSuccess: () =>
+          toast({
+            message: 'Moved to today',
+            actionLabel: 'Undo',
+            onAction: () => void undoStack.undoLast(),
+          }),
+      },
+    )
+  }
+
   // Inline buttons for a row — the same rectangle-with-buttons shape as Home.
   // Start and Snooze stay inline; a snoozed task offers Wake in place of
   // Snooze. Everything else lives behind the row's ⋯ menu.
@@ -248,6 +265,9 @@ function TasksList() {
               disabled: gated,
               title: gated ? 'Run the timer to its target first' : undefined,
             },
+            ...(isDueToday(t)
+              ? []
+              : [{ label: 'Due today', onClick: () => dueTodayFor(t) }]),
             { label: 'Edit', onClick: () => editFor(t) },
             { label: 'Delete', onClick: () => deleteFor(t), danger: true },
           ]}

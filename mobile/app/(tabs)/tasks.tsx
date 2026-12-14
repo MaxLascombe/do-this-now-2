@@ -9,7 +9,9 @@ import {
   useTaskTimer,
   useTopTasks,
   useUnsnoozeTask,
+  useUpdateTask,
 } from '@dtn/shared/queries'
+import { dueTodayInput, isDueToday } from '@dtn/shared/task-input'
 import { useUndo } from '@dtn/shared/undo'
 import { isSnoozed, sortTasks } from '@dtn/shared/task-sorting'
 import { willAdvanceSubtask } from '@dtn/shared/task-transitions'
@@ -72,6 +74,7 @@ export default function TasksList() {
   const deleteMutation = useDeleteTask()
   const snoozeMutation = useSnoozeTask()
   const unsnoozeMutation = useUnsnoozeTask()
+  const updateMutation = useUpdateTask()
   const timer = useTaskTimer()
 
   const allData = sort === 'CHRON' ? allTasks.data : topTasks.data
@@ -128,6 +131,21 @@ export default function TasksList() {
         },
       ),
     [snoozeMutation, undoStack, toast],
+  )
+  const onDueToday = useCallback(
+    (t: Task) =>
+      updateMutation.mutate(
+        { id: t.id, input: dueTodayInput(t) },
+        {
+          onSuccess: () =>
+            toast({
+              message: 'Moved to today',
+              actionLabel: 'Undo',
+              onAction: () => void undoStack.undoLast(),
+            }),
+        },
+      ),
+    [updateMutation, undoStack, toast],
   )
   const onWake = useCallback(
     (id: string) => unsnoozeMutation.mutate(id),
@@ -287,6 +305,14 @@ export default function TasksList() {
                       onPress: () => onComplete(item.id),
                       disabled: gated,
                     },
+                    ...(isDueToday(item)
+                      ? []
+                      : [
+                          {
+                            label: 'Due today',
+                            onPress: () => onDueToday(item),
+                          },
+                        ]),
                     {
                       label: 'Edit',
                       onPress: () => router.push(`/tasks/${item.id}/edit`),
@@ -304,7 +330,7 @@ export default function TasksList() {
         </View>
       )
     },
-    [onStart, onComplete, onSnooze, onWake, onDelete, router],
+    [onStart, onComplete, onSnooze, onWake, onDueToday, onDelete, router],
   )
 
   const renderSectionHeader = useCallback(
