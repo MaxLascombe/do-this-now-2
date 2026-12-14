@@ -375,7 +375,7 @@ export async function snoozeTask(
         .update(tasks)
         .set({
           subtasks: transition.nextTask.subtasks,
-          snoozeCount: transition.nextTask.snoozeCount,
+          snoozeCount: sql`${tasks.snoozeCount} + 1`,
           updatedAt: transition.nextTask.updatedAt,
           ...timerFields,
         })
@@ -385,7 +385,7 @@ export async function snoozeTask(
         .update(tasks)
         .set({
           snooze: transition.nextTask.snooze,
-          snoozeCount: transition.nextTask.snoozeCount,
+          snoozeCount: sql`${tasks.snoozeCount} + 1`,
           updatedAt: transition.nextTask.updatedAt,
           ...timerFields,
         })
@@ -483,7 +483,7 @@ export async function snoozeManyTasks(
         .update(tasks)
         .set({
           snooze,
-          snoozeCount: (task.snoozeCount ?? 0) + 1,
+          snoozeCount: sql`${tasks.snoozeCount} + 1`,
           updatedAt: now,
           ...timerFields,
         })
