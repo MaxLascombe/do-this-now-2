@@ -5,6 +5,7 @@ import { dailyProgress, history, taskEvents, tasks } from '@dtn/shared/schema'
 import { DAY_MS } from '@dtn/shared/time'
 import { db } from '../../db'
 import { rowCreditMinutes } from './history-credit'
+import { medianSnoozesPerCompletion } from './snooze-stats'
 import { localDateKey, localDayOfWeek, localHour } from './stats-date'
 import { computeLongestStreak } from './streak'
 import type { Task } from '@dtn/shared/schema'
@@ -55,6 +56,7 @@ export type StatsResult = {
   // Snooze events
   snoozesAllTime: number
   snoozesThisWeek: number
+  medianSnoozesBeforeDone: number | null
 
   // Abandoned (deleted) events + ratio of deletes / (deletes + completions)
   abandonedCount: number
@@ -249,6 +251,7 @@ export async function getStats(
       abandonedCount++
     }
   }
+  const medianSnoozesBeforeDone = medianSnoozesPerCompletion(historyRows)
   const abandonmentRate =
     abandonedCount + totalAllTime === 0
       ? null
@@ -273,6 +276,7 @@ export async function getStats(
     totalToday,
     snoozesAllTime,
     snoozesThisWeek,
+    medianSnoozesBeforeDone,
     abandonedCount,
     abandonmentRate,
   }

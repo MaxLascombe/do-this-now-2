@@ -1,4 +1,4 @@
-import { and, eq, gte, lt } from 'drizzle-orm'
+import { and, eq, gte, lt, sql } from 'drizzle-orm'
 
 import { staysInJumpBackOnComplete } from '@dtn/shared/jump-back'
 import { history, taskEvents, tasks, userState } from '@dtn/shared/schema'
@@ -199,6 +199,7 @@ export async function completeTask(
           subtasks: result.nextTask.subtasks,
           timeFrame: result.nextTask.timeFrame,
           measurementCount: result.nextTask.measurementCount,
+          snoozeCount: result.nextTask.snoozeCount ?? 0,
           timerStartedAt: result.nextTask.timerStartedAt,
           timerAccumulatedSeconds: result.nextTask.timerAccumulatedSeconds,
           updatedAt: now,
@@ -299,6 +300,7 @@ export async function uncompleteTask(
         row.actualSeconds ?? snap.timerAccumulatedSeconds ?? 0,
       measurementCount: snap.measurementCount ?? 0,
       snooze: snap.snooze ?? null,
+      snoozeCount: snap.snoozeCount ?? 0,
       tags: snap.tags ?? [],
       subtasks: snap.subtasks ?? [],
       updatedAt: now,
@@ -373,6 +375,7 @@ export async function snoozeTask(
         .update(tasks)
         .set({
           subtasks: transition.nextTask.subtasks,
+          snoozeCount: sql`${tasks.snoozeCount} + 1`,
           updatedAt: transition.nextTask.updatedAt,
           ...timerFields,
         })
@@ -382,6 +385,7 @@ export async function snoozeTask(
         .update(tasks)
         .set({
           snooze: transition.nextTask.snooze,
+          snoozeCount: sql`${tasks.snoozeCount} + 1`,
           updatedAt: transition.nextTask.updatedAt,
           ...timerFields,
         })
@@ -417,6 +421,8 @@ export async function unsnoozeTask(
   id: string,
   // Undo of a flowed Snooze (ADR-0009): re-select it, clock running.
   reselect: boolean = false,
+  // Undo (not Wake): the snooze is taken back, so it stops counting.
+  undo: boolean = false,
 ): Promise<Task> {
   const woken = await db.transaction(async (tx) => {
     const task = await loadTask(tx, userId, id)
@@ -427,7 +433,14 @@ export async function unsnoozeTask(
     )
     const [row] = await tx
       .update(tasks)
-      .set({ snooze: null, subtasks, updatedAt: new Date() })
+      .set({
+        snooze: null,
+        subtasks,
+        updatedAt: new Date(),
+        ...(undo
+          ? { snoozeCount: sql`greatest(${tasks.snoozeCount} - 1, 0)` }
+          : {}),
+      })
       .where(and(eq(tasks.userId, userId), eq(tasks.id, task.id)))
       .returning()
     return row
@@ -468,7 +481,12 @@ export async function snoozeManyTasks(
         : {}
       await tx
         .update(tasks)
-        .set({ snooze, updatedAt: now, ...timerFields })
+        .set({
+          snooze,
+          snoozeCount: sql`${tasks.snoozeCount} + 1`,
+          updatedAt: now,
+          ...timerFields,
+        })
         .where(and(eq(tasks.userId, userId), eq(tasks.id, task.id)))
       // Snoozing unselects (glossary rule) — the single-task snooze path
       // already does this; without it a batch snooze left the Focus View

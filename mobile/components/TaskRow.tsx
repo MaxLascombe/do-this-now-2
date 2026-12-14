@@ -9,7 +9,11 @@ import {
   type ViewProps,
 } from 'react-native'
 
-import { formatDueLabel, formatRepeat } from '@dtn/shared/format'
+import {
+  formatDueLabel,
+  formatRepeat,
+  formatSnoozeCount,
+} from '@dtn/shared/format'
 import { newSafeDate } from '@dtn/shared/helpers'
 import { minutesToHours } from '@dtn/shared/time'
 import { type Task } from '@dtn/shared/types'
@@ -206,6 +210,7 @@ export function TaskRow({
     task.repeatWeekdays,
     task.rolling ?? false,
   )
+  const snoozeLabel = formatSnoozeCount(task.snoozeCount)
   const isOverdue = (() => {
     try {
       const today = new Date()
@@ -225,6 +230,7 @@ export function TaskRow({
     subtaskCount > 0
       ? `${doneCount} of ${subtaskCount} ${subtaskCount === 1 ? 'subtask' : 'subtasks'} done`
       : null,
+    snoozeLabel,
     task.strictDeadline ? 'strict deadline' : null,
     task.timerStartedAt ? 'timer running' : null,
     task.tags.length ? `tags ${task.tags.join(', ')}` : null,
@@ -318,6 +324,7 @@ export function TaskRow({
                 ☐ {doneCount}/{subtaskCount}
               </Meta>
             ) : null}
+            {snoozeLabel ? <Meta>Zz {task.snoozeCount}</Meta> : null}
             {task.tags.map((t) => (
               <Meta key={t}>#{t}</Meta>
             ))}

@@ -130,6 +130,8 @@ export const tasks = pgTable(
     // average of all measurements so far; ≥14 ⇒ 13/14 exponential decay.
     measurementCount: integer('measurement_count').notNull().default(0),
     snooze: text('snooze'),
+    // Snoozes of the current occurrence — reset when it's completed.
+    snoozeCount: integer('snooze_count').notNull().default(0),
     // User-defined labels for grouping/filtering.
     tags: jsonb('tags').$type<string[]>().notNull().default([]),
     subtasks: jsonb('subtasks').$type<SubTask[]>().notNull().default([]),

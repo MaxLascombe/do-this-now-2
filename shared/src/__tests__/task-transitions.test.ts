@@ -228,6 +228,71 @@ describe('snoozeTaskTransition', () => {
     const r = snoozeTaskTransition(t, false, now)
     expect(r.scope).toBe('task')
   })
+
+  it('counts a whole-task snooze', () => {
+    const r = snoozeTaskTransition(makeTask({ snoozeCount: 2 }), false, now)
+    expect(r.nextTask.snoozeCount).toBe(3)
+  })
+
+  it('counts a lone subtask snooze too', () => {
+    const t = makeTask({
+      subtasks: [
+        { title: 'a', done: false },
+        { title: 'b', done: false },
+      ],
+    })
+    const r = snoozeTaskTransition(t, false, now)
+    expect(r.scope).toBe('subtask')
+    expect(r.nextTask.snoozeCount).toBe(1)
+  })
+
+  it('starts a legacy row with no counter from zero', () => {
+    const t = makeTask()
+    delete t.snoozeCount
+    expect(snoozeTaskTransition(t, false, now).nextTask.snoozeCount).toBe(1)
+  })
+})
+
+describe('snooze counter across completion', () => {
+  it('keeps the count on the snapshot and resets the next occurrence', () => {
+    const t = makeTask({
+      repeat: 'Daily',
+      timeframeType: 'fluid',
+      timeFrame: 10,
+      snoozeCount: 4,
+    })
+    const r = applyFullCompletion({ task: t, actualSeconds: 600, now })
+    expect(r.snapshot.snoozeCount).toBe(4)
+    expect(r.nextTask?.snoozeCount).toBe(0)
+  })
+
+  it('resets a repeating fixed task', () => {
+    const t = makeTask({ repeat: 'Daily', timeFrame: 10, snoozeCount: 2 })
+    const r = applyFullCompletion({ task: t, actualSeconds: 600, now })
+    expect(r.snapshot.snoozeCount).toBe(2)
+    expect(r.nextTask?.snoozeCount).toBe(0)
+  })
+
+  it('resets a repeating timekeeper child', () => {
+    const t = makeTask({
+      repeat: 'Daily',
+      timeFrame: 0,
+      timekeeperId: 'keeper',
+      snoozeCount: 1,
+    })
+    const r = applyFullCompletion({ task: t, actualSeconds: 0, now })
+    expect(r.nextTask?.snoozeCount).toBe(0)
+  })
+
+  it('resets on the client-side reschedule transition', () => {
+    const t = makeTask({ repeat: 'Daily', snoozeCount: 3 })
+    const r = completeTaskTransition(t, now)
+    expect(r.kind).toBe('finish-and-reschedule')
+    if (r.kind === 'finish-and-reschedule') {
+      expect(r.snapshot.snoozeCount).toBe(3)
+      expect(r.nextTask.snoozeCount).toBe(0)
+    }
+  })
 })
 
 describe('applyFullCompletion', () => {

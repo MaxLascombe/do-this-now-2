@@ -1,4 +1,8 @@
-import { formatDueLabel, formatRepeat } from '@dtn/shared/format'
+import {
+  formatDueLabel,
+  formatRepeat,
+  formatSnoozeCount,
+} from '@dtn/shared/format'
 import { newSafeDate } from '@dtn/shared/helpers'
 import { minutesToHours } from '@dtn/shared/time'
 import { memo, useEffect, useRef, useState } from 'react'
@@ -158,6 +162,7 @@ const TaskRowBase = ({
     task.repeatWeekdays,
     task.rolling ?? false,
   )
+  const snoozeLabel = formatSnoozeCount(task.snoozeCount)
   const isOverdue = (() => {
     try {
       const today = new Date()
@@ -243,6 +248,15 @@ const TaskRowBase = ({
                 aria-label={`${doneCount} of ${subtaskCount} ${subtaskCount === 1 ? 'subtask' : 'subtasks'} done`}
               >
                 ☐ {doneCount}/{subtaskCount}
+              </span>
+            )}
+            {snoozeLabel && (
+              <span
+                className="tabular-nums"
+                title={snoozeLabel}
+                aria-label={snoozeLabel}
+              >
+                Zz {task.snoozeCount}
               </span>
             )}
             {task.tags.map((t) => (

@@ -20,7 +20,11 @@ import {
 } from '@dtn/shared/queries'
 import { taskToInput } from '@dtn/shared/task-input'
 import { useUndo } from '@dtn/shared/undo'
-import { formatDueLabel, formatRepeat } from '@dtn/shared/format'
+import {
+  formatDueLabel,
+  formatRepeat,
+  formatSnoozeCount,
+} from '@dtn/shared/format'
 import { minutesToHours } from '@dtn/shared/time'
 import {
   completionConfirmKind,
@@ -450,6 +454,7 @@ function Hero({
     task.repeatWeekdays,
     task.rolling ?? false,
   )
+  const snoozeLabel = formatSnoozeCount(task.snoozeCount)
 
   // Tick once a second while the timer runs so the Done gate re-evaluates
   // without the user touching the screen. Keyed on the boolean, not the
@@ -538,6 +543,7 @@ function Hero({
         {dueLabel && <Chip>{dueLabel}</Chip>}
         {task.timeFrame ? <Chip>{minutesToHours(task.timeFrame)}</Chip> : null}
         {repeatLabel && <Chip>↻ {repeatLabel}</Chip>}
+        {snoozeLabel && <Chip>Zz {task.snoozeCount}</Chip>}
       </View>
 
       <Pressable

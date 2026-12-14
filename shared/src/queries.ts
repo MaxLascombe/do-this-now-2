@@ -365,7 +365,8 @@ async function optimisticSnoozeMany(
             timerAccumulatedSeconds: currentTimerSeconds(t, now),
           }
         : {}
-      return { ...t, snooze, ...banked, updatedAt: now }
+      const snoozeCount = (t.snoozeCount ?? 0) + 1
+      return { ...t, snooze, snoozeCount, ...banked, updatedAt: now }
     })
     sortTasks(out, today)
     return out
@@ -399,6 +400,7 @@ function makeOptimisticTask(input: TaskInput, userId: string): Task {
     timerAccumulatedSeconds: 0,
     measurementCount: 0,
     snooze: null,
+    snoozeCount: 0,
     tags: input.tags ?? [],
     subtasks: input.subtasks,
     createdAt: now,
@@ -870,7 +872,7 @@ export function useSnoozeTask() {
       undo.push({
         label: `Snoozed '${ctx?.prevTask?.title ?? 'task'}'`,
         run: async () => {
-          await api.tasks.unsnooze(vars.id, { reselect })
+          await api.tasks.unsnooze(vars.id, { reselect, undo: true })
           invalidateTaskAndSelection(qc)
         },
       })
@@ -932,7 +934,9 @@ export function useSnoozeManyTasks() {
       undo.push({
         label: `Snoozed ${res.count} task${res.count === 1 ? '' : 's'}`,
         run: async () => {
-          await Promise.all(ids.map((id) => api.tasks.unsnooze(id)))
+          await Promise.all(
+            ids.map((id) => api.tasks.unsnooze(id, { undo: true })),
+          )
           invalidateTaskCaches(qc)
         },
       })

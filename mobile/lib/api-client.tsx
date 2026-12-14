@@ -118,7 +118,7 @@ function createMobileApi(getToken: () => Promise<string | null>): ApiClient {
       unsnooze: (id, opts) =>
         call<Task>(`/api/tasks/${id}/unsnooze`, {
           method: 'POST',
-          body: { reselect: opts?.reselect ?? false },
+          body: { reselect: opts?.reselect ?? false, undo: opts?.undo ?? false },
         }),
       snoozeMany: (ids) =>
         call<{ count: number }>('/api/tasks/snooze-many', {

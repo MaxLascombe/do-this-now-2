@@ -70,13 +70,20 @@ export const snoozeTask = createServerFn({ method: 'POST' })
 
 export const unsnoozeTask = createServerFn({ method: 'POST' })
   .inputValidator(
-    validate(z.object({ id: v.id, reselect: z.boolean().optional() })),
+    validate(
+      z.object({
+        id: v.id,
+        reselect: z.boolean().optional(),
+        undo: z.boolean().optional(),
+      }),
+    ),
   )
   .handler(async ({ data }) =>
     actionsLib.unsnoozeTask(
       await requireUserId(),
       data.id,
       data.reselect ?? false,
+      data.undo ?? false,
     ),
   )
 

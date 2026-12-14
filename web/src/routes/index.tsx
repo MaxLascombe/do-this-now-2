@@ -1,5 +1,9 @@
 import { betweenActive } from '@dtn/shared/between'
-import { formatDueLabel, formatRepeat } from '@dtn/shared/format'
+import {
+  formatDueLabel,
+  formatRepeat,
+  formatSnoozeCount,
+} from '@dtn/shared/format'
 import {
   useBetweenTimer,
   useAllTasks,
@@ -656,6 +660,7 @@ function Hero({
     task.repeatWeekdays,
     task.rolling ?? false,
   )
+  const snoozeLabel = formatSnoozeCount(task.snoozeCount)
   const titleText = nextSub?.title ?? task.title
 
   // Tick "now" every second while the timer is running so the Done
@@ -714,6 +719,17 @@ function Hero({
         {dueLabel && <Chip>{dueLabel}</Chip>}
         {task.timeFrame ? <Chip>{minutesToHours(task.timeFrame)}</Chip> : null}
         {repeatLabel && <Chip>↻ {repeatLabel}</Chip>}
+        {snoozeLabel && (
+          <Chip>
+            <span
+              className="tabular-nums"
+              title={snoozeLabel}
+              aria-label={snoozeLabel}
+            >
+              Zz {task.snoozeCount}
+            </span>
+          </Chip>
+        )}
       </div>
 
       <button
