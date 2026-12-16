@@ -1,0 +1,263 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { padDate } from '../tools'
+import { resolveTimeZone, tzOffsetMinFor } from '../time-zone'
+import { callTool, fakeDeps, makeEndpoint, makeTask } from './harness'
+
+const ID = '11111111-1111-4111-8111-111111111111'
+const MISSING = '99999999-9999-4999-8999-999999999999'
+
+function setup(tasks = [makeTask()]) {
+  const { deps, store } = fakeDeps(tasks)
+  const { endpoint } = makeEndpoint(deps)
+  return {
+    deps,
+    store,
+    call: (name: string, args = {}) => callTool(endpoint, name, args),
+  }
+}
+
+afterEach(() => vi.useRealTimers())
+
+describe('read tools', () => {
+  it('what_to_do_now returns the focused task and unsnoozed top tasks', async () => {
+    const snoozed = makeTask({
+      id: '33333333-3333-4333-8333-333333333333',
+      title: 'Later',
+      snooze: new Date(Date.now() + 3600e3).toISOString(),
+    })
+    const { deps, call } = setup([makeTask(), snoozed])
+    deps.getSelection.mockResolvedValue({ selectedTaskId: ID })
+    const { data } = await call('what_to_do_now', {
+      limit: 3,
+      timeZone: 'Europe/Paris',
+    })
+    expect(data.focusedTask.title).toBe('Write report')
+    expect(data.topTasks.map((t: { title: string }) => t.title)).toEqual([
+      'Write report',
+    ])
+    expect(data.totalTopTasks).toBe(1)
+    expect(deps.listTopTasks).toHaveBeenCalledWith(
+      'user_mcp',
+      expect.any(Number),
+    )
+  })
+
+  it('list_tasks searches titles, subtasks and tags case-insensitively', async () => {
+    const { call } = setup([
+      makeTask(),
+      makeTask({
+        id: '44444444-4444-4444-8444-444444444444',
+        title: 'Groceries',
+        tags: ['Home'],
+        due: '2026-12-1',
+      }),
+      makeTask({
+        id: '55555555-5555-4555-8555-555555555555',
+        title: 'Taxes',
+        subtasks: [{ title: 'Find REPORT', done: false }],
+      }),
+    ])
+    const byQuery = await call('list_tasks', { query: 'report' })
+    expect(
+      byQuery.data.tasks.map((t: { title: string }) => t.title).sort(),
+    ).toEqual(['Taxes', 'Write report'])
+    const byTag = await call('list_tasks', { tag: 'home' })
+    expect(byTag.data.tasks).toHaveLength(1)
+    expect(byTag.data.tasks[0].due).toBe('2026-12-01')
+  })
+
+  it('get_task returns details and a readable error for an unknown id', async () => {
+    const { call } = setup()
+    expect((await call('get_task', { id: ID })).data.timeFrameMinutes).toBe(30)
+    const missing = await call('get_task', { id: MISSING })
+    expect(missing.isError).toBe(true)
+    expect(missing.text).toMatch(/No task with that id/)
+  })
+
+  it('get_task rejects a malformed id', async () => {
+    const { call } = setup()
+    const res = await call('get_task', { id: 'nope' })
+    expect(res.isError).toBe(true)
+  })
+
+  it('get_stats and get_progress_today pass the time zone offset through', async () => {
+    vi.useFakeTimers({ now: new Date('2026-07-01T12:00:00Z') })
+    const { deps, call } = setup()
+    const stats = await call('get_stats', { timeZone: 'America/New_York' })
+    expect(stats.data.snoozesThisWeek).toBe(2)
+    expect(deps.getStats).toHaveBeenCalledWith('user_mcp', 240)
+    await call('get_progress_today', { timeZone: 'Asia/Tokyo' })
+    expect(deps.getProgressToday).toHaveBeenCalledWith('user_mcp', -540)
+  })
+
+  it('get_history normalizes the date and summarizes entries', async () => {
+    const { deps, call } = setup()
+    deps.getHistory.mockResolvedValue([
+      {
+        id: 'h',
+        userId: 'user_mcp',
+        taskId: ID,
+        taskSnapshot: makeTask({ tags: undefined as never }),
+        actualSeconds: 1500,
+        completedAt: new Date('2026-12-14T10:00:00Z'),
+      },
+    ])
+    const { data } = await call('get_history', { date: '2026-12-04' })
+    expect(deps.getHistory).toHaveBeenCalledWith('user_mcp', '2026-12-4', 0)
+    expect(data.date).toBe('2026-12-04')
+    expect(data.completed[0]).toMatchObject({
+      title: 'Write report',
+      minutesSpent: 25,
+      plannedMinutes: 30,
+      tags: [],
+    })
+  })
+})
+
+describe('write tools', () => {
+  it('create_task fills defaults and is due today in the user time zone', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-15T23:30:00Z') })
+    const { deps, call } = setup()
+    const res = await call('create_task', {
+      title: 'Call mum',
+      emoji: '📞',
+      timeFrameMinutes: 10,
+      timeZone: 'Asia/Tokyo',
+      subtasks: [{ title: 'Find number' }],
+    })
+    expect(res.isError).toBe(false)
+    expect(deps.createTask).toHaveBeenCalledWith(
+      'user_mcp',
+      expect.objectContaining({
+        title: 'Call mum',
+        due: '2026-12-16',
+        repeat: 'No Repeat',
+        timeFrame: 10,
+        timekeeperId: null,
+        subtasks: [{ title: 'Find number', done: false }],
+      }),
+    )
+  })
+
+  it('create_task reports validation errors instead of throwing', async () => {
+    const { deps, call } = setup()
+    const res = await call('create_task', {
+      title: 'X',
+      emoji: '✅',
+      timeFrameMinutes: 5,
+      due: '2026-02-30',
+    })
+    expect(res.isError).toBe(true)
+    expect(res.text).toMatch(/due/)
+    expect(deps.createTask).not.toHaveBeenCalled()
+  })
+
+  it('update_task changes only the given fields, including the due date', async () => {
+    const { deps, call } = setup([
+      makeTask({ tags: ['work'], dueTime: '09:00' }),
+    ])
+    const res = await call('update_task', {
+      id: ID,
+      due: '2026-12-20',
+      dueTime: null,
+    })
+    expect(res.isError).toBe(false)
+    const input = deps.updateTask.mock.calls[0][2]
+    expect(input).toMatchObject({
+      title: 'Write report',
+      due: '2026-12-20',
+      dueTime: null,
+      tags: ['work'],
+      timeFrame: 30,
+    })
+  })
+
+  it('update_task keeps the done state of subtasks it already had', async () => {
+    const { deps, call } = setup([
+      makeTask({ subtasks: [{ title: 'Draft', done: true }] }),
+    ])
+    await call('update_task', {
+      id: ID,
+      subtasks: [{ title: 'Draft' }, { title: 'Send' }],
+    })
+    expect(deps.updateTask.mock.calls[0][2].subtasks).toEqual([
+      { title: 'Draft', done: true, snooze: undefined },
+      { title: 'Send', done: false, snooze: undefined },
+    ])
+  })
+
+  it('update_task surfaces lib rule violations as tool errors', async () => {
+    const { deps, call } = setup()
+    deps.updateTask.mockRejectedValue(
+      new Error('A task cannot be its own timekeeper'),
+    )
+    const res = await call('update_task', { id: ID, title: 'New' })
+    expect(res).toMatchObject({
+      isError: true,
+      text: 'A task cannot be its own timekeeper',
+    })
+  })
+
+  it('complete_task completes the task and reports no next occurrence for a one-off', async () => {
+    const { deps, call } = setup()
+    const { data } = await call('complete_task', { id: ID })
+    expect(deps.completeTask).toHaveBeenCalledWith('user_mcp', ID, 0)
+    expect(data).toEqual({
+      completed: { id: ID, title: 'Write report', emoji: '📝' },
+      nextOccurrence: null,
+    })
+  })
+
+  it('complete_task on an unknown id is a tool error, not a crash', async () => {
+    const { deps, call } = setup()
+    const res = await call('complete_task', { id: MISSING })
+    expect(res.isError).toBe(true)
+    expect(deps.completeTask).not.toHaveBeenCalled()
+  })
+
+  it('snooze_task then unsnooze_task round-trips', async () => {
+    const { deps, call } = setup()
+    const snoozed = await call('snooze_task', { id: ID })
+    expect(deps.snoozeTask).toHaveBeenCalledWith('user_mcp', ID, false)
+    expect(snoozed.data.task.snoozed).toBe(true)
+    const woken = await call('unsnooze_task', { id: ID })
+    expect(woken.data.snoozed).toBe(false)
+  })
+
+  it('snooze_task maps the lib not-found error', async () => {
+    const { call } = setup()
+    const res = await call('snooze_task', { id: MISSING })
+    expect(res.isError).toBe(true)
+  })
+})
+
+describe('time zone helpers', () => {
+  it('computes minutes west of UTC, DST-aware', () => {
+    expect(
+      tzOffsetMinFor('Europe/Paris', new Date('2026-01-15T12:00:00Z')),
+    ).toBe(-60)
+    expect(
+      tzOffsetMinFor('Europe/Paris', new Date('2026-07-15T12:00:00Z')),
+    ).toBe(-120)
+    expect(
+      tzOffsetMinFor('Asia/Kolkata', new Date('2026-07-15T12:00:00Z')),
+    ).toBe(-330)
+    expect(tzOffsetMinFor('Not/AZone')).toBe(0)
+    expect(tzOffsetMinFor(undefined)).toBe(0)
+  })
+
+  it('falls back from the tool input to MCP_DEFAULT_TIME_ZONE to UTC', () => {
+    expect(
+      resolveTimeZone('Asia/Tokyo', { MCP_DEFAULT_TIME_ZONE: 'Europe/Paris' }),
+    ).toBe('Asia/Tokyo')
+    expect(
+      resolveTimeZone(undefined, { MCP_DEFAULT_TIME_ZONE: 'Europe/Paris' }),
+    ).toBe('Europe/Paris')
+    expect(resolveTimeZone('bogus', {})).toBe('UTC')
+  })
+
+  it('padDate zero-pads stored dates', () => {
+    expect(padDate('2026-1-5')).toBe('2026-01-05')
+  })
+})

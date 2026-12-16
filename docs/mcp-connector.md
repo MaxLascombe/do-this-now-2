@@ -1,0 +1,65 @@
+# Do This Now as a Claude connector (remote MCP)
+
+The web app serves a remote MCP server at **`https://dothisnow.maxlascombe.com/api/mcp`**. With it, Claude (claude.ai on the web, desktop and phone, and Claude Code) can read and act on your tasks. Claude signs in with your Do This Now account through Clerk OAuth, so the connector sees the same tasks as the app.
+
+## Tools
+
+| Tool | Kind | What it does |
+| --- | --- | --- |
+| `what_to_do_now` | read | The task you're focused on, plus your ranked Top Tasks |
+| `list_tasks` | read | All tasks, with optional search by text or tag |
+| `get_task` | read | Full details of one task |
+| `get_stats` | read | Streaks, minutes done, heatmap, tag time, on-time rate, snooze stats |
+| `get_history` | read | Tasks completed on a given day |
+| `get_progress_today` | read | Today's minutes done and to do, streak, lives |
+| `create_task` | write | Add a task (due today unless a date is given) |
+| `update_task` | write | Change a task's fields, such as its due date |
+| `complete_task` | write | Mark done; a repeating task moves to its next occurrence |
+| `snooze_task` | write | Hide a task for an hour |
+| `unsnooze_task` | write | Bring a snoozed task back |
+
+Read tools carry `readOnlyHint`, so Claude can run them without asking first. There's no delete tool.
+
+Tools that depend on "today" take an optional `timeZone` (an IANA name such as `Europe/Paris`). Without it they use `MCP_DEFAULT_TIME_ZONE` from the environment, or UTC.
+
+## One-time setup (Clerk dashboard)
+
+Do these on the **production** instance, and on the **development** instance if you want to test locally:
+
+1. **Configure → OAuth applications → turn on "Dynamic client registration".** Claude registers itself as an OAuth client this way. Without it, the instance's `/.well-known/oauth-authorization-server` has no `registration_endpoint`, and connecting fails.
+2. Check that the same page lists the `profile` and `email` scopes. The endpoint requires both, the same as Clerk's MCP examples.
+3. Optional: set **`MCP_DEFAULT_TIME_ZONE`** in Vercel (Production), for example `Europe/London`.
+4. Optional: if the app answers on more than one domain, set **`MCP_RESOURCE_URLS`** to the exact endpoint URLs, comma-separated. By default the endpoint uses the origin of the request.
+
+The endpoint uses the Clerk keys the app already has (`VITE_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`). It needs no new secrets. Clerk's MCP activity reporting is turned off (`reporting: false`).
+
+## Add it in claude.ai (web, desktop, mobile)
+
+1. Go to **Settings → Connectors → Add custom connector**.
+2. Name: `Do This Now`. URL: `https://dothisnow.maxlascombe.com/api/mcp`. Leave the advanced OAuth fields empty, because dynamic client registration handles them.
+3. Click **Connect**, sign in to Do This Now in the Clerk window, and approve.
+4. In a chat, turn the connector on from the tools menu. A connector added on the web also shows up in the desktop and mobile apps.
+
+## Add it in Claude Code
+
+```bash
+claude mcp add --transport http do-this-now https://dothisnow.maxlascombe.com/api/mcp
+```
+
+Then run `/mcp` in Claude Code, pick `do-this-now`, and choose **Authenticate** to sign in through the browser.
+
+## How it works
+
+- `web/src/routes/api/mcp.ts` is the endpoint. It's stateless Streamable HTTP built with `createMcpHandler` from `@modelcontextprotocol/server`, so it runs on Vercel functions with no sessions. It serves both the 2026-07-28 protocol and the 2025-era protocols.
+- `clerkInstrumentHandler` from `@clerk/mcp-tools/fetch` verifies the bearer token with Clerk (`acceptsToken: 'oauth_token'`, audience = the endpoint URL). If the token is missing or invalid, it answers with a `401` and a `WWW-Authenticate` challenge that points at the protected-resource metadata.
+- `/.well-known/oauth-protected-resource/api/mcp` serves the RFC 9728 metadata, which names the Clerk instance as the authorization server. `/.well-known/oauth-authorization-server` passes through Clerk's RFC 8414 metadata for older clients.
+- The tools (`web/src/server/mcp/tools.ts`) call the same server library as the REST API, with the token's Clerk `userId`.
+
+## Testing locally
+
+```bash
+pnpm --filter web exec vite dev --port 3100 --host 0.0.0.0
+npx @modelcontextprotocol/inspector
+```
+
+In the Inspector, choose transport **Streamable HTTP** and URL `http://localhost:3100/api/mcp`. Then **Open Auth Settings → Quick OAuth Flow** and sign in with a development-instance account. This needs dynamic client registration turned on for the development instance.

@@ -14,7 +14,9 @@ import { Route as HistoryRouteImport } from './routes/history'
 import { Route as NewTaskRouteImport } from './routes/new-task'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as StatsRouteImport } from './routes/stats'
+import { Route as DotwellKnownOauthAuthorizationServerRouteImport } from './routes/[.]well-known/oauth-authorization-server'
 import { Route as ApiEventsRouteImport } from './routes/api/events'
+import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as ApiSelectionRouteImport } from './routes/api/selection'
 import { Route as ApiSettingsRouteImport } from './routes/api/settings'
 import { Route as ApiStatsRouteImport } from './routes/api/stats'
@@ -35,6 +37,7 @@ import { Route as ApiTasksSnoozeManyRouteImport } from './routes/api/tasks.snooz
 import { Route as ApiTasksSuggestEmojisRouteImport } from './routes/api/tasks.suggest-emojis'
 import { Route as TasksIdIndexRouteImport } from './routes/tasks.$id.index'
 import { Route as TasksIdEditRouteImport } from './routes/tasks.$id.edit'
+import { Route as DotwellKnownOauthProtectedResourceApiMcpRouteImport } from './routes/[.]well-known/oauth-protected-resource/api/mcp'
 import { Route as ApiHistoryIdUndoRouteImport } from './routes/api/history.$id.undo'
 import { Route as ApiTasksIdCompleteRouteImport } from './routes/api/tasks.$id.complete'
 import { Route as ApiTasksIdSnoozeRouteImport } from './routes/api/tasks.$id.snooze'
@@ -66,9 +69,20 @@ const StatsRoute = StatsRouteImport.update({
   path: '/stats',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DotwellKnownOauthAuthorizationServerRoute =
+  DotwellKnownOauthAuthorizationServerRouteImport.update({
+    id: '/.well-known/oauth-authorization-server',
+    path: '/.well-known/oauth-authorization-server',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiEventsRoute = ApiEventsRouteImport.update({
   id: '/api/events',
   path: '/api/events',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMcpRoute = ApiMcpRouteImport.update({
+  id: '/api/mcp',
+  path: '/api/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiSelectionRoute = ApiSelectionRouteImport.update({
@@ -171,6 +185,12 @@ const TasksIdEditRoute = TasksIdEditRouteImport.update({
   path: '/edit',
   getParentRoute: () => TasksIdRoute,
 } as any)
+const DotwellKnownOauthProtectedResourceApiMcpRoute =
+  DotwellKnownOauthProtectedResourceApiMcpRouteImport.update({
+    id: '/.well-known/oauth-protected-resource/api/mcp',
+    path: '/.well-known/oauth-protected-resource/api/mcp',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiHistoryIdUndoRoute = ApiHistoryIdUndoRouteImport.update({
   id: '/api/history/$id/undo',
   path: '/api/history/$id/undo',
@@ -203,7 +223,9 @@ export interface FileRoutesByFullPath {
   '/new-task': typeof NewTaskRoute
   '/settings': typeof SettingsRoute
   '/stats': typeof StatsRoute
+  '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/api/events': typeof ApiEventsRoute
+  '/api/mcp': typeof ApiMcpRoute
   '/api/selection': typeof ApiSelectionRouteWithChildren
   '/api/settings': typeof ApiSettingsRoute
   '/api/stats': typeof ApiStatsRoute
@@ -224,6 +246,7 @@ export interface FileRoutesByFullPath {
   '/api/tasks/suggest-emojis': typeof ApiTasksSuggestEmojisRoute
   '/tasks/$id/edit': typeof TasksIdEditRoute
   '/tasks/$id/': typeof TasksIdIndexRoute
+  '/.well-known/oauth-protected-resource/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
   '/api/history/$id/undo': typeof ApiHistoryIdUndoRoute
   '/api/tasks/$id/complete': typeof ApiTasksIdCompleteRoute
   '/api/tasks/$id/snooze': typeof ApiTasksIdSnoozeRoute
@@ -236,7 +259,9 @@ export interface FileRoutesByTo {
   '/new-task': typeof NewTaskRoute
   '/settings': typeof SettingsRoute
   '/stats': typeof StatsRoute
+  '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/api/events': typeof ApiEventsRoute
+  '/api/mcp': typeof ApiMcpRoute
   '/api/selection': typeof ApiSelectionRouteWithChildren
   '/api/settings': typeof ApiSettingsRoute
   '/api/stats': typeof ApiStatsRoute
@@ -256,6 +281,7 @@ export interface FileRoutesByTo {
   '/api/tasks/suggest-emojis': typeof ApiTasksSuggestEmojisRoute
   '/tasks/$id/edit': typeof TasksIdEditRoute
   '/tasks/$id': typeof TasksIdIndexRoute
+  '/.well-known/oauth-protected-resource/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
   '/api/history/$id/undo': typeof ApiHistoryIdUndoRoute
   '/api/tasks/$id/complete': typeof ApiTasksIdCompleteRoute
   '/api/tasks/$id/snooze': typeof ApiTasksIdSnoozeRoute
@@ -269,7 +295,9 @@ export interface FileRoutesById {
   '/new-task': typeof NewTaskRoute
   '/settings': typeof SettingsRoute
   '/stats': typeof StatsRoute
+  '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/api/events': typeof ApiEventsRoute
+  '/api/mcp': typeof ApiMcpRoute
   '/api/selection': typeof ApiSelectionRouteWithChildren
   '/api/settings': typeof ApiSettingsRoute
   '/api/stats': typeof ApiStatsRoute
@@ -290,6 +318,7 @@ export interface FileRoutesById {
   '/api/tasks/suggest-emojis': typeof ApiTasksSuggestEmojisRoute
   '/tasks/$id/edit': typeof TasksIdEditRoute
   '/tasks/$id/': typeof TasksIdIndexRoute
+  '/.well-known/oauth-protected-resource/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
   '/api/history/$id/undo': typeof ApiHistoryIdUndoRoute
   '/api/tasks/$id/complete': typeof ApiTasksIdCompleteRoute
   '/api/tasks/$id/snooze': typeof ApiTasksIdSnoozeRoute
@@ -304,7 +333,9 @@ export interface FileRouteTypes {
     | '/new-task'
     | '/settings'
     | '/stats'
+    | '/.well-known/oauth-authorization-server'
     | '/api/events'
+    | '/api/mcp'
     | '/api/selection'
     | '/api/settings'
     | '/api/stats'
@@ -325,6 +356,7 @@ export interface FileRouteTypes {
     | '/api/tasks/suggest-emojis'
     | '/tasks/$id/edit'
     | '/tasks/$id/'
+    | '/.well-known/oauth-protected-resource/api/mcp'
     | '/api/history/$id/undo'
     | '/api/tasks/$id/complete'
     | '/api/tasks/$id/snooze'
@@ -337,7 +369,9 @@ export interface FileRouteTypes {
     | '/new-task'
     | '/settings'
     | '/stats'
+    | '/.well-known/oauth-authorization-server'
     | '/api/events'
+    | '/api/mcp'
     | '/api/selection'
     | '/api/settings'
     | '/api/stats'
@@ -357,6 +391,7 @@ export interface FileRouteTypes {
     | '/api/tasks/suggest-emojis'
     | '/tasks/$id/edit'
     | '/tasks/$id'
+    | '/.well-known/oauth-protected-resource/api/mcp'
     | '/api/history/$id/undo'
     | '/api/tasks/$id/complete'
     | '/api/tasks/$id/snooze'
@@ -369,7 +404,9 @@ export interface FileRouteTypes {
     | '/new-task'
     | '/settings'
     | '/stats'
+    | '/.well-known/oauth-authorization-server'
     | '/api/events'
+    | '/api/mcp'
     | '/api/selection'
     | '/api/settings'
     | '/api/stats'
@@ -390,6 +427,7 @@ export interface FileRouteTypes {
     | '/api/tasks/suggest-emojis'
     | '/tasks/$id/edit'
     | '/tasks/$id/'
+    | '/.well-known/oauth-protected-resource/api/mcp'
     | '/api/history/$id/undo'
     | '/api/tasks/$id/complete'
     | '/api/tasks/$id/snooze'
@@ -403,7 +441,9 @@ export interface RootRouteChildren {
   NewTaskRoute: typeof NewTaskRoute
   SettingsRoute: typeof SettingsRoute
   StatsRoute: typeof StatsRoute
+  DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRoute
   ApiEventsRoute: typeof ApiEventsRoute
+  ApiMcpRoute: typeof ApiMcpRoute
   ApiSelectionRoute: typeof ApiSelectionRouteWithChildren
   ApiSettingsRoute: typeof ApiSettingsRoute
   ApiStatsRoute: typeof ApiStatsRoute
@@ -418,6 +458,7 @@ export interface RootRouteChildren {
   ApiLockscreenTimerRoute: typeof ApiLockscreenTimerRoute
   ApiProgressRecapRoute: typeof ApiProgressRecapRoute
   ApiProgressTodayRoute: typeof ApiProgressTodayRoute
+  DotwellKnownOauthProtectedResourceApiMcpRoute: typeof DotwellKnownOauthProtectedResourceApiMcpRoute
   ApiHistoryIdUndoRoute: typeof ApiHistoryIdUndoRoute
 }
 
@@ -458,11 +499,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StatsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/.well-known/oauth-authorization-server': {
+      id: '/.well-known/oauth-authorization-server'
+      path: '/.well-known/oauth-authorization-server'
+      fullPath: '/.well-known/oauth-authorization-server'
+      preLoaderRoute: typeof DotwellKnownOauthAuthorizationServerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/events': {
       id: '/api/events'
       path: '/api/events'
       fullPath: '/api/events'
       preLoaderRoute: typeof ApiEventsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mcp': {
+      id: '/api/mcp'
+      path: '/api/mcp'
+      fullPath: '/api/mcp'
+      preLoaderRoute: typeof ApiMcpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/selection': {
@@ -605,6 +660,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TasksIdEditRouteImport
       parentRoute: typeof TasksIdRoute
     }
+    '/.well-known/oauth-protected-resource/api/mcp': {
+      id: '/.well-known/oauth-protected-resource/api/mcp'
+      path: '/.well-known/oauth-protected-resource/api/mcp'
+      fullPath: '/.well-known/oauth-protected-resource/api/mcp'
+      preLoaderRoute: typeof DotwellKnownOauthProtectedResourceApiMcpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/history/$id/undo': {
       id: '/api/history/$id/undo'
       path: '/api/history/$id/undo'
@@ -708,7 +770,10 @@ const rootRouteChildren: RootRouteChildren = {
   NewTaskRoute: NewTaskRoute,
   SettingsRoute: SettingsRoute,
   StatsRoute: StatsRoute,
+  DotwellKnownOauthAuthorizationServerRoute:
+    DotwellKnownOauthAuthorizationServerRoute,
   ApiEventsRoute: ApiEventsRoute,
+  ApiMcpRoute: ApiMcpRoute,
   ApiSelectionRoute: ApiSelectionRouteWithChildren,
   ApiSettingsRoute: ApiSettingsRoute,
   ApiStatsRoute: ApiStatsRoute,
@@ -723,6 +788,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiLockscreenTimerRoute: ApiLockscreenTimerRoute,
   ApiProgressRecapRoute: ApiProgressRecapRoute,
   ApiProgressTodayRoute: ApiProgressTodayRoute,
+  DotwellKnownOauthProtectedResourceApiMcpRoute:
+    DotwellKnownOauthProtectedResourceApiMcpRoute,
   ApiHistoryIdUndoRoute: ApiHistoryIdUndoRoute,
 }
 export const routeTree = rootRouteImport
