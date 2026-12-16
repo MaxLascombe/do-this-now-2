@@ -26,7 +26,7 @@ Tools that depend on "today" take an optional `timeZone` (an IANA name such as `
 
 Do these on the **production** instance, and on the **development** instance if you want to test locally:
 
-1. **Configure → OAuth applications → turn on "Dynamic client registration".** Claude registers itself as an OAuth client this way. Without it, the instance's `/.well-known/oauth-authorization-server` has no `registration_endpoint`, and connecting fails.
+1. **Configure → OAuth applications → Client onboarding**: turn on **Publish CIMD support** (Client ID Metadata Documents, the current MCP way for clients to register) and, for older clients such as some MCP Inspector versions, **Publish DCR support** (dynamic client registration, which Clerk marks deprecated). With both off, Claude can't register as an OAuth client and connecting fails.
 2. Check that the same page lists the `profile` and `email` scopes. The endpoint requires both, the same as Clerk's MCP examples.
 3. Optional: set **`MCP_DEFAULT_TIME_ZONE`** in Vercel (Production), for example `Europe/London`.
 4. Optional: if the app answers on more than one domain, set **`MCP_RESOURCE_URLS`** to the exact endpoint URLs, comma-separated. By default the endpoint uses the origin of the request.
@@ -36,7 +36,7 @@ The endpoint uses the Clerk keys the app already has (`VITE_CLERK_PUBLISHABLE_KE
 ## Add it in claude.ai (web, desktop, mobile)
 
 1. Go to **Settings → Connectors → Add custom connector**.
-2. Name: `Do This Now`. URL: `https://dothisnow.maxlascombe.com/api/mcp`. Leave the advanced OAuth fields empty, because dynamic client registration handles them.
+2. Name: `Do This Now`. URL: `https://dothisnow.maxlascombe.com/api/mcp`. Leave the advanced OAuth fields empty, because CIMD or DCR handles them.
 3. Click **Connect**, sign in to Do This Now in the Clerk window, and approve.
 4. In a chat, turn the connector on from the tools menu. A connector added on the web also shows up in the desktop and mobile apps.
 
@@ -62,4 +62,4 @@ pnpm --filter web exec vite dev --port 3100 --host 0.0.0.0
 npx @modelcontextprotocol/inspector
 ```
 
-In the Inspector, choose transport **Streamable HTTP** and URL `http://localhost:3100/api/mcp`. Then **Open Auth Settings → Quick OAuth Flow** and sign in with a development-instance account. This needs dynamic client registration turned on for the development instance.
+In the Inspector, choose transport **Streamable HTTP** and URL `http://localhost:3100/api/mcp`. Then **Open Auth Settings → Quick OAuth Flow** and sign in with a development-instance account. This needs CIMD or DCR turned on for the development instance.
