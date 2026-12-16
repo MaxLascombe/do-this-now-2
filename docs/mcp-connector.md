@@ -27,9 +27,10 @@ Tools that depend on "today" take an optional `timeZone` (an IANA name such as `
 Do these on the **production** instance, and on the **development** instance if you want to test locally:
 
 1. **Configure → OAuth applications → Client onboarding**: turn on **Publish CIMD support** (Client ID Metadata Documents, the current MCP way for clients to register) and, for older clients such as some MCP Inspector versions, **Publish DCR support** (dynamic client registration, which Clerk marks deprecated). With both off, Claude can't register as an OAuth client and connecting fails.
-2. Check that the same page lists the `profile` and `email` scopes. The endpoint requires both, the same as Clerk's MCP examples.
-3. Optional: set **`MCP_DEFAULT_TIME_ZONE`** in Vercel (Production), for example `Europe/London`.
-4. Optional: if the app answers on more than one domain, set **`MCP_RESOURCE_URLS`** to the exact endpoint URLs, comma-separated. By default the endpoint uses the origin of the request.
+2. **Add the MCP server to the instance in the Clerk dashboard** (its MCP servers section), with the endpoint URL as its resource: `https://dothisnow.maxlascombe.com/api/mcp` on production, `http://localhost:3100/api/mcp` on development. Until an MCP server is added, Clerk issues tokens with no `aud` claim. The endpoint rejects those tokens with a 401, and the dev server logs `Clerk warning: an OAuth token was rejected because its aud claim is missing`.
+3. Check that the same page lists the `profile` and `email` scopes. The endpoint requires both, the same as Clerk's MCP examples.
+4. Optional: set **`MCP_DEFAULT_TIME_ZONE`** in Vercel (Production), for example `Europe/London`.
+5. Optional: if the app answers on more than one domain, set **`MCP_RESOURCE_URLS`** to the exact endpoint URLs, comma-separated. By default the endpoint uses the origin of the request.
 
 The endpoint uses the Clerk keys the app already has (`VITE_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`). It needs no new secrets. Clerk's MCP activity reporting is turned off (`reporting: false`).
 
