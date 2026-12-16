@@ -87,3 +87,6 @@ distribution.
 
 Moving Clerk from the development to the production instance:
 [docs/clerk-production.md](docs/clerk-production.md).
+
+Connecting Claude (claude.ai, desktop, mobile, Claude Code) to your tasks via
+the remote MCP endpoint at `/api/mcp`: [docs/mcp-connector.md](docs/mcp-connector.md).

@@ -1,0 +1,564 @@
+import { McpServer } from '@modelcontextprotocol/server'
+import { z } from 'zod'
+
+import { getUserToday } from '@dtn/shared/helpers'
+import {
+  repeatOptionSchema,
+  repeatUnitSchema,
+  taskInputSchema,
+  taskToInput,
+} from '@dtn/shared/task-input'
+import { isSnoozed } from '@dtn/shared/task-sorting'
+import { resolveTimeZone, tzOffsetMinFor } from './time-zone'
+import type { CallToolResult } from '@modelcontextprotocol/server'
+import type { TaskInput } from '@dtn/shared/task-input'
+import type { HistoryEntry, Task } from '@dtn/shared/types'
+
+// The server-lib entry points the tools call; injected so tests can run without a database.
+export type McpDeps = {
+  listTasks: (userId: string) => Promise<Array<Task>>
+  listTopTasks: (userId: string, tz: number) => Promise<Array<Task>>
+  getTask: (userId: string, id: string) => Promise<Task | null>
+  createTask: (userId: string, input: TaskInput) => Promise<Task>
+  updateTask: (
+    userId: string,
+    id: string,
+    input: TaskInput,
+  ) => Promise<Task | null>
+  completeTask: (
+    userId: string,
+    id: string,
+    tz: number,
+  ) => Promise<{ advanced: boolean; historyId: string | null }>
+  snoozeTask: (
+    userId: string,
+    id: string,
+    allSubtasks: boolean,
+  ) => Promise<{ scope: 'subtask' | 'task' }>
+  unsnoozeTask: (userId: string, id: string) => Promise<Task>
+  getSelection: (userId: string) => Promise<{ selectedTaskId: string | null }>
+  getStats: (userId: string, tz: number) => Promise<unknown>
+  getHistory: (
+    userId: string,
+    date: string,
+    tz: number,
+  ) => Promise<Array<HistoryEntry>>
+  getProgressToday: (userId: string, tz: number) => Promise<unknown>
+  isNotFound: (e: unknown) => boolean
+}
+
+export const SERVER_INFO = { name: 'do-this-now', version: '1.0.0' }
+
+const INSTRUCTIONS =
+  'Do This Now is a personal task manager that ranks tasks by urgency so the user always knows what to do next. ' +
+  'Use what_to_do_now for "what should I do?", and list_tasks to find a task id before acting on it. ' +
+  'Dates are YYYY-MM-DD. Pass timeZone (an IANA name such as "Europe/Paris") when you know where the user is, so "today" matches their day.'
+
+const readOnly = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+}
+const write = (idempotent: boolean) => ({
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: idempotent,
+  openWorldHint: false,
+})
+
+const timeZoneField = z
+  .string()
+  .optional()
+  .describe(
+    'IANA time zone of the user, e.g. "America/New_York". Decides which day counts as today. Defaults to the server setting, else UTC.',
+  )
+const idField = z.string().uuid().describe('The task id (a UUID).')
+
+// Accepts YYYY-MM-DD or YYYY-M-D; the app stores unpadded YYYY-M-D.
+const dateField = z
+  .string()
+  .regex(/^\d{4}-\d{1,2}-\d{1,2}$/, 'Use YYYY-MM-DD')
+  .transform((s) =>
+    s
+      .split('-')
+      .map((p, i) => (i === 0 ? p : String(parseInt(p, 10))))
+      .join('-'),
+  )
+
+const weekdaysField = z
+  .array(z.boolean())
+  .length(7)
+  .describe(
+    'For repeat "Custom" with repeatUnit "week": which weekdays, Sunday first (7 booleans).',
+  )
+
+const subtasksField = z
+  .array(z.object({ title: z.string().min(1), done: z.boolean().optional() }))
+  .describe('Checklist steps, in order.')
+
+export function padDate(ymd: string): string {
+  const [y, m, d] = ymd.split('-')
+  return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`
+}
+
+export function summarizeTask(task: Task) {
+  return {
+    id: task.id,
+    title: task.title,
+    emoji: task.emoji,
+    due: padDate(task.due),
+    dueTime: task.dueTime,
+    strictDeadline: task.strictDeadline,
+    repeat: task.repeat,
+    timeFrameMinutes: Math.ceil(task.timeFrame),
+    snoozed: isSnoozed(task),
+    tags: task.tags,
+    subtasks: task.subtasks.map((s) => ({ title: s.title, done: s.done })),
+  }
+}
+
+function detailTask(task: Task) {
+  return {
+    ...summarizeTask(task),
+    repeatInterval: task.repeatInterval,
+    repeatUnit: task.repeatUnit,
+    repeatWeekdays: task.repeatWeekdays,
+    rolling: task.rolling ?? false,
+    timeframeType: task.timeframeType,
+    timekeeperId: task.timekeeperId,
+    timerSeconds: task.timerAccumulatedSeconds,
+    timerRunning: task.timerStartedAt !== null,
+    snoozedUntil: task.snooze,
+    snoozeCount: task.snoozeCount ?? 0,
+    createdAt: task.createdAt,
+    updatedAt: task.updatedAt,
+  }
+}
+
+function ok(data: unknown): CallToolResult {
+  return {
+    content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
+    structuredContent:
+      data && typeof data === 'object' && !Array.isArray(data)
+        ? data
+        : { result: data },
+  }
+}
+
+function fail(message: string): CallToolResult {
+  return { isError: true, content: [{ type: 'text', text: message }] }
+}
+
+function zodMessage(error: z.ZodError): string {
+  return error.issues
+    .map((i) =>
+      i.path.length ? `${i.path.join('.')}: ${i.message}` : i.message,
+    )
+    .join('; ')
+}
+
+const NOT_FOUND = 'No task with that id. Use list_tasks to find the right id.'
+
+export function registerTools(
+  server: McpServer,
+  userId: string,
+  deps: McpDeps,
+): void {
+  const tzOf = (timeZone: string | undefined) =>
+    tzOffsetMinFor(resolveTimeZone(timeZone))
+
+  // Domain errors (keeper rules, not found) become tool errors the model can read; anything else stays a server error.
+  const guard = async (
+    run: () => Promise<CallToolResult>,
+  ): Promise<CallToolResult> => {
+    try {
+      return await run()
+    } catch (e) {
+      if (deps.isNotFound(e)) return fail(NOT_FOUND)
+      if (e instanceof z.ZodError) return fail(zodMessage(e))
+      // The lib throws plain Errors for rule violations; driver errors are subclasses and stay 500s.
+      if (e instanceof Error && e.constructor === Error) return fail(e.message)
+      throw e
+    }
+  }
+
+  server.registerTool(
+    'what_to_do_now',
+    {
+      title: 'What to do now',
+      description:
+        'The task the user is focused on right now (if any) and their Top Tasks: the ranked list of what to do next, most urgent first. Snoozed tasks are excluded. Use this to answer "what should I do now?".',
+      inputSchema: z.object({
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(50)
+          .optional()
+          .describe('How many top tasks to return (default 5).'),
+        timeZone: timeZoneField,
+      }),
+      annotations: readOnly,
+    },
+    ({ limit, timeZone }) =>
+      guard(async () => {
+        const [top, selection] = await Promise.all([
+          deps.listTopTasks(userId, tzOf(timeZone)),
+          deps.getSelection(userId),
+        ])
+        const active = top.filter((t) => !isSnoozed(t))
+        const focused = selection.selectedTaskId
+          ? await deps.getTask(userId, selection.selectedTaskId)
+          : null
+        return ok({
+          focusedTask: focused ? summarizeTask(focused) : null,
+          topTasks: active.slice(0, limit ?? 5).map(summarizeTask),
+          totalTopTasks: active.length,
+        })
+      }),
+  )
+
+  server.registerTool(
+    'list_tasks',
+    {
+      title: 'List and search tasks',
+      description:
+        "All of the user's tasks, optionally filtered by a search over titles, subtask titles and tags. Sorted by due date. Returns ids to use with the other tools.",
+      inputSchema: z.object({
+        query: z
+          .string()
+          .optional()
+          .describe(
+            'Case-insensitive text to match in title, subtasks or tags.',
+          ),
+        tag: z.string().optional().describe('Only tasks with this tag.'),
+        includeSnoozed: z
+          .boolean()
+          .optional()
+          .describe('Include snoozed tasks (default true).'),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(500)
+          .optional()
+          .describe('Maximum tasks to return (default 100).'),
+      }),
+      annotations: readOnly,
+    },
+    ({ query, tag, includeSnoozed, limit }) =>
+      guard(async () => {
+        const q = query?.trim().toLowerCase()
+        const t = tag?.trim().toLowerCase()
+        const matches = (await deps.listTasks(userId))
+          .filter((task) => includeSnoozed !== false || !isSnoozed(task))
+          .filter((task) => !t || task.tags.some((x) => x.toLowerCase() === t))
+          .filter(
+            (task) =>
+              !q ||
+              task.title.toLowerCase().includes(q) ||
+              task.subtasks.some((s) => s.title.toLowerCase().includes(q)) ||
+              task.tags.some((x) => x.toLowerCase().includes(q)),
+          )
+          .sort((a, b) => padDate(a.due).localeCompare(padDate(b.due)))
+        return ok({
+          tasks: matches.slice(0, limit ?? 100).map(summarizeTask),
+          total: matches.length,
+        })
+      }),
+  )
+
+  server.registerTool(
+    'get_task',
+    {
+      title: 'Get a task',
+      description:
+        'Full details of one task: schedule, repeat rule, time frame, timer, snooze state and subtasks.',
+      inputSchema: z.object({ id: idField }),
+      annotations: readOnly,
+    },
+    ({ id }) =>
+      guard(async () => {
+        const task = await deps.getTask(userId, id)
+        return task ? ok(detailTask(task)) : fail(NOT_FOUND)
+      }),
+  )
+
+  server.registerTool(
+    'get_stats',
+    {
+      title: 'Get stats',
+      description:
+        "The user's productivity stats: streaks, minutes done (today, this week, this month, all time), a 6-month heatmap, busiest hours and weekdays, most-done tasks, time per tag, on-time rate, and snooze stats (snoozes all time and this week, median snoozes before a task gets done).",
+      inputSchema: z.object({ timeZone: timeZoneField }),
+      annotations: readOnly,
+    },
+    ({ timeZone }) =>
+      guard(async () => ok(await deps.getStats(userId, tzOf(timeZone)))),
+  )
+
+  server.registerTool(
+    'get_history',
+    {
+      title: 'Get history for a day',
+      description:
+        'The tasks the user completed on a given day, with when they finished and how long they took.',
+      inputSchema: z.object({
+        date: dateField.describe('The day, YYYY-MM-DD.'),
+        timeZone: timeZoneField,
+      }),
+      annotations: readOnly,
+    },
+    ({ date, timeZone }) =>
+      guard(async () => {
+        const rows = await deps.getHistory(userId, date, tzOf(timeZone))
+        const completed = rows
+          .slice()
+          .sort(
+            (a, b) =>
+              new Date(a.completedAt).getTime() -
+              new Date(b.completedAt).getTime(),
+          )
+          .map((row) => ({
+            taskId: row.taskId,
+            title: row.taskSnapshot.title,
+            emoji: row.taskSnapshot.emoji,
+            completedAt: row.completedAt,
+            minutesSpent: Math.round(
+              (row.actualSeconds ?? row.taskSnapshot.timeFrame * 60) / 60,
+            ),
+            plannedMinutes: Math.ceil(row.taskSnapshot.timeFrame),
+            tags: row.taskSnapshot.tags ?? [],
+          }))
+        return ok({ date: padDate(date), completed })
+      }),
+  )
+
+  server.registerTool(
+    'get_progress_today',
+    {
+      title: "Get today's progress",
+      description:
+        "Today's progress toward the daily target, in minutes: done and still to do, plus the streak, lives left and best streak.",
+      inputSchema: z.object({ timeZone: timeZoneField }),
+      annotations: readOnly,
+    },
+    ({ timeZone }) =>
+      guard(async () =>
+        ok(await deps.getProgressToday(userId, tzOf(timeZone))),
+      ),
+  )
+
+  server.registerTool(
+    'create_task',
+    {
+      title: 'Create a task',
+      description:
+        'Add a new task. Only title, emoji and timeFrameMinutes are needed; it is due today unless you give a date. Estimate timeFrameMinutes if the user did not say.',
+      inputSchema: z.object({
+        title: z.string().min(1).describe('Short task title.'),
+        emoji: z
+          .string()
+          .min(1)
+          .max(16)
+          .describe('One emoji that fits the task.'),
+        timeFrameMinutes: z
+          .number()
+          .positive()
+          .describe('How long the task takes, in minutes.'),
+        due: dateField
+          .optional()
+          .describe('Due date, YYYY-MM-DD. Defaults to today.'),
+        dueTime: z
+          .string()
+          .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+          .optional()
+          .describe('Due time, HH:MM 24-hour.'),
+        strictDeadline: z
+          .boolean()
+          .optional()
+          .describe('True if missing the due date has real consequences.'),
+        repeat: repeatOptionSchema
+          .optional()
+          .describe('Repeat rule; defaults to "No Repeat".'),
+        repeatInterval: z
+          .number()
+          .int()
+          .positive()
+          .optional()
+          .describe('For "Custom": repeat every N units.'),
+        repeatUnit: repeatUnitSchema.optional().describe('For "Custom".'),
+        repeatWeekdays: weekdaysField.optional(),
+        tags: z.array(z.string()).optional(),
+        subtasks: subtasksField.optional(),
+        timeZone: timeZoneField,
+      }),
+      annotations: write(false),
+    },
+    (args) =>
+      guard(async () => {
+        const today = getUserToday(tzOf(args.timeZone)).todayKey
+        const parsed = taskInputSchema.safeParse({
+          title: args.title,
+          emoji: args.emoji,
+          due: args.due ?? today,
+          dueTime: args.dueTime ?? null,
+          strictDeadline: args.strictDeadline ?? false,
+          repeat: args.repeat ?? 'No Repeat',
+          repeatInterval: args.repeatInterval ?? 1,
+          repeatUnit: args.repeatUnit ?? 'day',
+          repeatWeekdays: args.repeatWeekdays ?? [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+          ],
+          timeFrame: args.timeFrameMinutes,
+          subtasks: (args.subtasks ?? []).map((s) => ({
+            title: s.title,
+            done: s.done ?? false,
+          })),
+          tags: args.tags ?? [],
+        })
+        if (!parsed.success) return fail(zodMessage(parsed.error))
+        return ok(detailTask(await deps.createTask(userId, parsed.data)))
+      }),
+  )
+
+  server.registerTool(
+    'update_task',
+    {
+      title: 'Update a task',
+      description:
+        'Change fields of an existing task, such as its title, due date, time frame, repeat rule, tags or subtasks. Only the fields you pass change. tags and subtasks replace the whole list.',
+      inputSchema: z.object({
+        id: idField,
+        title: z.string().min(1).optional(),
+        emoji: z.string().min(1).max(16).optional(),
+        due: dateField.optional().describe('New due date, YYYY-MM-DD.'),
+        dueTime: z
+          .string()
+          .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+          .nullable()
+          .optional()
+          .describe('HH:MM 24-hour, or null to clear.'),
+        strictDeadline: z.boolean().optional(),
+        timeFrameMinutes: z.number().positive().optional(),
+        repeat: repeatOptionSchema.optional(),
+        repeatInterval: z.number().int().positive().optional(),
+        repeatUnit: repeatUnitSchema.optional(),
+        repeatWeekdays: weekdaysField.optional(),
+        tags: z.array(z.string()).optional(),
+        subtasks: subtasksField.optional(),
+      }),
+      annotations: write(true),
+    },
+    ({ id, timeFrameMinutes, subtasks, repeatWeekdays, ...fields }) =>
+      guard(async () => {
+        const task = await deps.getTask(userId, id)
+        if (!task) return fail(NOT_FOUND)
+        const defined = Object.fromEntries(
+          Object.entries(fields).filter(([, v]) => v !== undefined),
+        )
+        const parsed = taskInputSchema.safeParse({
+          ...taskToInput(task),
+          ...defined,
+          ...(repeatWeekdays ? { repeatWeekdays } : {}),
+          ...(timeFrameMinutes !== undefined
+            ? { timeFrame: timeFrameMinutes, timekeeperId: null }
+            : {}),
+          ...(subtasks
+            ? {
+                subtasks: subtasks.map((s) => {
+                  const prior = task.subtasks.find((p) => p.title === s.title)
+                  return {
+                    title: s.title,
+                    done: s.done ?? prior?.done ?? false,
+                    snooze: prior?.snooze,
+                  }
+                }),
+              }
+            : {}),
+        })
+        if (!parsed.success) return fail(zodMessage(parsed.error))
+        const updated = await deps.updateTask(userId, id, parsed.data)
+        return updated ? ok(detailTask(updated)) : fail(NOT_FOUND)
+      }),
+  )
+
+  server.registerTool(
+    'complete_task',
+    {
+      title: 'Complete a task',
+      description:
+        'Mark a task done and log it to history. A repeating task moves on to its next occurrence; a one-off task is removed from the list.',
+      inputSchema: z.object({ id: idField, timeZone: timeZoneField }),
+      annotations: write(false),
+    },
+    ({ id, timeZone }) =>
+      guard(async () => {
+        const task = await deps.getTask(userId, id)
+        if (!task) return fail(NOT_FOUND)
+        const result = await deps.completeTask(userId, id, tzOf(timeZone))
+        const next = result.advanced ? await deps.getTask(userId, id) : null
+        return ok({
+          completed: { id, title: task.title, emoji: task.emoji },
+          nextOccurrence: next ? summarizeTask(next) : null,
+        })
+      }),
+  )
+
+  server.registerTool(
+    'snooze_task',
+    {
+      title: 'Snooze a task',
+      description:
+        'Hide a task from the Top Tasks for one hour ("not now"). If the task has unfinished subtasks, only the next subtask is snoozed unless allSubtasks is true.',
+      inputSchema: z.object({
+        id: idField,
+        allSubtasks: z
+          .boolean()
+          .optional()
+          .describe('Snooze the whole task even if it has open subtasks.'),
+      }),
+      annotations: write(false),
+    },
+    ({ id, allSubtasks }) =>
+      guard(async () => {
+        const { scope } = await deps.snoozeTask(
+          userId,
+          id,
+          allSubtasks ?? false,
+        )
+        const task = await deps.getTask(userId, id)
+        return ok({
+          scope,
+          task: task ? summarizeTask(task) : null,
+          snoozedUntil: task?.snooze ?? null,
+        })
+      }),
+  )
+
+  server.registerTool(
+    'unsnooze_task',
+    {
+      title: 'Unsnooze a task',
+      description:
+        'Bring a snoozed task (and its snoozed subtasks) back to the active list right away.',
+      inputSchema: z.object({ id: idField }),
+      annotations: write(true),
+    },
+    ({ id }) =>
+      guard(async () => ok(summarizeTask(await deps.unsnoozeTask(userId, id)))),
+  )
+}
+
+export function createDtnMcpServer(userId: string, deps: McpDeps): McpServer {
+  const server = new McpServer(SERVER_INFO, { instructions: INSTRUCTIONS })
+  registerTools(server, userId, deps)
+  return server
+}
