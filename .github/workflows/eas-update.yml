@@ -19,6 +19,8 @@ on:
       - "shared/**"
       - "pnpm-lock.yaml"
       - ".github/workflows/eas-update.yml"
+  # Manual rebuild, e.g. after changing an EAS env var (republish reuses the old bundle).
+  workflow_dispatch:
 
 # One publish at a time; newer pushes supersede in-flight ones.
 concurrency:
@@ -75,5 +77,5 @@ jobs:
         # `--platform ios`: the only target we build; the default (all) also
         # exports web, which this native app has no react-native-web for.
         env:
-          UPDATE_MESSAGE: ${{ github.event.head_commit.message }}
+          UPDATE_MESSAGE: ${{ github.event.head_commit.message || format('Manual rebuild of {0}', github.sha) }}
         run: eas update --branch preview --environment production --platform ios --message "$UPDATE_MESSAGE" --non-interactive
