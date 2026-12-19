@@ -58,11 +58,22 @@ export const webApiClient: ApiClient = {
       }),
     snoozeMany: (ids) => actionFns.snoozeManyTasks({ data: { ids } }),
     suggestEmojis: (title) => taskFns.suggestEmojis({ data: { title } }),
-    timer: (id, action) => actionFns.taskTimer({ data: { id, action } }),
+    timer: (id, action) =>
+      actionFns.taskTimer({
+        data: {
+          id,
+          action,
+          tzOffsetMin: getTzOffsetMin(),
+          autoComplete: true,
+        },
+      }),
   },
   selection: {
     get: () => selectionFns.getSelection(),
-    unselect: () => selectionFns.unselect(),
+    unselect: () =>
+      selectionFns.unselect({
+        data: { tzOffsetMin: getTzOffsetMin(), autoComplete: true },
+      }),
     between: (action) => actionFns.betweenTimer({ data: { action } }),
   },
   history: {

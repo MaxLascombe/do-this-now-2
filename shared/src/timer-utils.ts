@@ -109,6 +109,11 @@ export function shouldCompleteOnPause(task: Task, now: Date): boolean {
   return currentTimerSeconds(task, now) >= targetSec
 }
 
+// Stopping a running fixed timer at its target completes it (Pause, Return or a switch); only the server's stopTimerTx acts on it.
+export function completesWhenStopped(task: Task, now: Date): boolean {
+  return task.timerStartedAt != null && shouldCompleteOnPause(task, now)
+}
+
 // "When the user clicks Done, do we need to ask whether to count this
 // time toward the estimate?" Only fires for fluid tasks where the
 // estimate exists and the recorded time is far from the planned target

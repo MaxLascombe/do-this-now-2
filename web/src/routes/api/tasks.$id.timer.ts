@@ -3,7 +3,12 @@ import { json } from '@tanstack/react-start'
 import { z } from 'zod'
 
 import { applyTimerAction } from '../../server/lib/timer'
-import { invalid, notFound, withAuth } from '../../server/lib/http'
+import {
+  invalid,
+  notFound,
+  stopOptsFromRequest,
+  withAuth,
+} from '../../server/lib/http'
 
 type Params = { id: string }
 
@@ -30,7 +35,12 @@ export const Route = createFileRoute('/api/tasks/$id/timer')({
         }
         const parsed = timerBodySchema.safeParse(candidate)
         if (!parsed.success) return invalid(parsed.error.flatten())
-        const result = await applyTimerAction(userId, params.id, parsed.data)
+        const result = await applyTimerAction(
+          userId,
+          params.id,
+          parsed.data,
+          stopOptsFromRequest(request),
+        )
         return json(result)
       }),
     },

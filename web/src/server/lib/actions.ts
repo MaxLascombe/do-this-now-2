@@ -1,17 +1,19 @@
 import { and, eq, gte, lt, sql } from 'drizzle-orm'
 
-import { staysInJumpBackOnComplete } from '@dtn/shared/jump-back'
 import { history, taskEvents, tasks, userState } from '@dtn/shared/schema'
 import { isSnoozed } from '@dtn/shared/task-sorting'
-import {
-  applyFullCompletion,
-  completeTaskTransition,
-  snoozeTaskTransition,
-} from '@dtn/shared/task-transitions'
-import { getUserToday } from '@dtn/shared/helpers'
+import { snoozeTaskTransition } from '@dtn/shared/task-transitions'
 import { HOUR_MS } from '@dtn/shared/time'
 import { db } from '../../db'
 import { syncLockScreenSoon } from './lockscreen'
+import {
+  TaskNotFoundError,
+  completeTaskTx,
+  finalizeProgressSafely,
+  leaveCtxTx,
+  settleLeaveTx,
+  stopTimerTx,
+} from './completion'
 import { finalizeTodayProgress } from './progress'
 import {
   clearSelectionIfTx,
@@ -19,71 +21,20 @@ import {
   getSelection,
   lockSelectedIdTx,
   setSelectionTx,
-  type Selection,
 } from './selection'
 import { listTopTasks } from './tasks'
+import { applyTimerAction } from './timer'
 import {
-  applyTimerAction,
-  clockRunningForTx,
   currentTimerSeconds,
   leaveToBetweenTx,
-  pauseTimerTx,
-} from './timer'
+  loadTask,
+  resolveTimerTarget,
+} from './timer-core'
+import type { Selection } from './selection'
+import type { AutoCompletion, StopTimerOpts } from './completion'
 import type { Task } from '@dtn/shared/schema'
 
-// Thrown when an action targets a task id that doesn't exist (e.g. a stale
-// client acting on a task deleted elsewhere). REST routes map it to 404.
-export class TaskNotFoundError extends Error {}
-
-// `loadTask` accepts either the top-level `db` or a `tx` handle so the
-// caller can run it inside a transaction. The transaction param type is
-// inferred from db.transaction's callback signature.
-type Conn = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0]
-
-async function loadTask(
-  conn: Conn,
-  userId: string,
-  id: string,
-): Promise<Task | null> {
-  const rows = await conn
-    .select()
-    .from(tasks)
-    .where(and(eq(tasks.userId, userId), eq(tasks.id, id)))
-    .limit(1)
-  return rows[0] ?? null
-}
-
-// What an action on `taskId` needs to know before it runs (ADR-0009): was it
-// the Selected Task, and was the clock running? Locks the pointer row.
-type LeaveCtx = { wasSelected: boolean; clockRunning: boolean }
-
-async function leaveCtxTx(
-  conn: Conn,
-  userId: string,
-  taskId: string,
-): Promise<LeaveCtx> {
-  const selected = await lockSelectedIdTx(conn, userId)
-  const wasSelected = selected === taskId
-  return {
-    wasSelected,
-    clockRunning: wasSelected && (await clockRunningForTx(conn, userId, taskId)),
-  }
-}
-
-// After the action: if it took the selection away from a running clock, the
-// clock carries on as Between Time. True when the task lost its selection.
-async function settleLeaveTx(
-  conn: Conn,
-  userId: string,
-  taskId: string,
-  ctx: LeaveCtx,
-  now: Date,
-): Promise<boolean> {
-  if (!ctx.wasSelected) return false
-  if ((await lockSelectedIdTx(conn, userId)) === taskId) return false
-  if (ctx.clockRunning) await leaveToBetweenTx(conn, userId, now)
-  return true
-}
+export { TaskNotFoundError }
 
 // Auto-flow (ADR-0005, moved server-side by ADR-0009): select the first Top
 // Task as ranked AFTER the action committed — so a repeating task that still
@@ -96,7 +47,7 @@ async function flowToNextTopTask(
   const top = await listTopTasks(userId, tzOffsetMin)
   const next = top.find((t) => !isSnoozed(t))
   if (!next) return null
-  await applyTimerAction(userId, next.id, { kind: 'start' })
+  await applyTimerAction(userId, next.id, { kind: 'start' }, { tzOffsetMin })
   return next.id
 }
 
@@ -105,9 +56,7 @@ export async function completeTask(
   id: string,
   tzOffsetMin: number,
   countMeasurement: boolean = true,
-  // Pause-at-target auto-complete of a repeating task passes true: the row
-  // survives (advanced in place), so the Selected Task stays selected —
-  // pausing never unselects (CONTEXT.md). Explicit Done keeps the default.
+  // Kept for clients that still auto-complete client-side after a pause; new ones rely on stopTimerTx.
   keepSelection: boolean = false,
   // Explicit Done in the Focus View: hand selection to the next Top Task.
   flow: boolean = false,
@@ -120,113 +69,12 @@ export async function completeTask(
   // transaction, a double-tap on "Done" can race: two history rows for
   // the same completion, or insert succeeds and the follow-up update is
   // lost.
-  const completionResult = await db.transaction(async (tx) => {
-    const leave = await leaveCtxTx(tx, userId, id)
-    const task = await loadTask(tx, userId, id)
-    if (!task) throw new TaskNotFoundError('Task not found')
-
-    const now = new Date()
-    // Rolling tasks reschedule from the user's calendar day, not UTC's.
-    const today = getUserToday(tzOffsetMin, now).todayDate
-    const transition = completeTaskTransition(task, now, today)
-
-    if (transition.kind === 'advance-subtask') {
-      // Completing the last actionable subtask leaves the task snoozed —
-      // bank the running timer, mirroring the snooze path.
-      const timerFields =
-        task.timerStartedAt && isSnoozed(transition.nextTask)
-          ? {
-              timerStartedAt: null,
-              timerAccumulatedSeconds: currentTimerSeconds(task, now),
-            }
-          : {}
-      await tx
-        .update(tasks)
-        .set({
-          subtasks: transition.nextTask.subtasks,
-          updatedAt: now,
-          ...timerFields,
-        })
-        .where(and(eq(tasks.userId, userId), eq(tasks.id, task.id)))
-      // Advancing to the next subtask keeps the task in the Focus View —
-      // unless completing this subtask snoozed the whole task away, in which
-      // case it leaves the active list and should be deselected.
-      if (isSnoozed(transition.nextTask)) {
-        await clearSelectionIfTx(tx, userId, task.id, now)
-        await dropRecentTx(tx, userId, task.id)
-        await settleLeaveTx(tx, userId, task.id, leave, now)
-      }
-      return { advanced: false, historyId: null, left: false }
-    }
-
-    // Full completion: hand off to applyFullCompletion which figures out
-    // how many history rows to write (1 for fluid / one-shot / child;
-    // floor(timer/target) for repeating fixed), the per-row credit, the
-    // carryover seconds for the next instance, and whether the task row
-    // should be updated or deleted.
-    const actualSeconds = currentTimerSeconds(task, now)
-    const result = applyFullCompletion({
-      task,
-      actualSeconds,
-      now,
+  const completionResult = await db.transaction((tx) =>
+    completeTaskTx(tx, userId, id, new Date(), tzOffsetMin, {
       countMeasurement,
-      today,
-    })
-
-    // All N history rows share the same snapshot. Inserting in a single
-    // .values([...]) call so Drizzle batches into one INSERT.
-    const rows = Array.from({ length: result.completions }, () => ({
-      userId,
-      taskId: task.id,
-      taskSnapshot: result.snapshot,
-      actualSeconds: result.actualSecondsPerRow,
-      completedAt: now,
-    }))
-    const inserted = await tx
-      .insert(history)
-      .values(rows)
-      .returning({ id: history.id })
-
-    if (result.nextTask === null) {
-      await tx
-        .delete(tasks)
-        .where(and(eq(tasks.userId, userId), eq(tasks.id, task.id)))
-    } else {
-      await tx
-        .update(tasks)
-        .set({
-          due: result.nextTask.due,
-          subtasks: result.nextTask.subtasks,
-          timeFrame: result.nextTask.timeFrame,
-          measurementCount: result.nextTask.measurementCount,
-          snoozeCount: result.nextTask.snoozeCount ?? 0,
-          timerStartedAt: result.nextTask.timerStartedAt,
-          timerAccumulatedSeconds: result.nextTask.timerAccumulatedSeconds,
-          updatedAt: now,
-        })
-        .where(and(eq(tasks.userId, userId), eq(tasks.id, task.id)))
-    }
-
-    // A full completion takes the task out of the active list (deleted or
-    // rescheduled to a later occurrence) — drop the Focus View pointer if it
-    // was aimed here, unless the caller asked to keep a surviving repeating
-    // row selected (a one-off's delete clears the pointer via the FK anyway).
-    if (!(keepSelection && result.nextTask !== null)) {
-      await clearSelectionIfTx(tx, userId, task.id, now)
-    }
-    // The pause-at-target path (keepSelection) is a pause: the clock stops,
-    // even when a one-off's delete clears the pointer. Otherwise a Done that
-    // unselects a running clock carries it on as Between Time.
-    const left = keepSelection
-      ? false
-      : await settleLeaveTx(tx, userId, task.id, leave, now)
-    // Completion leaves Jump Back In — except a fixed repeating task: its
-    // completion just closes a chunk of ongoing work (CONTEXT.md).
-    if (!staysInJumpBackOnComplete(task)) {
-      await dropRecentTx(tx, userId, task.id)
-    }
-    return { advanced: true, historyId: inserted[0]?.id ?? null, left }
-  })
+      keepSelection,
+    }),
+  )
 
   // Persist tomorrow's streak/lives rollover now that `done` has changed.
   // Was previously done inside getProgressToday on every GET — moved here
@@ -314,7 +162,10 @@ export async function uncompleteTask(
     await tx
       .delete(history)
       .where(
-        and(eq(history.userId, userId), eq(history.completedAt, row.completedAt)),
+        and(
+          eq(history.userId, userId),
+          eq(history.completedAt, row.completedAt),
+        ),
       )
     return snap.id
   })
@@ -325,7 +176,13 @@ export async function uncompleteTask(
     console.error('finalizeTodayProgress failed after uncompleteTask', err)
   }
   if (reselect) {
-    await applyTimerAction(userId, restoredId, { kind: 'start' })
+    // Undo puts things back; pausing the flowed-to task must not complete it.
+    await applyTimerAction(
+      userId,
+      restoredId,
+      { kind: 'start' },
+      { tzOffsetMin, autoComplete: false },
+    )
   }
   syncLockScreenSoon(userId)
 
@@ -446,7 +303,13 @@ export async function unsnoozeTask(
     return row
   })
   if (!reselect) return woken
-  await applyTimerAction(userId, id, { kind: 'start' })
+  // Undo puts things back; pausing the flowed-to task must not complete it.
+  await applyTimerAction(
+    userId,
+    id,
+    { kind: 'start' },
+    { tzOffsetMin: 0, autoComplete: false },
+  )
   return (await loadTask(db, userId, id)) ?? woken
 }
 
@@ -455,7 +318,7 @@ export async function unsnoozeTask(
 // just a subtask), banking any running timer. Unknown ids are skipped.
 export async function snoozeManyTasks(
   userId: string,
-  ids: string[],
+  ids: Array<string>,
 ): Promise<{ count: number }> {
   if (ids.length === 0) return { count: 0 }
   const result = await db.transaction(async (tx) => {
@@ -532,26 +395,33 @@ export async function getHistory(
 // device (which upserts the same row) queue behind us, so a Return can't
 // silently clobber a selection made in the gap between reading and clearing.
 // Idempotent when nothing is selected.
-export async function unselect(userId: string): Promise<Selection> {
-  await db.transaction(async (tx) => {
+export async function unselect(
+  userId: string,
+  stop: StopTimerOpts = { tzOffsetMin: 0 },
+): Promise<Selection & { autoCompleted?: AutoCompletion }> {
+  const autoCompleted = await db.transaction(async (tx) => {
     const rows = await tx
       .select({ selectedTaskId: userState.selectedTaskId })
       .from(userState)
       .where(eq(userState.userId, userId))
       .for('update')
     const selectedTaskId = rows[0]?.selectedTaskId ?? null
-    if (!selectedTaskId) return
+    if (!selectedTaskId) return null
 
     const now = new Date()
     // Return never stops the clock (ADR-0009): a running timer is banked
     // on its task and the clock carries on as Between Time. Leaving a
     // paused task starts nothing.
-    const running = await clockRunningForTx(tx, userId, selectedTaskId)
-    await pauseTimerTx(tx, userId, selectedTaskId, now)
+    const timer = await resolveTimerTarget(tx, userId, selectedTaskId)
+    const running = timer.timerStartedAt != null
+    const done = await stopTimerTx(tx, userId, timer, now, stop)
     await setSelectionTx(tx, userId, null, now)
     if (running) await leaveToBetweenTx(tx, userId, now)
+    return done
   })
+  if (autoCompleted) await finalizeProgressSafely(userId, stop.tzOffsetMin)
   syncLockScreenSoon(userId)
   // Echo the full state (Jump Back In included) so the client cache stays whole.
-  return getSelection(userId)
+  const selection = await getSelection(userId)
+  return autoCompleted ? { ...selection, autoCompleted } : selection
 }

@@ -1,5 +1,6 @@
 import { useAuth } from '@clerk/clerk-expo'
 import {
+  AUTO_COMPLETE_HEADER,
   ApiError,
   apiErrorFromResponse,
   type CompleteTaskResult,
@@ -7,6 +8,7 @@ import {
   type ApiClient,
   type SelectionResult,
   type SnoozeTaskResult,
+  type TimerResult,
 } from '@dtn/shared/api-client'
 import type { BetweenState } from '@dtn/shared/between'
 import { getTzOffsetMin } from '@dtn/shared/time'
@@ -61,6 +63,7 @@ async function jsonFetch<T>(
       // "today" / day boundaries correctly without each route accepting it as
       // a separate parameter.
       'X-Tz-Offset': String(getTzOffsetMin()),
+      [AUTO_COMPLETE_HEADER]: '1',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(originDevice ? { 'X-Lockscreen-Device': originDevice } : {}),
       ...(init.headers ?? {}),
@@ -131,7 +134,7 @@ function createMobileApi(getToken: () => Promise<string | null>): ApiClient {
           body: { title },
         }),
       timer: (id, action) =>
-        call<Task>(`/api/tasks/${id}/timer`, {
+        call<TimerResult>(`/api/tasks/${id}/timer`, {
           method: 'POST',
           body: action,
         }),
