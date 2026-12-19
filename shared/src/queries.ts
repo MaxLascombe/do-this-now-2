@@ -259,6 +259,7 @@ async function replaceTaskInCaches(
 async function bumpProgressDone(
   qc: QueryClient,
   minutes: number,
+  finishedId: string,
 ): Promise<ProgressTodayResult | undefined> {
   await qc.cancelQueries({ queryKey: progressTodayKey })
   const prevProgress = qc.getQueryData<ProgressTodayResult>(progressTodayKey)
@@ -266,6 +267,8 @@ async function bumpProgressDone(
     qc.setQueryData<ProgressTodayResult>(progressTodayKey, {
       ...prevProgress,
       done: prevProgress.done + minutes,
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- persisted caches predate this field
+      timers: (prevProgress.timers ?? []).filter((t) => t.taskId !== finishedId),
     })
   }
   return prevProgress
@@ -306,13 +309,13 @@ async function optimisticComplete(
       timerAccumulatedSeconds: 0,
     }
     const snap = await replaceTaskInCaches(qc, id, next, true)
-    const prevProgress = await bumpProgressDone(qc, task.timeFrame ?? 0)
+    const prevProgress = await bumpProgressDone(qc, task.timeFrame ?? 0, id)
     return { ...snap, prevProgress }
   }
 
   // finish-and-delete: a one-shot task is done for good — drop it.
   const snap = await optimisticRemove(qc, id)
-  const prevProgress = await bumpProgressDone(qc, task.timeFrame ?? 0)
+  const prevProgress = await bumpProgressDone(qc, task.timeFrame ?? 0, id)
   return { ...snap, prevProgress }
 }
 
@@ -1110,6 +1113,7 @@ export function registerTimerMutationDefaults(qc: QueryClient, api: ApiClient) {
         xs?.map((t) => (t.id === server.id ? server : t))
       qc.setQueryData<Task[]>(taskKeys.top, patch)
       qc.setQueryData<Task[]>(taskKeys.list, patch)
+      void qc.invalidateQueries({ queryKey: progressTodayKey })
 
       // The start has now actually committed the pointer server-side. Re-assert
       // it, cancelling any selection fetch still in flight — a GET issued

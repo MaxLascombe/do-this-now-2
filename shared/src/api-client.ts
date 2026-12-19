@@ -8,6 +8,7 @@ import {
 import type { HistoryEntry, RecapDay, StatsResult, Task } from './types'
 import type { BetweenAction, BetweenState } from './between'
 import type { JumpBackItem } from './jump-back'
+import type { ProgressTimer } from './progress-display'
 import type { TaskInput } from './task-input'
 import type { UserSettings } from './settings'
 
@@ -74,6 +75,8 @@ export type ProgressTodayResult = {
   // for Once-it-counts Surface gating, so clients filter with the same
   // number the server targeted with.
   horizonDays: number
+  // Timers of unfinished tasks, for the bar's faded Timed Minutes segment.
+  timers: Array<ProgressTimer>
 }
 
 // `jumpBack`: Jump Back In — recently Selected tasks that can still be

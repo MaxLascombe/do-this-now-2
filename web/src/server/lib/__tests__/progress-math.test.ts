@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   buildRecap,
+  collectTimers,
   computeDayTarget,
   computeProgress,
   findMinutesOnTargetDay,
@@ -52,6 +53,29 @@ const inputs = (over: Partial<ProgressInputs> = {}): ProgressInputs => ({
 // All scenarios anchor "today" to the tasks' due date (2026-5-1) so occurrence
 // counting starts from day zero, and use May to stay clear of DST transitions.
 const today = newSafeDate('2026-5-1')
+
+describe('collectTimers', () => {
+  it('keeps tasks with timer time or a running timer, skipping untouched ones', () => {
+    const started = new Date('2026-05-01T10:00:00Z')
+    expect(
+      collectTimers([
+        makeTask({ id: 'idle' }),
+        makeTask({ id: 'paused', timerAccumulatedSeconds: 900 }),
+        makeTask({ id: 'running', timerStartedAt: started }),
+      ]),
+    ).toEqual([
+      { taskId: 'paused', seconds: 900, startedAtMs: null },
+      { taskId: 'running', seconds: 0, startedAtMs: started.getTime() },
+    ])
+  })
+
+  it('flows into the computeProgress result without touching done', () => {
+    const task = makeTask({ timerAccumulatedSeconds: 1200 })
+    const { result } = computeProgress(today, inputs({ allTasks: [task] }))
+    expect(result.timers).toHaveLength(1)
+    expect(result.done).toBe(0)
+  })
+})
 
 describe('computeProgress', () => {
   it('spreads a one-off task across the 14-day horizon', () => {

@@ -8,6 +8,7 @@ import {
   progressCells,
   splitBarUnits,
   streakMilestone,
+  timedMinutes,
 } from '../progress-display'
 
 const at = (h: number, m: number) => new Date(2026, 4, 1, h, m)
@@ -18,13 +19,14 @@ describe('splitBarUnits', () => {
     expect(splitBarUnits({ done: 30, lives: 10, todo: 0, count: 24 })).toEqual({
       doneUnits: 0,
       livesUnits: 0,
+      timerUnits: 0,
     })
   })
 
   it('splits done and lives fill proportionally', () => {
     // done 6/24h of bar, lives another 6/24
     const s = splitBarUnits({ done: 60, lives: 60, todo: 240, count: 24 })
-    expect(s).toEqual({ doneUnits: 6, livesUnits: 6 })
+    expect(s).toEqual({ doneUnits: 6, livesUnits: 6, timerUnits: 0 })
   })
 
   it('never reads full before the day is won, despite rounding', () => {
@@ -41,11 +43,80 @@ describe('splitBarUnits', () => {
 
   it('shows all-done fill with no lives band when done alone wins', () => {
     const s = splitBarUnits({ done: 300, lives: 120, todo: 240, count: 24 })
-    expect(s).toEqual({ doneUnits: 24, livesUnits: 0 })
+    expect(s).toEqual({ doneUnits: 24, livesUnits: 0, timerUnits: 0 })
+  })
+})
+
+describe('splitBarUnits timer segment', () => {
+  it('trails done and lives with the timed share', () => {
+    const s = splitBarUnits({ done: 60, lives: 30, todo: 240, count: 24, timer: 60 })
+    expect(s).toEqual({ doneUnits: 6, livesUnits: 3, timerUnits: 6 })
+  })
+
+  it('never fills the last unit, however much time is on timers', () => {
+    const s = splitBarUnits({ done: 60, lives: 0, todo: 240, count: 24, timer: 900 })
+    expect(s.doneUnits + s.livesUnits + s.timerUnits).toBe(23)
+  })
+
+  it('keeps the strip fraction so a running timer moves smoothly', () => {
+    const s = splitBarUnits({ done: 0, lives: 0, todo: 600, count: 100, timer: 1 })
+    expect(s.timerUnits).toBeCloseTo(100 / 600)
+  })
+
+  it('adds nothing once the day is won', () => {
+    const s = splitBarUnits({ done: 200, lives: 40, todo: 240, count: 24, timer: 60 })
+    expect(s.timerUnits).toBe(0)
+  })
+})
+
+describe('timedMinutes', () => {
+  const now = new Date('2026-05-01T12:00:00Z')
+
+  it('sums paused timers and extrapolates running ones to now, uncapped', () => {
+    expect(
+      timedMinutes(
+        [
+          { taskId: 'a', seconds: 600, startedAtMs: null },
+          { taskId: 'b', seconds: 300, startedAtMs: now.getTime() - 15 * 60_000 },
+        ],
+        now,
+      ),
+    ).toBe(30)
+  })
+
+  it('treats a missing payload (stale cache) as zero', () => {
+    expect(timedMinutes(undefined, now)).toBe(0)
+  })
+
+  it('ignores clock skew that puts a start in the future', () => {
+    expect(
+      timedMinutes([{ taskId: 'a', seconds: 60, startedAtMs: now.getTime() + 60_000 }], now),
+    ).toBe(1)
   })
 })
 
 describe('progressCells', () => {
+  it('marks timed cells after lives', () => {
+    const cells = progressCells({
+      count: 8,
+      done: 30,
+      lives: 15,
+      todo: 120,
+      shouldBeDone: 0,
+      timer: 30,
+    })
+    expect(cells.map((c) => c.fill)).toEqual([
+      'done',
+      'done',
+      'lives',
+      'timer',
+      'timer',
+      'empty',
+      'empty',
+      'empty',
+    ])
+  })
+
   it('lays out done, lives, then empty cells with the tick marker', () => {
     const cells = progressCells({
       count: 8,

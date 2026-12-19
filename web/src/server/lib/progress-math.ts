@@ -5,6 +5,7 @@ import {
   repeatFrequencyDays,
 } from '@dtn/shared/helpers'
 import type { Task } from '@dtn/shared/schema'
+import type { ProgressTimer } from '@dtn/shared/progress-display'
 import type { UserSettings } from '@dtn/shared/settings'
 import type { RecapDay } from '@dtn/shared/types'
 
@@ -34,6 +35,7 @@ export type ProgressTodayResult = {
   workdayStartMin: number
   workdayEndMin: number
   horizonDays: number
+  timers: Array<ProgressTimer>
 }
 
 export type ProgressInputs = {
@@ -223,6 +225,17 @@ export function settleChain(
   return rows
 }
 
+// Task rows are unfinished work (completion deletes or resets them; carryover was never credited).
+export function collectTimers(allTasks: Array<Task>): Array<ProgressTimer> {
+  const timers: Array<ProgressTimer> = []
+  for (const t of allTasks) {
+    const startedAtMs = t.timerStartedAt ? t.timerStartedAt.getTime() : null
+    if (t.timerAccumulatedSeconds <= 0 && startedAtMs === null) continue
+    timers.push({ taskId: t.id, seconds: t.timerAccumulatedSeconds, startedAtMs })
+  }
+  return timers
+}
+
 export function computeProgress(
   today: Date,
   inputs: ProgressInputs,
@@ -273,6 +286,7 @@ export function computeProgress(
       workdayStartMin: settings.workdayStartMin,
       workdayEndMin: settings.workdayEndMin,
       horizonDays: settings.horizonDays,
+      timers: collectTimers(allTasks),
     },
     rolloverLives,
     rolloverStreak: streak,
