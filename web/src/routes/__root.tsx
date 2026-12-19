@@ -1,10 +1,16 @@
-import { ClerkProvider, Show, SignIn } from '@clerk/tanstack-react-start'
+import {
+  ClerkFailed,
+  ClerkProvider,
+  Show,
+  SignIn,
+} from '@clerk/tanstack-react-start'
 import { ApiProvider } from '@dtn/shared/api-client'
 import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
 
 import { UndoProvider } from '@dtn/shared/undo'
 
 import { ConfirmProvider } from '../components/ConfirmProvider'
+import { ErrorState } from '../components/ErrorState'
 import { LiveSync } from '../components/LiveSync'
 import { ShortcutsHelp } from '../components/ShortcutsHelp'
 import { WinCelebration } from '../components/WinCelebration'
@@ -85,6 +91,14 @@ function RootDocument({ children }: { children: ReactNode }) {
               <Show when="signed-out">
                 <SignedOutScreen />
               </Show>
+              <ClerkFailed>
+                <div className="flex min-h-screen items-center justify-center px-6">
+                  <ErrorState
+                    message="Sign-in service failed to load."
+                    onRetry={() => window.location.reload()}
+                  />
+                </div>
+              </ClerkFailed>
             </ApiProvider>
           </QueryProvider>
           <Scripts />
@@ -119,7 +133,11 @@ function SignedOutScreen() {
   return (
     <div className="flex min-h-screen w-screen flex-col items-center justify-center gap-8 px-6 text-center">
       <div className="flex flex-col items-center gap-4">
-        <span aria-hidden="true" className="text-xl" style={{ color: '#34d399' }}>
+        <span
+          aria-hidden="true"
+          className="text-xl"
+          style={{ color: '#34d399' }}
+        >
           ✦
         </span>
         <div className="font-mono text-[10px] tracking-[0.4em] text-zinc-500 uppercase">
