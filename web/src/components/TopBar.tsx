@@ -1,6 +1,6 @@
 import { formatScheduleStatus } from '@dtn/shared/format'
 import { computeSchedule } from '@dtn/shared/pacing'
-import { splitBarUnits } from '@dtn/shared/progress-display'
+import { splitBarUnits, timedMinutes } from '@dtn/shared/progress-display'
 import { useProgressToday } from '@dtn/shared/queries'
 import { minutesToHours } from '@dtn/shared/time'
 import { Link, useLocation } from '@tanstack/react-router'
@@ -13,6 +13,7 @@ import {
   ACCENT,
   LIVES,
   STREAK,
+  TIMED,
   ProgressBlocks,
   ProgressPopover,
 } from './ProgressBar'
@@ -75,11 +76,16 @@ export const TopBar = () => {
   // Done fills green from the left, banked Lives extend the fill in their own
   // color; the shared split handles the no-tasks day and never reads 100%
   // before the day is actually won.
-  const { doneUnits: donePct, livesUnits: livesPct } = splitBarUnits({
+  const {
+    doneUnits: donePct,
+    livesUnits: livesPct,
+    timerUnits: timerPct,
+  } = splitBarUnits({
     done: progress.data?.done ?? 0,
     lives: progress.data?.lives ?? 0,
     todo: progress.data?.todo ?? 0,
     count: 100,
+    timer: timedMinutes(progress.data?.timers, now),
   })
 
   let scheduleShort: string | null = null
@@ -109,6 +115,10 @@ export const TopBar = () => {
         <div
           className="h-full transition-[width] duration-300"
           style={{ width: livesPct + '%', background: LIVES }}
+        />
+        <div
+          className="h-full transition-[width] duration-300"
+          style={{ width: timerPct + '%', background: TIMED }}
         />
       </div>
 

@@ -5,6 +5,7 @@ import {
   formatWinEta,
   progressCells,
   splitBarUnits,
+  timedMinutes,
   type ProgressCellFill,
 } from '@dtn/shared/progress-display'
 import {
@@ -27,10 +28,18 @@ import { ProfileIcon } from './icons'
 const ACCENT = '#34d399'
 const STREAK = '#f59e0b'
 const LIVES = '#38bdf8'
+// Faded ACCENT: the same work as done, not yet real.
+const TIMED = 'rgba(52,211,153,0.35)'
 const MINI_CELLS = 14
 
 const cellColor = (fill: ProgressCellFill): string =>
-  fill === 'done' ? ACCENT : fill === 'lives' ? LIVES : 'rgba(255,255,255,0.12)'
+  fill === 'done'
+    ? ACCENT
+    : fill === 'lives'
+      ? LIVES
+      : fill === 'timer'
+        ? TIMED
+        : 'rgba(255,255,255,0.12)'
 
 export function TopProgress() {
   const router = useRouter()
@@ -47,6 +56,7 @@ export function TopProgress() {
   }
 
   const { done, todo, lives, streak, workdayStartMin, workdayEndMin } = data
+  const timer = timedMinutes(data.timers, now)
   const { shouldBeDone, isBeforeWorkday } = computeSchedule(
     now,
     todo,
@@ -60,11 +70,16 @@ export function TopProgress() {
     short: true,
   })
 
-  const { doneUnits: donePct, livesUnits: livesPct } = splitBarUnits({
+  const {
+    doneUnits: donePct,
+    livesUnits: livesPct,
+    timerUnits: timerPct,
+  } = splitBarUnits({
     done,
     lives,
     todo,
     count: 100,
+    timer,
   })
 
   return (
@@ -81,6 +96,9 @@ export function TopProgress() {
         />
         <View
           style={{ height: '100%', width: `${livesPct}%`, backgroundColor: LIVES }}
+        />
+        <View
+          style={{ height: '100%', width: `${timerPct}%`, backgroundColor: TIMED }}
         />
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -146,6 +164,7 @@ export function TopProgress() {
               lives,
               todo,
               shouldBeDone,
+              timer,
             }).map(({ key, fill, isTick }) => (
               <View
                 key={key}
@@ -207,6 +226,7 @@ function ProgressSheet({ onClose }: { onClose: () => void }) {
     workdayStartMin,
     workdayEndMin,
   } = data
+  const timer = timedMinutes(data.timers, now)
   const { shouldBeDone, isBeforeWorkday } = computeSchedule(
     now,
     todo,
@@ -297,7 +317,14 @@ function ProgressSheet({ onClose }: { onClose: () => void }) {
       </View>
       <View style={{ paddingHorizontal: 20 }}>
         <View style={{ flexDirection: 'row', gap: 2 }}>
-          {progressCells({ count: cells, done, lives, todo, shouldBeDone }).map(
+          {progressCells({
+            count: cells,
+            done,
+            lives,
+            todo,
+            shouldBeDone,
+            timer,
+          }).map(
             ({ key, fill, isTick }) => (
               <View
                 key={key}
@@ -330,6 +357,11 @@ function ProgressSheet({ onClose }: { onClose: () => void }) {
             {minutesToHours(done)}
             <Text style={{ color: '#52525b' }}>{' / '}</Text>
             <Text style={{ color: '#a1a1aa' }}>{minutesToHours(todo)}</Text>
+            {timer >= 1 && (
+              <Text style={{ color: TIMED, fontSize: 14 }}>
+                {`  +${minutesToHours(timer)} timed`}
+              </Text>
+            )}
           </Text>
           <Text
             style={{

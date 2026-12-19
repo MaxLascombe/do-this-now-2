@@ -4,6 +4,7 @@ import {
   computeWinEta,
   formatWinEta,
   progressCells,
+  timedMinutes,
   type ProgressCellFill,
 } from '@dtn/shared/progress-display'
 import { useProgressToday } from '@dtn/shared/queries'
@@ -20,14 +21,23 @@ const CELL_H = 12
 export const ACCENT = '#34d399'
 export const STREAK = '#f59e0b'
 export const LIVES = '#38bdf8'
+// Faded ACCENT: the same work as done, not yet real.
+export const TIMED = 'rgba(52,211,153,0.35)'
 
 export const cellColor = (fill: ProgressCellFill): string =>
-  fill === 'done' ? ACCENT : fill === 'lives' ? LIVES : 'rgba(255,255,255,0.10)'
+  fill === 'done'
+    ? ACCENT
+    : fill === 'lives'
+      ? LIVES
+      : fill === 'timer'
+        ? TIMED
+        : 'rgba(255,255,255,0.10)'
 
 type Computed = {
   done: number
   todo: number
   lives: number
+  timer: number
   shouldBeDone: number
   scheduleShort: string
   streak: number
@@ -60,6 +70,7 @@ export const useComputedProgress = (): Computed | null => {
     minutesToReduceTomorrowDays,
     workdayStartMin,
     workdayEndMin,
+    timers,
   } = q.data
   const { shouldBeDone, isBeforeWorkday } = computeSchedule(
     now,
@@ -76,6 +87,7 @@ export const useComputedProgress = (): Computed | null => {
     done,
     todo,
     lives,
+    timer: timedMinutes(timers, now),
     shouldBeDone,
     scheduleShort: formatScheduleStatus({
       done,
@@ -115,7 +127,7 @@ export const ProgressBlocks = () => {
       aria-valuemin={0}
       aria-valuemax={p.todo}
       aria-valuenow={Math.min(p.done + p.lives, p.todo)}
-      aria-valuetext={`${minutesToHours(p.done)} of ${minutesToHours(p.todo)} done today, ${minutesToHours(p.lives)} banked`}
+      aria-valuetext={`${minutesToHours(p.done)} of ${minutesToHours(p.todo)} done today, ${minutesToHours(p.lives)} banked, ${minutesToHours(p.timer)} timed`}
     >
       {progressCells({
         count: CELLS,
@@ -123,6 +135,7 @@ export const ProgressBlocks = () => {
         lives: p.lives,
         todo: p.todo,
         shouldBeDone: p.shouldBeDone,
+        timer: p.timer,
       }).map(({ key, fill, isTick }) => (
         <span
           key={key}
@@ -215,7 +228,7 @@ export const ProgressPopover = () => {
         aria-valuemin={0}
         aria-valuemax={p.todo}
         aria-valuenow={Math.min(p.done + p.lives, p.todo)}
-        aria-valuetext={`${minutesToHours(p.done)} of ${minutesToHours(p.todo)} done today, ${minutesToHours(p.lives)} banked`}
+        aria-valuetext={`${minutesToHours(p.done)} of ${minutesToHours(p.todo)} done today, ${minutesToHours(p.lives)} banked, ${minutesToHours(p.timer)} timed`}
       >
         {progressCells({
           count: POPOVER_CELLS,
@@ -223,6 +236,7 @@ export const ProgressPopover = () => {
           lives: p.lives,
           todo: p.todo,
           shouldBeDone: p.shouldBeDone,
+          timer: p.timer,
         }).map(({ key, fill, isTick }) => (
           <span
             key={key}
@@ -245,6 +259,11 @@ export const ProgressPopover = () => {
           {minutesToHours(p.done)}
           <span className="mx-1.5 text-base text-zinc-600">/</span>
           <span className="text-zinc-400">{minutesToHours(p.todo)}</span>
+          {p.timer >= 1 && (
+            <span className="ml-2 text-sm" style={{ color: TIMED }}>
+              +{minutesToHours(p.timer)} timed
+            </span>
+          )}
         </span>
         <span className="text-sm text-emerald-400 tabular-nums">
           {p.scheduleShort}
