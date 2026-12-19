@@ -15,6 +15,15 @@ const MESSAGES = {
   clerk_timeout: 'Sign-in service is taking too long to respond.',
 } as const
 
+const STATUSES: readonly string[] = ['loading', 'ready', 'degraded', 'error']
+
+function clerkStatus(clerk: object): ClerkLoadStatus | undefined {
+  const status = 'status' in clerk ? clerk.status : undefined
+  return typeof status === 'string' && STATUSES.includes(status)
+    ? (status as ClerkLoadStatus)
+    : undefined
+}
+
 async function reloadApp() {
   try {
     await Updates.reloadAsync()
@@ -24,21 +33,22 @@ async function reloadApp() {
 }
 
 export function BootGate({ children }: { children: ReactNode }) {
-  const clerk = useClerk() as unknown as { status?: ClerkLoadStatus }
-  const status = clerk.status
+  const status = clerkStatus(useClerk())
   const { isConnected } = useNetInfo()
+  const online = isConnected !== false
   const [timedOut, setTimedOut] = useState(false)
 
   useEffect(() => {
-    if (status === 'ready' || status === 'degraded') return
+    setTimedOut(false)
+    if (!online || status === 'ready' || status === 'degraded') return
     const t = setTimeout(() => setTimedOut(true), CLERK_LOAD_TIMEOUT_MS)
     return () => clearTimeout(t)
-  }, [status])
+  }, [status, online])
 
   const failure = bootFailure({
     status,
     elapsedMs: timedOut ? CLERK_LOAD_TIMEOUT_MS : 0,
-    online: isConnected !== false,
+    online,
   })
   if (!failure) return <>{children}</>
 
