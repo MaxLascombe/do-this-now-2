@@ -58,6 +58,11 @@ describe('splitBarUnits timer segment', () => {
     expect(s.doneUnits + s.livesUnits + s.timerUnits).toBe(23)
   })
 
+  it('keeps the strip fraction so a running timer moves smoothly', () => {
+    const s = splitBarUnits({ done: 0, lives: 0, todo: 600, count: 100, timer: 1 })
+    expect(s.timerUnits).toBeCloseTo(100 / 600)
+  })
+
   it('adds nothing once the day is won', () => {
     const s = splitBarUnits({ done: 200, lives: 40, todo: 240, count: 24, timer: 60 })
     expect(s.timerUnits).toBe(0)

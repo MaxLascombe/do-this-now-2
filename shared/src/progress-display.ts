@@ -65,15 +65,11 @@ export function splitBarUnits(opts: {
     won ? count - 1 : total,
   )
   const livesUnits = Math.max(0, total - doneUnits)
-  // Never reaches the last unit: a full bar stays reserved for a real win.
+  // Fractional so strips move smoothly (cells round it); stops short of the last unit (full = won).
+  const start = doneUnits + livesUnits
   const timerUnits = won
     ? 0
-    : Math.max(
-        0,
-        Math.min(count - 1, Math.round(((done + lives + timer) / todo) * count)) -
-          doneUnits -
-          livesUnits,
-      )
+    : Math.max(0, Math.min(count - 1, start + (timer / todo) * count) - start)
   return { doneUnits, livesUnits, timerUnits }
 }
 
@@ -96,6 +92,7 @@ export function progressCells(opts: {
     timer,
   })
   const tickAt = todo > 0 ? Math.round((shouldBeDone / todo) * count) : 0
+  const timerEnd = doneUnits + livesUnits + Math.round(timerUnits)
   return Array.from({ length: count }, (_, i) => ({
     key: i,
     fill:
@@ -103,7 +100,7 @@ export function progressCells(opts: {
         ? ('done' as const)
         : i < doneUnits + livesUnits
           ? ('lives' as const)
-          : i < doneUnits + livesUnits + timerUnits
+          : i < timerEnd
             ? ('timer' as const)
             : ('empty' as const),
     isTick: i === tickAt - 1,

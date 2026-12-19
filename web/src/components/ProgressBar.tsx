@@ -4,10 +4,10 @@ import {
   computeWinEta,
   formatWinEta,
   progressCells,
-  timedMinutes,
   type ProgressCellFill,
 } from '@dtn/shared/progress-display'
 import { useProgressToday } from '@dtn/shared/queries'
+import { useTimedMinutes } from '@dtn/shared/use-timed-minutes'
 import { minutesOfDayToHHMM } from '@dtn/shared/settings'
 import { minutesToHours } from '@dtn/shared/time'
 import { useRef } from 'react'
@@ -57,6 +57,7 @@ type Computed = {
 export const useComputedProgress = (): Computed | null => {
   const now = useDate()
   const q = useProgressToday()
+  const timer = useTimedMinutes(q.data?.timers)
   if (!q.data) return null
   const {
     done,
@@ -70,7 +71,6 @@ export const useComputedProgress = (): Computed | null => {
     minutesToReduceTomorrowDays,
     workdayStartMin,
     workdayEndMin,
-    timers,
   } = q.data
   const { shouldBeDone, isBeforeWorkday } = computeSchedule(
     now,
@@ -87,7 +87,7 @@ export const useComputedProgress = (): Computed | null => {
     done,
     todo,
     lives,
-    timer: timedMinutes(timers, now),
+    timer,
     shouldBeDone,
     scheduleShort: formatScheduleStatus({
       done,

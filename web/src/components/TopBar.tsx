@@ -1,7 +1,8 @@
 import { formatScheduleStatus } from '@dtn/shared/format'
 import { computeSchedule } from '@dtn/shared/pacing'
-import { splitBarUnits, timedMinutes } from '@dtn/shared/progress-display'
+import { splitBarUnits } from '@dtn/shared/progress-display'
 import { useProgressToday } from '@dtn/shared/queries'
+import { useTimedMinutes } from '@dtn/shared/use-timed-minutes'
 import { minutesToHours } from '@dtn/shared/time'
 import { Link, useLocation } from '@tanstack/react-router'
 import { User } from 'lucide-react'
@@ -46,6 +47,7 @@ export const TopBar = () => {
   const [open, setOpen] = useState(false)
   const progress = useProgressToday()
   const now = useDate()
+  const timer = useTimedMinutes(progress.data?.timers)
   const wrapperRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -85,7 +87,7 @@ export const TopBar = () => {
     lives: progress.data?.lives ?? 0,
     todo: progress.data?.todo ?? 0,
     count: 100,
-    timer: timedMinutes(progress.data?.timers, now),
+    timer,
   })
 
   let scheduleShort: string | null = null

@@ -5,7 +5,6 @@ import {
   formatWinEta,
   progressCells,
   splitBarUnits,
-  timedMinutes,
   type ProgressCellFill,
 } from '@dtn/shared/progress-display'
 import {
@@ -13,6 +12,7 @@ import {
   usePendingMutationCount,
   useProgressToday,
 } from '@dtn/shared/queries'
+import { useTimedMinutes } from '@dtn/shared/use-timed-minutes'
 import { minutesOfDayToHHMM } from '@dtn/shared/settings'
 import { minutesToHours } from '@dtn/shared/time'
 import { useRouter } from 'expo-router'
@@ -46,6 +46,7 @@ export function TopProgress() {
   const [open, setOpen] = useState(false)
   const now = useDate()
   const { data } = useProgressToday()
+  const timer = useTimedMinutes(data?.timers)
   // Offline marker + queue count: actions look done immediately; this is the
   // only bookkeeping the queue shows (spec: marker + pending count).
   const online = useOnlineStatus()
@@ -56,7 +57,6 @@ export function TopProgress() {
   }
 
   const { done, todo, lives, streak, workdayStartMin, workdayEndMin } = data
-  const timer = timedMinutes(data.timers, now)
   const { shouldBeDone, isBeforeWorkday } = computeSchedule(
     now,
     todo,
@@ -212,6 +212,7 @@ export function TopProgress() {
 function ProgressSheet({ onClose }: { onClose: () => void }) {
   const now = useDate()
   const { data } = useProgressToday()
+  const timer = useTimedMinutes(data?.timers)
   if (!data) return null
 
   const {
@@ -226,7 +227,6 @@ function ProgressSheet({ onClose }: { onClose: () => void }) {
     workdayStartMin,
     workdayEndMin,
   } = data
-  const timer = timedMinutes(data.timers, now)
   const { shouldBeDone, isBeforeWorkday } = computeSchedule(
     now,
     todo,
