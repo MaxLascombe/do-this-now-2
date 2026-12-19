@@ -558,7 +558,11 @@ export function registerTools(
 }
 
 export function createDtnMcpServer(userId: string, deps: McpDeps): McpServer {
-  const server = new McpServer(SERVER_INFO, { instructions: INSTRUCTIONS })
+  // The tool list never changes; advertising listChanged makes subscriptions/listen hold an SSE stream open until the function times out.
+  const server = new McpServer(SERVER_INFO, {
+    instructions: INSTRUCTIONS,
+    capabilities: { tools: { listChanged: false } },
+  })
   registerTools(server, userId, deps)
   return server
 }
