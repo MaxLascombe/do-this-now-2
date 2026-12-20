@@ -42,11 +42,7 @@ export function clerkKeyProblems(env: Env): Array<string> {
   return problems
 }
 
-// Clerk's own check rejects tokens with no azp, which is every native-app token, so we check azp ourselves.
-export function clerkMiddlewareOptions(_env: Env) {
-  return {}
-}
-
+// Clerk's own authorizedParties check rejects azp-less (native-app) tokens, so we check azp here instead.
 // A token with an azp must name an allowed origin; one without (native app) passes.
 export function azpAllowed(
   azp: unknown,

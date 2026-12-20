@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+
 import { getTableColumns, getTableName, is } from 'drizzle-orm'
 import { PgTable } from 'drizzle-orm/pg-core'
 import { describe, expect, it } from 'vitest'
@@ -7,7 +9,6 @@ import {
   azpAllowed,
   clerkInstanceOf,
   clerkKeyProblems,
-  clerkMiddlewareOptions,
   parseAuthorizedParties,
 } from '../clerk-config'
 import { USER_TABLES } from '../remap-user'
@@ -35,9 +36,11 @@ describe('parseAuthorizedParties', () => {
 
   // Regression: passing these to clerkMiddleware 401'd every mobile request.
   it('is not handed to clerkMiddleware, whose check rejects azp-less tokens', () => {
-    expect(
-      clerkMiddlewareOptions({ CLERK_AUTHORIZED_PARTIES: 'https://x.com' }),
-    ).toEqual({})
+    const start = readFileSync(
+      new URL('../../../start.ts', import.meta.url),
+      'utf8',
+    )
+    expect(start).toContain('clerkMiddleware()')
   })
 })
 
