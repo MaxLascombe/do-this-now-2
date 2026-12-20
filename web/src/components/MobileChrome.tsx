@@ -9,6 +9,7 @@ import {
   ACCENT,
   LIVES,
   STREAK,
+  TIMED,
   cellColor,
   useComputedProgress,
 } from './ProgressBar'
@@ -21,11 +22,16 @@ const MINI_CELLS = 14
 
 export const MobileTopBar = ({ onOpenSheet }: { onOpenSheet: () => void }) => {
   const p = useComputedProgress()
-  const { doneUnits: donePct, livesUnits: livesPct } = splitBarUnits({
+  const {
+    doneUnits: donePct,
+    livesUnits: livesPct,
+    timerUnits: timerPct,
+  } = splitBarUnits({
     done: p?.done ?? 0,
     lives: p?.lives ?? 0,
     todo: p?.todo ?? 0,
     count: 100,
+    timer: p?.timer ?? 0,
   })
 
   return (
@@ -38,6 +44,10 @@ export const MobileTopBar = ({ onOpenSheet }: { onOpenSheet: () => void }) => {
         <div
           className="h-full transition-[width] duration-300"
           style={{ width: livesPct + '%', background: LIVES }}
+        />
+        <div
+          className="h-full transition-[width] duration-300"
+          style={{ width: timerPct + '%', background: TIMED }}
         />
       </div>
       <div className="flex items-center">
@@ -79,6 +89,7 @@ export const MobileTopBar = ({ onOpenSheet }: { onOpenSheet: () => void }) => {
                 lives: p.lives,
                 todo: p.todo,
                 shouldBeDone: p.shouldBeDone,
+                timer: p.timer,
               }).map(({ key, fill, isTick }) => (
                 <span
                   key={key}
@@ -271,6 +282,7 @@ export const MobileProgressSheet = ({ onClose }: { onClose: () => void }) => {
             lives: p.lives,
             todo: p.todo,
             shouldBeDone: p.shouldBeDone,
+            timer: p.timer,
           }).map(({ key, fill, isTick }) => (
             <span
               key={key}
@@ -292,6 +304,11 @@ export const MobileProgressSheet = ({ onClose }: { onClose: () => void }) => {
             {minutesToHours(p.done)}
             <span className="mx-1.5 text-zinc-600">/</span>
             <span className="text-zinc-400">{minutesToHours(p.todo)}</span>
+            {p.timer >= 1 && (
+              <span className="ml-2 text-sm" style={{ color: TIMED }}>
+                +{minutesToHours(p.timer)} timed
+              </span>
+            )}
           </span>
           <span className="text-sm tabular-nums" style={{ color: ACCENT }}>
             {p.scheduleShort}

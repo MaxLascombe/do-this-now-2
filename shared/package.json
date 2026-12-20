@@ -22,6 +22,7 @@
     "./format": "./src/format.ts",
     "./pacing": "./src/pacing.ts",
     "./progress-display": "./src/progress-display.ts",
+    "./use-timed-minutes": "./src/use-timed-minutes.ts",
     "./settings": "./src/settings.ts",
     "./heatmap": "./src/heatmap.ts",
     "./api-client": "./src/api-client.ts",

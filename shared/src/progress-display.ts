@@ -7,7 +7,29 @@ import type { RecapDay } from './types'
 // full bar always means the day is won (done + lives >= todo) and is never
 // shown full before then — rounding must not fake a win.
 
-export type ProgressCellFill = 'done' | 'lives' | 'empty'
+export type ProgressCellFill = 'done' | 'lives' | 'timer' | 'empty'
+
+// Timed Minutes: an unfinished task's timer, drawn faded and never counted toward the win.
+export type ProgressTimer = {
+  taskId: string
+  seconds: number
+  startedAtMs: number | null
+}
+
+// Live total of Timed Minutes: every timer's elapsed time, uncapped.
+export function timedMinutes(
+  timers: ReadonlyArray<ProgressTimer> | undefined,
+  now: Date,
+): number {
+  if (!timers) return 0
+  let seconds = 0
+  for (const t of timers) {
+    const running =
+      t.startedAtMs === null ? 0 : (now.getTime() - t.startedAtMs) / 1000
+    seconds += t.seconds + Math.max(0, running)
+  }
+  return seconds / 60
+}
 
 export type ProgressCell = {
   key: number
@@ -15,7 +37,11 @@ export type ProgressCell = {
   isTick: boolean
 }
 
-export type BarSplit = { doneUnits: number; livesUnits: number }
+export type BarSplit = {
+  doneUnits: number
+  livesUnits: number
+  timerUnits: number
+}
 
 // Split `count` units of a Daily-Target-length bar between done-colored and
 // Lives-colored fill. Works for cells (count = 24) and percent strips
@@ -25,10 +51,11 @@ export function splitBarUnits(opts: {
   lives: number
   todo: number
   count: number
+  timer?: number
 }): BarSplit {
-  const { done, lives, todo, count } = opts
-  if (todo <= 0) return { doneUnits: 0, livesUnits: 0 }
-  if (done >= todo) return { doneUnits: count, livesUnits: 0 }
+  const { done, lives, todo, count, timer = 0 } = opts
+  if (todo <= 0) return { doneUnits: 0, livesUnits: 0, timerUnits: 0 }
+  if (done >= todo) return { doneUnits: count, livesUnits: 0, timerUnits: 0 }
   const won = done + lives >= todo
   const total = won
     ? count
@@ -37,7 +64,13 @@ export function splitBarUnits(opts: {
     Math.round((done / todo) * count),
     won ? count - 1 : total,
   )
-  return { doneUnits, livesUnits: Math.max(0, total - doneUnits) }
+  const livesUnits = Math.max(0, total - doneUnits)
+  // Fractional so strips move smoothly (cells round it); stops short of the last unit (full = won).
+  const start = doneUnits + livesUnits
+  const timerUnits = won
+    ? 0
+    : Math.max(0, Math.min(count - 1, start + (timer / todo) * count) - start)
+  return { doneUnits, livesUnits, timerUnits }
 }
 
 // Cell list with the Pacing Tick at `shouldBeDone`. The tick outline shows
@@ -48,10 +81,18 @@ export function progressCells(opts: {
   lives: number
   todo: number
   shouldBeDone: number
+  timer?: number
 }): ProgressCell[] {
-  const { count, done, lives, todo, shouldBeDone } = opts
-  const { doneUnits, livesUnits } = splitBarUnits({ done, lives, todo, count })
+  const { count, done, lives, todo, shouldBeDone, timer } = opts
+  const { doneUnits, livesUnits, timerUnits } = splitBarUnits({
+    done,
+    lives,
+    todo,
+    count,
+    timer,
+  })
   const tickAt = todo > 0 ? Math.round((shouldBeDone / todo) * count) : 0
+  const timerEnd = doneUnits + livesUnits + Math.round(timerUnits)
   return Array.from({ length: count }, (_, i) => ({
     key: i,
     fill:
@@ -59,7 +100,9 @@ export function progressCells(opts: {
         ? ('done' as const)
         : i < doneUnits + livesUnits
           ? ('lives' as const)
-          : ('empty' as const),
+          : i < timerEnd
+            ? ('timer' as const)
+            : ('empty' as const),
     isTick: i === tickAt - 1,
   }))
 }
