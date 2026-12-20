@@ -31,7 +31,8 @@
     "./timer-utils": "./src/timer-utils.ts",
     "./between": "./src/between.ts",
     "./jump-back": "./src/jump-back.ts",
-    "./session-recovery": "./src/session-recovery.ts"
+    "./session-recovery": "./src/session-recovery.ts",
+    "./boot": "./src/boot.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.1",

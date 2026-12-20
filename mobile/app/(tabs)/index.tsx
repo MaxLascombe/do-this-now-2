@@ -252,7 +252,10 @@ export default function Home() {
     })
   }
 
-  const isBusy = topTasks.isPending || deleteMutation.isPending
+  const offlineFirstLoad =
+    topTasks.isPending && topTasks.fetchStatus === 'paused'
+  const isBusy =
+    (topTasks.isPending && !offlineFirstLoad) || deleteMutation.isPending
   const { refreshing, onRefresh } = usePullRefresh(topTasks.refetch)
 
   return (
@@ -295,9 +298,13 @@ export default function Home() {
               <BetweenTimeWidget between={between} />
             </View>
           )}
-          {topTasks.isError ? (
+          {topTasks.isError || offlineFirstLoad ? (
             <ErrorState
-              message="Couldn't load your tasks."
+              message={
+                offlineFirstLoad
+                  ? "You're offline. Your tasks load once you reconnect."
+                  : "Couldn't load your tasks."
+              }
               onRetry={() => topTasks.refetch()}
             />
           ) : (

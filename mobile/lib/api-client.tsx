@@ -11,6 +11,7 @@ import {
   type TimerResult,
 } from '@dtn/shared/api-client'
 import type { BetweenState } from '@dtn/shared/between'
+import { TOKEN_TIMEOUT_MS, withTimeout } from '@dtn/shared/boot'
 import { getTzOffsetMin } from '@dtn/shared/time'
 import { UndoProvider } from '@dtn/shared/undo'
 import type { UserSettings } from '@dtn/shared/settings'
@@ -83,7 +84,11 @@ async function jsonFetch<T>(
 
 function createMobileApi(getToken: () => Promise<string | null>): ApiClient {
   const call = async <T,>(path: string, init?: FetchInit): Promise<T> => {
-    const token = await getToken()
+    const token = await withTimeout(
+      getToken(),
+      TOKEN_TIMEOUT_MS,
+      () => new ApiError({ code: 'auth_unavailable', status: 0 }),
+    )
     if (!token) {
       // Clerk is mid-refresh or momentarily signed out. Don't send a
       // token-less request the server is guaranteed to 401; React Query
