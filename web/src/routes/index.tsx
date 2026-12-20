@@ -233,10 +233,6 @@ function Home() {
     countMeasurement: boolean,
     leaveFocus: boolean,
   ) => {
-    // A full completion takes the task out of the active list; drop the Focus
-    // View pointer up front so the view exits the instant Done fires (the
-    // server clears its own pointer in the same completion transaction).
-    if (leaveFocus) exitFocus()
     // Auto-flow (ADR-0005): an explicit Done in the Focus View hands
     // selection straight to the next Top Task, timer running. The server
     // picks it after the completion lands (ADR-0009), so a repeating task

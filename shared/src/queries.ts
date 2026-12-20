@@ -804,6 +804,40 @@ function normalizeComplete(v: CompleteVars): {
 
 export type SnoozeVars = { id: string; allSubtasks?: boolean; flow?: boolean }
 
+type CompleteCtx = OptimisticSnapshot & {
+  prevTask?: Task
+  prevSelection?: SelectionResult
+}
+
+// A flowing Done predicts the server's next Top Task so Home never blinks through the picker.
+export async function optimisticCompleteTask(
+  qc: QueryClient,
+  vars: CompleteVars,
+): Promise<CompleteCtx> {
+  const { id, flow } = normalizeComplete(vars)
+  const prevTask = findTaskInCaches(qc, id)
+  const prevSelection = flow
+    ? qc.getQueryData<SelectionResult>(selectionKey)
+    : undefined
+  const snap = await optimisticComplete(qc, id)
+  if (flow) {
+    void qc.cancelQueries({ queryKey: selectionKey }, { revert: false })
+    const next = qc
+      .getQueryData<Task[]>(taskKeys.top)
+      ?.find((t) => !isSnoozed(t))
+    setSelectedInCache(qc, next?.id ?? null)
+  }
+  return { ...snap, prevTask, prevSelection }
+}
+
+export function rollbackCompleteTask(
+  qc: QueryClient,
+  ctx: CompleteCtx | undefined,
+) {
+  rollback(qc, ctx)
+  if (ctx?.prevSelection) qc.setQueryData(selectionKey, ctx.prevSelection)
+}
+
 export function useCompleteTask() {
   const api = useApi()
   const qc = useQueryClient()
@@ -814,19 +848,14 @@ export function useCompleteTask() {
       const { id, countMeasurement, flow } = normalizeComplete(vars)
       return api.tasks.complete(id, { countMeasurement, flow })
     },
-    onMutate: async (vars) => {
-      const { id } = normalizeComplete(vars)
-      const prevTask = findTaskInCaches(qc, id)
-      const snap = await optimisticComplete(qc, id)
-      return { ...snap, prevTask }
-    },
-    onError: (_e, _vars, ctx) => rollback(qc, ctx),
+    onMutate: (vars) => optimisticCompleteTask(qc, vars),
+    onError: (_e, _vars, ctx) => rollbackCompleteTask(qc, ctx),
     onSuccess: (data, vars, ctx) => {
       const { flow } = normalizeComplete(vars)
-      // The server flowed selection on: show it now, not on the next poll.
-      if (data.flowedToId) {
+      // Settle the predicted pointer on the server's pick (null: nothing left).
+      if (flow || data.flowedToId) {
         void qc.cancelQueries({ queryKey: selectionKey }, { revert: false })
-        setSelectedInCache(qc, data.flowedToId)
+        setSelectedInCache(qc, data.flowedToId ?? null)
       }
       // Global undo: a full completion reverses server-side through its
       // history row — snapshot restored, row deleted, progress re-finalized.
