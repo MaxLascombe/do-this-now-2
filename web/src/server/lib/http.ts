@@ -1,9 +1,9 @@
-import { auth } from '@clerk/tanstack-react-start/server'
 import { json } from '@tanstack/react-start'
 
 import { AUTO_COMPLETE_HEADER } from '@dtn/shared/api-client'
 
 import { runWithLockScreenOrigin } from './lockscreen-origin'
+import { authedUserId } from './session'
 import { MAX_TZ_OFFSET_MIN } from './validate'
 import type { StopTimerOpts } from './completion'
 
@@ -38,7 +38,7 @@ export function withAuth<TParams = Record<string, never>>(
   ) => Promise<Response> | Response,
 ) {
   return async (ctx: RouteCtx<TParams>) => {
-    const { userId } = await auth()
+    const userId = await authedUserId()
     if (!userId) return unauthenticated()
     const originToken = ctx.request.headers.get('x-lockscreen-device')
     return runWithLockScreenOrigin(
