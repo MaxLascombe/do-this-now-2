@@ -103,12 +103,8 @@ export default function Home() {
   // terminal action on it should also step out of that view.
   const isFocusTask = (t: Task) => !!focusTask && t.id === focusTask.id
 
-  // A full completion takes the task out of the active list; drop the Focus
-  // View pointer up front so the view exits the instant Done fires (the server
-  // clears its own pointer in the same completion transaction).
   const runComplete = (t: Task, countMeasurement: boolean) => {
     const flowing = isFocusTask(t)
-    if (flowing) exitFocus()
     // Auto-flow (ADR-0005): an explicit Done in the Focus View hands
     // selection straight to the next Top Task, timer running. The server
     // picks it after the completion lands (ADR-0009), so a repeating task
@@ -168,10 +164,7 @@ export default function Home() {
     let flow = false
     if (isFocusTask(t)) {
       const { nextTask } = snoozeTaskTransition(t, wholeTask, new Date())
-      if (isSnoozed(nextTask)) {
-        exitFocus()
-        flow = true
-      }
+      if (isSnoozed(nextTask)) flow = true
     }
     snoozeMutation.mutate(
       { id: t.id, allSubtasks: wholeTask, flow },
