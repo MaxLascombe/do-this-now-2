@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import * as schema from '@dtn/shared/schema'
 import {
+  azpAllowed,
   clerkInstanceOf,
   clerkKeyProblems,
   clerkMiddlewareOptions,
@@ -32,10 +33,31 @@ describe('parseAuthorizedParties', () => {
     expect(parseAuthorizedParties(' , ')).toBeUndefined()
   })
 
-  it('feeds the middleware options', () => {
+  // Regression: passing these to clerkMiddleware 401'd every mobile request.
+  it('is not handed to clerkMiddleware, whose check rejects azp-less tokens', () => {
     expect(
       clerkMiddlewareOptions({ CLERK_AUTHORIZED_PARTIES: 'https://x.com' }),
-    ).toEqual({ authorizedParties: ['https://x.com'] })
+    ).toEqual({})
+  })
+})
+
+describe('azpAllowed', () => {
+  const parties = ['https://dothisnow.maxlascombe.com']
+
+  it('lets native-app tokens through: they carry no azp', () => {
+    expect(azpAllowed(undefined, parties)).toBe(true)
+    expect(azpAllowed(null, parties)).toBe(true)
+    expect(azpAllowed('', parties)).toBe(true)
+  })
+
+  it('accepts an allowed origin and rejects any other', () => {
+    expect(azpAllowed('https://dothisnow.maxlascombe.com', parties)).toBe(true)
+    expect(azpAllowed('https://evil.example.com', parties)).toBe(false)
+    expect(azpAllowed(42, parties)).toBe(false)
+  })
+
+  it('allows everything when no parties are configured', () => {
+    expect(azpAllowed('https://anything.example.com', undefined)).toBe(true)
   })
 })
 

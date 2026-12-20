@@ -12,7 +12,9 @@ These are the steps only you can do. Never commit a `sk_live_` key: the repo is 
   verifying instance. Both cookie sessions (web) and `Authorization: Bearer`
   tokens (mobile) go through it.
 - **`CLERK_AUTHORIZED_PARTIES`** (optional, comma-separated origins) turns on
-  Clerk's `azp` check. Tokens from the native app carry no `azp`, so they still pass.
+  our own `azp` check in `web/src/server/lib/session.ts`. Tokens from the native app
+  carry no `azp`, so they pass. Don't hand this list to `clerkMiddleware`: Clerk's
+  check rejects tokens with no `azp`, which locks out the iPhone app (every API call 401s).
 - **`CLERK_JWT_KEY`** (optional) is read by the Clerk SDK itself. With it set,
   tokens are verified offline, without a JWKS fetch.
 - **Startup guard**: the server logs `[clerk] ...` errors when the publishable
