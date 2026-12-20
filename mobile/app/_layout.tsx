@@ -19,6 +19,7 @@ import { AppState, Text, TextInput } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 
+import { BootGate } from '../components/BootGate'
 import { ErrorScreen } from '../components/ErrorScreen'
 import { SignInScreen } from '../components/SignInScreen'
 import { ToastProvider } from '../components/ToastProvider'
@@ -182,38 +183,40 @@ export default function RootLayout() {
   return (
     <ClerkProvider publishableKey={PUBLISHABLE_KEY} tokenCache={tokenCache}>
       <SafeAreaProvider>
-        <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#000' }}>
-          <MobileApiAndQuery>
-            <ToastProvider>
-              <LockScreenSync />
-              <NotificationPlanner />
-              <StatusBar style="light" />
-              <Stack
-                screenOptions={{
-                  contentStyle: { backgroundColor: '#000' },
-                  headerStyle: { backgroundColor: '#000' },
-                  headerTintColor: '#fff',
-                  headerTitleStyle: { color: '#fff' },
-                  headerBackButtonDisplayMode: 'minimal',
-                }}
-              >
-                <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-                <Stack.Screen
-                  name="new-task"
-                  options={{ presentation: 'modal', title: 'New task' }}
-                />
-                <Stack.Screen
-                  name="tasks/[id]/edit"
-                  options={{ presentation: 'modal', title: 'Edit task' }}
-                />
-                <Stack.Screen name="settings" options={{ title: 'Settings' }} />
-              </Stack>
-              <UndoAffordances />
-              {/* Overlay the sign-in screen on top when signed out. */}
-              <SignedOutOverlay />
-            </ToastProvider>
-          </MobileApiAndQuery>
-        </GestureHandlerRootView>
+        <BootGate>
+          <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#000' }}>
+            <MobileApiAndQuery>
+              <ToastProvider>
+                <LockScreenSync />
+                <NotificationPlanner />
+                <StatusBar style="light" />
+                <Stack
+                  screenOptions={{
+                    contentStyle: { backgroundColor: '#000' },
+                    headerStyle: { backgroundColor: '#000' },
+                    headerTintColor: '#fff',
+                    headerTitleStyle: { color: '#fff' },
+                    headerBackButtonDisplayMode: 'minimal',
+                  }}
+                >
+                  <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+                  <Stack.Screen
+                    name="new-task"
+                    options={{ presentation: 'modal', title: 'New task' }}
+                  />
+                  <Stack.Screen
+                    name="tasks/[id]/edit"
+                    options={{ presentation: 'modal', title: 'Edit task' }}
+                  />
+                  <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+                </Stack>
+                <UndoAffordances />
+                {/* Overlay the sign-in screen on top when signed out. */}
+                <SignedOutOverlay />
+              </ToastProvider>
+            </MobileApiAndQuery>
+          </GestureHandlerRootView>
+        </BootGate>
       </SafeAreaProvider>
     </ClerkProvider>
   )
