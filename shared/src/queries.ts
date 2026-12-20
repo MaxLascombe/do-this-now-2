@@ -807,6 +807,42 @@ function normalizeComplete(v: CompleteVars): {
 
 export type SnoozeVars = { id: string; allSubtasks?: boolean; flow?: boolean }
 
+type CompleteCtx = OptimisticSnapshot & {
+  prevTask?: Task
+  prevSelection?: SelectionResult
+}
+
+// Predict the server's flow target (first unsnoozed Top Task) so Home never blinks through the picker.
+function flowSelectionInCache(qc: QueryClient, toNext: boolean) {
+  void qc.cancelQueries({ queryKey: selectionKey }, { revert: false })
+  const next = toNext
+    ? qc.getQueryData<Task[]>(taskKeys.top)?.find((t) => !isSnoozed(t))
+    : undefined
+  setSelectedInCache(qc, next?.id ?? null)
+}
+
+export async function optimisticCompleteTask(
+  qc: QueryClient,
+  vars: CompleteVars,
+): Promise<CompleteCtx> {
+  const { id, flow } = normalizeComplete(vars)
+  const prevTask = findTaskInCaches(qc, id)
+  const prevSelection = flow
+    ? qc.getQueryData<SelectionResult>(selectionKey)
+    : undefined
+  const snap = await optimisticComplete(qc, id)
+  if (flow) flowSelectionInCache(qc, true)
+  return { ...snap, prevTask, prevSelection }
+}
+
+export function rollbackCompleteTask(
+  qc: QueryClient,
+  ctx: CompleteCtx | undefined,
+) {
+  rollback(qc, ctx)
+  if (ctx?.prevSelection) qc.setQueryData(selectionKey, ctx.prevSelection)
+}
+
 export function useCompleteTask() {
   const api = useApi()
   const qc = useQueryClient()
@@ -817,19 +853,14 @@ export function useCompleteTask() {
       const { id, countMeasurement, flow } = normalizeComplete(vars)
       return api.tasks.complete(id, { countMeasurement, flow })
     },
-    onMutate: async (vars) => {
-      const { id } = normalizeComplete(vars)
-      const prevTask = findTaskInCaches(qc, id)
-      const snap = await optimisticComplete(qc, id)
-      return { ...snap, prevTask }
-    },
-    onError: (_e, _vars, ctx) => rollback(qc, ctx),
+    onMutate: (vars) => optimisticCompleteTask(qc, vars),
+    onError: (_e, _vars, ctx) => rollbackCompleteTask(qc, ctx),
     onSuccess: (data, vars, ctx) => {
       const { flow } = normalizeComplete(vars)
-      // The server flowed selection on: show it now, not on the next poll.
-      if (data.flowedToId) {
+      // Settle the predicted pointer on the server's pick (null: nothing left).
+      if (flow || data.flowedToId) {
         void qc.cancelQueries({ queryKey: selectionKey }, { revert: false })
-        setSelectedInCache(qc, data.flowedToId)
+        setSelectedInCache(qc, data.flowedToId ?? null)
       }
       // Global undo: a full completion reverses server-side through its
       // history row — snapshot restored, row deleted, progress re-finalized.
@@ -849,6 +880,23 @@ export function useCompleteTask() {
   })
 }
 
+type SnoozeCtx = CompleteCtx & { wasRunning: boolean }
+
+export async function optimisticSnoozeTask(
+  qc: QueryClient,
+  vars: SnoozeVars,
+): Promise<SnoozeCtx> {
+  const prevTask = findTaskInCaches(qc, vars.id)
+  // Read before the optimistic snooze banks it: only a running clock flows (ADR-0009).
+  const wasRunning = cachedClockRunning(qc, vars.id)
+  const prevSelection = vars.flow
+    ? qc.getQueryData<SelectionResult>(selectionKey)
+    : undefined
+  const snap = await optimisticSnooze(qc, vars.id, vars.allSubtasks ?? false)
+  if (vars.flow) flowSelectionInCache(qc, wasRunning)
+  return { ...snap, prevTask, prevSelection, wasRunning }
+}
+
 export function useSnoozeTask() {
   const api = useApi()
   const qc = useQueryClient()
@@ -860,19 +908,12 @@ export function useSnoozeTask() {
         allSubtasks: vars.allSubtasks ?? false,
         flow: vars.flow,
       }),
-    onMutate: async (vars) => {
-      const prevTask = findTaskInCaches(qc, vars.id)
-      // Read before the optimistic snooze banks it: a Focus View Snooze only
-      // flows (and its undo only re-selects) when the clock was running.
-      const wasRunning = cachedClockRunning(qc, vars.id)
-      const snap = await optimisticSnooze(qc, vars.id, vars.allSubtasks ?? false)
-      return { ...snap, prevTask, wasRunning }
-    },
-    onError: (_e, _vars, ctx) => rollback(qc, ctx),
+    onMutate: (vars) => optimisticSnoozeTask(qc, vars),
+    onError: (_e, _vars, ctx) => rollbackCompleteTask(qc, ctx),
     onSuccess: (res, vars, ctx) => {
-      if (res.flowedToId) {
+      if (vars.flow || res.flowedToId) {
         void qc.cancelQueries({ queryKey: selectionKey }, { revert: false })
-        setSelectedInCache(qc, res.flowedToId)
+        setSelectedInCache(qc, res.flowedToId ?? null)
       }
       const reselect = !!vars.flow && !!ctx?.wasRunning
       undo.push({
