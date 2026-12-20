@@ -809,7 +809,15 @@ type CompleteCtx = OptimisticSnapshot & {
   prevSelection?: SelectionResult
 }
 
-// A flowing Done predicts the server's next Top Task so Home never blinks through the picker.
+// Predict the server's flow target (first unsnoozed Top Task) so Home never blinks through the picker.
+function flowSelectionInCache(qc: QueryClient, toNext: boolean) {
+  void qc.cancelQueries({ queryKey: selectionKey }, { revert: false })
+  const next = toNext
+    ? qc.getQueryData<Task[]>(taskKeys.top)?.find((t) => !isSnoozed(t))
+    : undefined
+  setSelectedInCache(qc, next?.id ?? null)
+}
+
 export async function optimisticCompleteTask(
   qc: QueryClient,
   vars: CompleteVars,
@@ -820,13 +828,7 @@ export async function optimisticCompleteTask(
     ? qc.getQueryData<SelectionResult>(selectionKey)
     : undefined
   const snap = await optimisticComplete(qc, id)
-  if (flow) {
-    void qc.cancelQueries({ queryKey: selectionKey }, { revert: false })
-    const next = qc
-      .getQueryData<Task[]>(taskKeys.top)
-      ?.find((t) => !isSnoozed(t))
-    setSelectedInCache(qc, next?.id ?? null)
-  }
+  if (flow) flowSelectionInCache(qc, true)
   return { ...snap, prevTask, prevSelection }
 }
 
@@ -875,6 +877,23 @@ export function useCompleteTask() {
   })
 }
 
+type SnoozeCtx = CompleteCtx & { wasRunning: boolean }
+
+export async function optimisticSnoozeTask(
+  qc: QueryClient,
+  vars: SnoozeVars,
+): Promise<SnoozeCtx> {
+  const prevTask = findTaskInCaches(qc, vars.id)
+  // Read before the optimistic snooze banks it: only a running clock flows (ADR-0009).
+  const wasRunning = cachedClockRunning(qc, vars.id)
+  const prevSelection = vars.flow
+    ? qc.getQueryData<SelectionResult>(selectionKey)
+    : undefined
+  const snap = await optimisticSnooze(qc, vars.id, vars.allSubtasks ?? false)
+  if (vars.flow) flowSelectionInCache(qc, wasRunning)
+  return { ...snap, prevTask, prevSelection, wasRunning }
+}
+
 export function useSnoozeTask() {
   const api = useApi()
   const qc = useQueryClient()
@@ -886,19 +905,12 @@ export function useSnoozeTask() {
         allSubtasks: vars.allSubtasks ?? false,
         flow: vars.flow,
       }),
-    onMutate: async (vars) => {
-      const prevTask = findTaskInCaches(qc, vars.id)
-      // Read before the optimistic snooze banks it: a Focus View Snooze only
-      // flows (and its undo only re-selects) when the clock was running.
-      const wasRunning = cachedClockRunning(qc, vars.id)
-      const snap = await optimisticSnooze(qc, vars.id, vars.allSubtasks ?? false)
-      return { ...snap, prevTask, wasRunning }
-    },
-    onError: (_e, _vars, ctx) => rollback(qc, ctx),
+    onMutate: (vars) => optimisticSnoozeTask(qc, vars),
+    onError: (_e, _vars, ctx) => rollbackCompleteTask(qc, ctx),
     onSuccess: (res, vars, ctx) => {
-      if (res.flowedToId) {
+      if (vars.flow || res.flowedToId) {
         void qc.cancelQueries({ queryKey: selectionKey }, { revert: false })
-        setSelectedInCache(qc, res.flowedToId)
+        setSelectedInCache(qc, res.flowedToId ?? null)
       }
       const reselect = !!vars.flow && !!ctx?.wasRunning
       undo.push({

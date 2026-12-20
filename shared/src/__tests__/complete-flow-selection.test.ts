@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   optimisticCompleteTask,
+  optimisticSnoozeTask,
   rollbackCompleteTask,
   selectionKey,
   taskKeys,
@@ -80,5 +81,42 @@ describe('flowing Done ↔ selection pointer', () => {
       'a',
       'b',
     ])
+  })
+})
+
+describe('flowing Snooze ↔ selection pointer', () => {
+  const running = makeTask({
+    id: 'a',
+    timeframeType: 'fluid',
+    timerStartedAt: new Date(),
+  })
+
+  it('points selection at the next Top Task while the clock runs', async () => {
+    const qc = seed([running, b], 'a')
+
+    await optimisticSnoozeTask(qc, { id: 'a', allSubtasks: true, flow: true })
+
+    expect(selected(qc)).toBe('b')
+  })
+
+  it('exits to the picker when the clock was stopped', async () => {
+    const qc = seed([a, b], 'a')
+
+    await optimisticSnoozeTask(qc, { id: 'a', allSubtasks: true, flow: true })
+
+    expect(selected(qc)).toBeNull()
+  })
+
+  it('restores the snoozed task as selected when the request fails', async () => {
+    const qc = seed([running, b], 'a')
+
+    const ctx = await optimisticSnoozeTask(qc, {
+      id: 'a',
+      allSubtasks: true,
+      flow: true,
+    })
+    rollbackCompleteTask(qc, ctx)
+
+    expect(selected(qc)).toBe('a')
   })
 })

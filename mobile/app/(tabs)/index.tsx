@@ -164,10 +164,7 @@ export default function Home() {
     let flow = false
     if (isFocusTask(t)) {
       const { nextTask } = snoozeTaskTransition(t, wholeTask, new Date())
-      if (isSnoozed(nextTask)) {
-        exitFocus()
-        flow = true
-      }
+      if (isSnoozed(nextTask)) flow = true
     }
     snoozeMutation.mutate(
       { id: t.id, allSubtasks: wholeTask, flow },
