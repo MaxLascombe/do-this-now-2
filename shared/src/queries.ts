@@ -10,9 +10,11 @@ import { useSyncExternalStore } from 'react'
 
 import type {
   ApiClient,
+  AutoCompletion,
   ProgressTodayResult,
   SelectionResult,
   TimerAction,
+  TimerResult,
 } from './api-client'
 import { useApi } from './api-client'
 import {
@@ -28,7 +30,7 @@ import {
   completeTaskTransition,
   snoozeTaskTransition,
 } from './task-transitions'
-import { currentTimerSeconds, shouldCompleteOnPause } from './timer-utils'
+import { completesWhenStopped, currentTimerSeconds } from './timer-utils'
 import { HOUR_MS } from './time'
 import { taskToInput } from './task-input'
 import { undoRef, useUndo } from './undo'
@@ -139,6 +141,35 @@ export const invalidateTaskCaches = (qc: QueryClient) => {
 const invalidateTaskAndSelection = (qc: QueryClient) => {
   invalidateTaskCaches(qc)
   qc.invalidateQueries({ queryKey: selectionKey })
+}
+
+// A server-side auto-complete (Pause, Return, task switch) is undoable like a Done.
+function pushAutoCompleteUndo(
+  qc: QueryClient,
+  api: ApiClient,
+  done: AutoCompletion | undefined,
+) {
+  if (!done) return
+  undoRef.current.push({
+    label: `Done '${done.title}'`,
+    run: async () => {
+      await api.history.undo(done.historyId)
+      invalidateTaskAndSelection(qc)
+    },
+  })
+}
+
+// The Selected Task's timer row (Child→Keeper), as the cache has it.
+function cachedSelectedTimer(
+  qc: QueryClient,
+  selection: SelectionResult | undefined,
+): Task | undefined {
+  const get = (id: string) =>
+    qc.getQueryData<Task>(taskKeys.one(id)) ?? findTaskInCaches(qc, id)
+  const selected = selection?.selectedTaskId
+    ? get(selection.selectedTaskId)
+    : undefined
+  return selected?.timekeeperId ? get(selected.timekeeperId) : selected
 }
 
 // Is the clock running for `id` per the cache — its resolved (Child→Keeper)
@@ -538,19 +569,13 @@ export function useJumpBack(onPageIds: readonly string[] = []) {
 
 type UnselectCtx = {
   prev?: SelectionResult
-  completeId?: string
-  // Snapshot for rolling back the optimistic auto-complete (row removal +
-  // progress-bar bump) if the unselect itself fails.
+  // Rolls back the optimistic auto-complete if the unselect itself fails.
   completeSnap?: OptimisticSnapshot
 }
 
 // Return: pause the Selected Task's timer and clear the pointer. Optimistically
 // empties selection so the UI drops out of the Focus View immediately.
-//
-// Return pauses the timer, so it obeys the same rule as an explicit pause: a
-// fixed task whose timer has reached its target auto-completes. We decide that
-// up front (on the still-running task, which ticks live) and, after the server
-// pause lands, complete it — mirroring the timer pause path.
+// The server decides auto-complete (stopTimerTx); this only mirrors it.
 export function useUnselect() {
   const qc = useQueryClient()
   const api = useApi()
@@ -559,25 +584,8 @@ export function useUnselect() {
     onMutate: async () => {
       await qc.cancelQueries({ queryKey: selectionKey })
       const prev = qc.getQueryData<SelectionResult>(selectionKey)
-      // Resolve child→keeper so the timer-bearing row is the one we test and
-      // later complete. The Selected Task is rank-independent, so it may only
-      // live in the one(id) cache — check that before the list/top caches.
-      const getTask = (id: string) =>
-        qc.getQueryData<Task>(taskKeys.one(id)) ?? findTaskInCaches(qc, id)
-      const selectedId = prev?.selectedTaskId ?? null
-      const selected = selectedId ? getTask(selectedId) : undefined
-      const timerTask = selected?.timekeeperId
-        ? getTask(selected.timekeeperId)
-        : selected
-      // Only a Return that actually pauses a *running* timer may auto-complete
-      // — the same `wasRunning` guard the timer pause path applies. Without it,
-      // a task snoozed past its target (time banked, timer already stopped)
-      // would be silently completed by a later Return.
-      const completeId =
-        timerTask?.timerStartedAt &&
-        shouldCompleteOnPause(timerTask, new Date())
-          ? timerTask.id
-          : undefined
+      const timerTask = cachedSelectedTimer(qc, prev)
+      const completes = !!timerTask && completesWhenStopped(timerTask, new Date())
       setSelectedInCache(qc, null)
       // Return never stops a running clock (ADR-0009): it carries on as
       // Between Time. Leaving a paused task starts nothing.
@@ -587,21 +595,16 @@ export function useUnselect() {
           applyBetweenAction(prev?.between ?? EMPTY_BETWEEN, { kind: 'start' }, new Date()),
         )
       }
-      // Mirror the manual Done path: optimistically drop the row and bump
-      // today's progress so the bar moves the instant we step off, instead of
-      // lagging a refetch (or, before this, never updating on Return at all).
-      const completeSnap = completeId
-        ? await optimisticComplete(qc, completeId)
+      const completeSnap = completes
+        ? await optimisticComplete(qc, timerTask.id)
         : undefined
-      return { prev, completeId, completeSnap }
+      return { prev, completeSnap }
     },
     onError: (_e, _v, ctx) => {
       if (ctx?.prev) qc.setQueryData(selectionKey, ctx.prev)
       if (ctx?.completeSnap) rollback(qc, ctx.completeSnap)
     },
-    onSuccess: async (_res, _v, ctx) => {
-      if (ctx?.completeId) await api.tasks.complete(ctx.completeId)
-    },
+    onSuccess: (res) => pushAutoCompleteUndo(qc, api, res.autoCompleted),
     onSettled: () => {
       qc.invalidateQueries({ queryKey: selectionKey })
       // The Return also paused (and maybe completed) a task — refresh caches,
@@ -1032,10 +1035,8 @@ type TimerCtx = {
   prevTop?: Task[]
   prevList?: Task[]
   prevSelection?: SelectionResult
-  // Whether the timer was running before this action — so a pause that
-  // actually stops a running timer (not a no-op re-pause) can trigger the
-  // auto-complete below.
-  wasRunning?: boolean
+  // Rolls back the optimistic auto-complete of the timer this action stops.
+  completeSnap?: OptimisticSnapshot
 }
 
 // Call once after the QueryClient and ApiClient exist (web: at client
@@ -1066,6 +1067,29 @@ export function registerTimerMutationDefaults(qc: QueryClient, api: ApiClient) {
       const target = issuer?.timekeeperId
         ? findTaskInCaches(qc, targetId)
         : issuer
+      // Mirror stopTimerTx: the timer this pause stops, or the one a start switches away from.
+      const actedAt = vars.action.at ? new Date(vars.action.at) : new Date()
+      const left = cachedSelectedTimer(qc, prevSelection)
+      const stopped =
+        vars.action.kind === 'pause'
+          ? target
+          : vars.action.kind === 'start' && left?.id !== targetId
+            ? left
+            : undefined
+      const completing =
+        stopped && completesWhenStopped(stopped, actedAt) ? stopped : undefined
+      const completeSnap = completing
+        ? await optimisticComplete(qc, completing.id)
+        : undefined
+      // Pausing never unselects (CONTEXT.md); only a one-off's deletion drops the pointer.
+      if (
+        completing &&
+        vars.action.kind === 'pause' &&
+        completing.repeat === 'No Repeat'
+      ) {
+        setSelectedInCache(qc, null)
+        void qc.cancelQueries({ queryKey: selectionKey }, { revert: false })
+      }
       const prevTop = qc.getQueryData<Task[]>(taskKeys.top)
       const prevList = qc.getQueryData<Task[]>(taskKeys.list)
       const prevOne = target
@@ -1081,7 +1105,7 @@ export function registerTimerMutationDefaults(qc: QueryClient, api: ApiClient) {
         taken = betweenSeconds(prevSelection.between, at)
         setBetweenInCache(qc, EMPTY_BETWEEN)
       }
-      if (target) {
+      if (target && completing?.id !== targetId) {
         const acted = applyClientTimerAction(target, vars.action)
         const next = taken
           ? {
@@ -1100,19 +1124,25 @@ export function registerTimerMutationDefaults(qc: QueryClient, api: ApiClient) {
         prevTop,
         prevList,
         prevSelection,
-        wasRunning: target?.timerStartedAt != null,
+        completeSnap,
       }
     },
     onSuccess: async (
-      server: Task,
+      result: TimerResult,
       vars: TimerVars,
       ctx: TimerCtx | undefined,
     ) => {
-      qc.setQueryData<Task>(taskKeys.one(server.id), server)
-      const patch = (xs: Task[] | undefined) =>
-        xs?.map((t) => (t.id === server.id ? server : t))
-      qc.setQueryData<Task[]>(taskKeys.top, patch)
-      qc.setQueryData<Task[]>(taskKeys.list, patch)
+      const { autoCompleted, ...server } = result
+      // A one-off the pause completed is gone server-side; don't write it back.
+      const deleted =
+        autoCompleted?.taskId === server.id && server.repeat === 'No Repeat'
+      if (!deleted) {
+        qc.setQueryData<Task>(taskKeys.one(server.id), server)
+        const patch = (xs: Task[] | undefined) =>
+          xs?.map((t) => (t.id === server.id ? server : t))
+        qc.setQueryData<Task[]>(taskKeys.top, patch)
+        qc.setQueryData<Task[]>(taskKeys.list, patch)
+      }
       void qc.invalidateQueries({ queryKey: progressTodayKey })
 
       // The start has now actually committed the pointer server-side. Re-assert
@@ -1151,37 +1181,9 @@ export function registerTimerMutationDefaults(qc: QueryClient, api: ApiClient) {
         }
       }
 
-      // Pausing a fixed-time-frame task once its timer has reached the target
-      // is the "I'm done" signal — auto-complete it. Guard on wasRunning so a
-      // no-op re-pause of an already-paused task doesn't re-fire completion.
-      if (
-        vars.action.kind === 'pause' &&
-        ctx?.wasRunning &&
-        shouldCompleteOnPause(server, new Date())
-      ) {
-        // Mirror the manual Done path: drop the row and bump today's progress
-        // optimistically, so the bar moves the instant the timer auto-completes
-        // rather than lagging the invalidate refetch below.
-        await optimisticComplete(qc, server.id)
-        // Pausing never unselects (CONTEXT.md): a repeating task advances in
-        // place and STAYS selected, so the Focus View keeps showing it,
-        // paused. Only a one-off — whose row the completion deletes — drops
-        // the pointer (the server's FK clears its own).
-        const repeats = server.repeat !== 'No Repeat'
-        if (!repeats) {
-          const selected =
-            qc.getQueryData<SelectionResult>(selectionKey)?.selectedTaskId
-          if (selected === vars.id || selected === server.id) {
-            setSelectedInCache(qc, null)
-            void qc.cancelQueries({ queryKey: selectionKey }, { revert: false })
-          }
-        }
-        try {
-          await api.tasks.complete(server.id, { keepSelection: repeats })
-        } finally {
-          invalidateTaskCaches(qc)
-        }
-      }
+      pushAutoCompleteUndo(qc, api, autoCompleted)
+      // Reconcile the optimistic auto-complete with what the server decided.
+      if (autoCompleted || ctx?.completeSnap) invalidateTaskCaches(qc)
     },
     onError: (_e: unknown, _vars: TimerVars, ctx: TimerCtx | undefined) => {
       if (!ctx) return
@@ -1196,13 +1198,15 @@ export function registerTimerMutationDefaults(qc: QueryClient, api: ApiClient) {
       if (ctx.prevSelection !== undefined) {
         qc.setQueryData<SelectionResult>(selectionKey, ctx.prevSelection)
       }
+      // Earliest snapshot last: it predates the target's own optimistic write.
+      if (ctx.completeSnap) rollback(qc, ctx.completeSnap)
     },
   })
 }
 
 // Wraps mutate/mutateAsync so `at` is stamped on the variables BEFORE TanStack stores them in mutation.state.variables. Stamping inside onMutate would mutate that object in-place, which races with the PQCP serialiser if the process is killed in the gap between cache-add and onMutate.
 export function useTaskTimer() {
-  const mutation = useMutation<Task, Error, TimerVars, TimerCtx>({
+  const mutation = useMutation<TimerResult, Error, TimerVars, TimerCtx>({
     mutationKey: [...timerMutationKey],
   })
   return {

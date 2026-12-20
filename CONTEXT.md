@@ -13,7 +13,7 @@ The Home page when a task is Selected — shows that one task in full (emoji, ti
 _Avoid_: detail page, task page
 
 **Timer**:
-Per-task elapsed-time tracker. At most one timer row runs at a time; it belongs to the Selected Task or, for a Child, its Keeper. Selecting a task starts its (resolved) timer and pauses any other running timer, banking that one's elapsed time — unless the newly selected task resolves to the same Keeper row already running, in which case the timer flows through uninterrupted. Paused vs running is independent of whether the task is selected; unselecting (Return) pauses the task's timer and preserves its banked time so re-selecting resumes — if it was running, the clock carries on as Between Time. Pause is the only thing that stops the clock.
+Per-task elapsed-time tracker. At most one timer row runs at a time; it belongs to the Selected Task or, for a Child, its Keeper. Selecting a task starts its (resolved) timer and pauses any other running timer, banking that one's elapsed time — unless the newly selected task resolves to the same Keeper row already running, in which case the timer flows through uninterrupted. Paused vs running is independent of whether the task is selected; unselecting (Return) pauses the task's timer and preserves its banked time so re-selecting resumes — if it was running, the clock carries on as Between Time. Pause is the only thing that stops the clock. Stopping a running fixed Timer at or past its target — by Pause, Return, or selecting another task (Jump Back In, Start) — auto-completes the task; Snooze, Delete and an Undo that re-selects never do.
 _Avoid_: stopwatch, clock
 
 **Between Time**:

@@ -1,8 +1,11 @@
 import { auth } from '@clerk/tanstack-react-start/server'
 import { json } from '@tanstack/react-start'
 
+import { AUTO_COMPLETE_HEADER } from '@dtn/shared/api-client'
+
 import { runWithLockScreenOrigin } from './lockscreen-origin'
 import { MAX_TZ_OFFSET_MIN } from './validate'
+import type { StopTimerOpts } from './completion'
 
 // Uniform error envelope for REST routes.
 //   code:    machine-readable identifier ('unauthenticated', 'not_found', 'invalid')
@@ -58,6 +61,14 @@ export function getTzFromRequest(request: Request): number {
   if (Number.isNaN(n) || n < -MAX_TZ_OFFSET_MIN || n > MAX_TZ_OFFSET_MIN)
     return 0
   return n
+}
+
+// How a timer stop from this request may auto-complete: only clients that send the opt-in header.
+export function stopOptsFromRequest(request: Request): StopTimerOpts {
+  return {
+    tzOffsetMin: getTzFromRequest(request),
+    autoComplete: request.headers.get(AUTO_COMPLETE_HEADER) === '1',
+  }
 }
 
 // {} for an empty body, undefined for malformed JSON (caller returns invalid())

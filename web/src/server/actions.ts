@@ -104,10 +104,20 @@ const timerActionSchema = z
 
 export const taskTimer = createServerFn({ method: 'POST' })
   .inputValidator(
-    validate(z.object({ id: v.id, action: timerActionSchema })),
+    validate(
+      z.object({
+        id: v.id,
+        action: timerActionSchema,
+        tzOffsetMin: v.tzOffsetMin.optional(),
+        autoComplete: z.boolean().optional(),
+      }),
+    ),
   )
   .handler(async ({ data }) =>
-    applyTimerAction(await requireUserId(), data.id, data.action),
+    applyTimerAction(await requireUserId(), data.id, data.action, {
+      tzOffsetMin: data.tzOffsetMin ?? 0,
+      autoComplete: data.autoComplete ?? false,
+    }),
   )
 
 // Between Time's own controls (ADR-0009) — same verbs as a task timer.

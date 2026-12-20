@@ -89,6 +89,8 @@ export type SelectionResult = {
   selectedTaskId: string | null
   jumpBack?: JumpBackItem[]
   between?: BetweenState
+  // Only on an unselect that auto-completed the task it left.
+  autoCompleted?: AutoCompletion
 }
 // historyId: the completion's history row (null on a subtask advance) — the
 // global undo stack reverses a Done through it. flowedToId: the Top Task the
@@ -127,6 +129,14 @@ export type TimerAction = (
 
 export type { JumpBackItem }
 
+// A Pause, Return or task switch that auto-completed a fixed task past its target (see completesWhenStopped).
+export type AutoCompletion = { taskId: string; historyId: string; title: string }
+
+// Mobile opts in per request so an older bundle (which completes client-side) never double-completes.
+export const AUTO_COMPLETE_HEADER = 'X-Server-Auto-Complete'
+
+export type TimerResult = Task & { autoCompleted?: AutoCompletion }
+
 export interface ApiClient {
   tasks: {
     list(): Promise<Task[]>
@@ -147,7 +157,7 @@ export interface ApiClient {
     suggestEmojis(title: string): Promise<string[]>
     // Returns the task whose row actually holds the timer state — for
     // 0-time-frame children that's the keeper, not the task you passed.
-    timer(id: string, action: TimerAction): Promise<Task>
+    timer(id: string, action: TimerAction): Promise<TimerResult>
   }
   // The user's cross-device Selected Task. `get` is polled; `unselect`
   // (Return) pauses the selected task's timer and clears the pointer.
