@@ -209,6 +209,38 @@ describe.skipIf(!process.env.DATABASE_URL)('selection (integration)', () => {
       expect(await ids()).toEqual(['B'])
     })
 
+    it('hides a wait-until-due task until it is due, without forgetting it', async () => {
+      const a = await makeTask({ title: 'A' })
+      const b = await makeTask({ title: 'B' })
+      await start(a.id)
+      await start(b.id)
+      // A becomes Once due with a due date in the future: Top Tasks hides it,
+      // so Jump Back In does too…
+      await db
+        .update(tasks)
+        .set({ surface: 'due', canDoEarly: false, due: '2099-1-1' })
+        .where(eq(tasks.id, a.id))
+      expect(await ids()).toEqual(['B'])
+      // …but the stored history keeps it…
+      const [state] = await db
+        .select({ recent: userState.recentTaskIds })
+        .from(userState)
+        .where(eq(userState.userId, TEST_USER))
+      expect(state.recent).toContain(a.id)
+      // …so it comes back once it's due.
+      await db.update(tasks).set({ due: '2026-5-12' }).where(eq(tasks.id, a.id))
+      expect(await ids()).toEqual(['B', 'A'])
+    })
+
+    it('hides a task due beyond the target horizon (not yet Counting)', async () => {
+      const a = await makeTask({ title: 'A' })
+      const b = await makeTask({ title: 'B' })
+      await start(a.id)
+      await start(b.id)
+      await db.update(tasks).set({ due: '2099-1-1' }).where(eq(tasks.id, a.id))
+      expect(await ids()).toEqual(['B'])
+    })
+
     it('drops a deleted task', async () => {
       const a = await makeTask({ title: 'A' })
       const b = await makeTask({ title: 'B' })

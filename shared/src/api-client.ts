@@ -80,7 +80,8 @@ export type ProgressTodayResult = {
 }
 
 // `jumpBack`: Jump Back In — recently Selected tasks that can still be
-// resumed, newest first, possibly headed by the current Selected Task (the
+// resumed and that the Top Tasks would show (isVisibleInTopTasks), newest
+// first, possibly headed by the current Selected Task (the
 // panel hides it; see visibleJumpBack). Optional so a cache persisted by an
 // older client, or an older server, still parses.
 // `between`: Between Time (ADR-0009), the clock while nothing is Selected.

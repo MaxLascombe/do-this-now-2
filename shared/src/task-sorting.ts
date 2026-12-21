@@ -2,8 +2,8 @@ import type { Task, SubTask } from './types'
 import { newSafeDate, newSafeDateTime, nextOccurrence } from './helpers'
 import { currentTimerSeconds } from './timer-utils'
 
-const subtaskIsSnoozed = (s: SubTask) =>
-  !!s.snooze && new Date(s.snooze) >= new Date()
+const subtaskIsSnoozed = (s: SubTask, now: Date = new Date()) =>
+  !!s.snooze && new Date(s.snooze) >= now
 
 // A subtask is "actionable" iff it isn't done AND isn't currently snoozed.
 // completeTask + snoozeTask both reach for "the next actionable subtask";
@@ -52,11 +52,11 @@ export function willSnoozingRemoveTask(
   return !task.subtasks.some((s) => !s.done)
 }
 
-export const isSnoozed = (t: Task): boolean => {
-  if (t.snooze && new Date(t.snooze) >= new Date()) return true
+export const isSnoozed = (t: Task, now: Date = new Date()): boolean => {
+  if (t.snooze && new Date(t.snooze) >= now) return true
   if (
     t.subtasks.length > 0 &&
-    !t.subtasks.some((s) => !s.done && !subtaskIsSnoozed(s))
+    !t.subtasks.some((s) => !s.done && !subtaskIsSnoozed(s, now))
   )
     return true
   return false
@@ -81,10 +81,34 @@ export const showsInTopTasks = (
   horizonDays = 14,
 ): boolean => {
   if (waitsForDue(t)) return newSafeDate(t.due) <= today
+  // An unbounded horizon (a client that hasn't loaded the setting yet)
+  // gates nothing — date math on Infinity would be an Invalid Date.
+  if (!Number.isFinite(horizonDays)) return true
   const horizonEdge = new Date(today)
   horizonEdge.setDate(horizonEdge.getDate() + horizonDays)
   return newSafeDate(t.due) <= horizonEdge
 }
+
+// The single Top Tasks visibility rule (CONTEXT.md "Top Tasks"): every
+// reason a task is kept off the Top Tasks list, in one place, so other
+// surfaces that must never show what Top Tasks hides (Jump Back In) apply
+// exactly the same rules. A task is hidden when it is:
+//   - snoozed (task-level snooze still in the future), or
+//   - has subtasks and none is actionable (all done or snoozed), or
+//   - gated by its Surface: not yet Counting (due beyond the horizon), or
+//     Once due and its due date hasn't arrived yet. Overdue always shows.
+// Completion needs no rule of its own: a one-off's row is deleted and a
+// repeating task is rescheduled, so the gate above decides when it returns.
+//
+// The server's top query applies only the Surface gate (showsInTopTasks)
+// and leaves snoozed rows in so the client can wake one optimistically;
+// the Home lists drop them with isSnoozed. This is the composition of both.
+export const isVisibleInTopTasks = (
+  t: Task,
+  today: Date,
+  horizonDays = 14,
+  now: Date = new Date(),
+): boolean => !isSnoozed(t, now) && showsInTopTasks(t, today, horizonDays)
 
 // A task with a due-time is only "actionable" once the local wall-clock
 // has passed that time. Without a due-time, plain calendar comparison.

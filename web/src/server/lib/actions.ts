@@ -422,6 +422,6 @@ export async function unselect(
   if (autoCompleted) await finalizeProgressSafely(userId, stop.tzOffsetMin)
   syncLockScreenSoon(userId)
   // Echo the full state (Jump Back In included) so the client cache stays whole.
-  const selection = await getSelection(userId)
+  const selection = await getSelection(userId, stop.tzOffsetMin)
   return autoCompleted ? { ...selection, autoCompleted } : selection
 }
