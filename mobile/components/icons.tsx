@@ -42,6 +42,14 @@ export function PencilIcon({ color = '#a1a1aa', size = 16 }) {
   return <Feather name="edit-2" size={size} color={color} />
 }
 
+export function ChevronDownIcon({ color = '#a1a1aa', size = 16 }) {
+  return <Feather name="chevron-down" size={size} color={color} />
+}
+
+export function CheckIcon({ color = '#f4f4f5', size = 16 }) {
+  return <Feather name="check" size={size} color={color} />
+}
+
 export function TrashIcon({ color = '#fb7185', size = 16 }) {
   return <Feather name="trash-2" size={size} color={color} />
 }

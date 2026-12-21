@@ -5,6 +5,7 @@ import {
 } from '@dtn/shared/format'
 import { newSafeDate } from '@dtn/shared/helpers'
 import { minutesToHours } from '@dtn/shared/time'
+import { currentTimerSeconds, formatTimeSpent } from '@dtn/shared/timer-utils'
 import { memo, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Task } from '@dtn/shared/types'
@@ -139,8 +140,11 @@ const TaskRowBase = ({
   actions,
   onClick,
   onMouseEnter,
+  showTimeSpent = false,
 }: {
   task: Task
+  // Tasks page "By time spent": print the timer value as a leading chip.
+  showTimeSpent?: boolean
   selected?: boolean
   dim?: boolean
   kbd?: string
@@ -163,6 +167,9 @@ const TaskRowBase = ({
     task.rolling ?? false,
   )
   const snoozeLabel = formatSnoozeCount(task.snoozeCount)
+  const timeSpentLabel = showTimeSpent
+    ? formatTimeSpent(currentTimerSeconds(task, new Date()))
+    : ''
   const isOverdue = (() => {
     try {
       const today = new Date()
@@ -225,6 +232,11 @@ const TaskRowBase = ({
             {task.title}
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs text-zinc-500">
+            {timeSpentLabel && (
+              <span className="text-zinc-300 tabular-nums">
+                {timeSpentLabel}
+              </span>
+            )}
             {dueLabel && (
               <span
                 title={isOverdue ? 'Overdue' : undefined}

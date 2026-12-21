@@ -47,7 +47,8 @@ export const SHORTCUTS = {
   select: { key: 'enter', display: '↵', label: 'Select' },
   snoozeRest: { key: 'r', display: 'r', label: 'Snooze rest' },
   wake: { key: 'w', display: 'w', label: 'Wake' },
-  sort: { key: 'o', display: 'o', label: 'Sort' },
+  // Cycles By date → By priority → By time spent (the menu's order).
+  sort: { key: 'o', display: 'o', label: 'Cycle sort' },
   search: { key: '/', display: '/', label: 'Search' },
   home: { key: 'escape', display: 'Esc', label: 'Home' },
   moveUp: { key: 'up', display: '↑', label: 'Move up' },

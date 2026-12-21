@@ -16,6 +16,7 @@ import {
 } from '@dtn/shared/format'
 import { newSafeDate } from '@dtn/shared/helpers'
 import { minutesToHours } from '@dtn/shared/time'
+import { currentTimerSeconds, formatTimeSpent } from '@dtn/shared/timer-utils'
 import { type Task } from '@dtn/shared/types'
 
 import { PulseDot } from './PulseDot'
@@ -190,8 +191,11 @@ export function TaskRow({
   actions,
   onPress,
   containerStyle,
+  showTimeSpent = false,
 }: {
   task: Task
+  // Tasks page "By time spent": print the timer value as a leading chip.
+  showTimeSpent?: boolean
   rank?: number
   // Home's top-three (phones are all small screens): centered action pills.
   centerActions?: boolean
@@ -211,6 +215,9 @@ export function TaskRow({
     task.rolling ?? false,
   )
   const snoozeLabel = formatSnoozeCount(task.snoozeCount)
+  const timeSpentLabel = showTimeSpent
+    ? formatTimeSpent(currentTimerSeconds(task, new Date()))
+    : ''
   const isOverdue = (() => {
     try {
       const today = new Date()
@@ -223,6 +230,7 @@ export function TaskRow({
 
   const a11yLabel = [
     task.title,
+    timeSpentLabel || null,
     isOverdue ? 'overdue' : null,
     dueLabel,
     task.timeFrame ? minutesToHours(task.timeFrame) : null,
@@ -312,6 +320,9 @@ export function TaskRow({
               alignItems: 'center',
             }}
           >
+            {timeSpentLabel ? (
+              <Meta color="#d4d4d8">{timeSpentLabel}</Meta>
+            ) : null}
             {dueLabel ? (
               <Meta color={isOverdue ? OVERDUE : undefined}>{dueLabel}</Meta>
             ) : null}
