@@ -136,6 +136,76 @@ export const taskInputSchema = z
     }
   })
 
+// Defaults for a NEW task, the one source every create path reads (web and
+// mobile forms, POST /api/tasks, the MCP create_task tool), so they all
+// agree. Existing rows are untouched: edits always send the stored values,
+// and the DB column defaults stay as they were. They're only a fallback no
+// create path uses.
+//   - Strict deadline: on for one-off tasks, off for repeating ones. A
+//     repeat is usually a habit, and if every task were strict the strict
+//     ranking flag would stop telling due tasks apart.
+//   - Once due ("wait until due"): on. A due date is always required (see
+//     `due` above) and a new task is due today unless the user picks
+//     another day, so it can never hide a task for good.
+//   - Time frame: 15 minutes, so a new task isn't born "tracked under
+//     another task" (0) and blocked until the user changes it.
+export const NEW_TASK_DEFAULTS = {
+  strictDeadline: true,
+  strictDeadlineWhenRepeating: false,
+  surface: 'due',
+  canDoEarly: false,
+  timeFrame: 15,
+} as const satisfies Pick<
+  TaskInput,
+  'strictDeadline' | 'surface' | 'canDoEarly' | 'timeFrame'
+> & { strictDeadlineWhenRepeating: boolean }
+
+// A new task's strict default for its repeat rule (absent = one-off).
+export function defaultStrictDeadline(repeat: unknown): boolean {
+  return repeat !== undefined && repeat !== 'No Repeat'
+    ? NEW_TASK_DEFAULTS.strictDeadlineWhenRepeating
+    : NEW_TASK_DEFAULTS.strictDeadline
+}
+
+// The form's starting "Waits until due?" value: the stored encoding when
+// editing, the new-task default when neither field was given.
+export function initialWaitsForDue(
+  surface: TaskInput['surface'] | undefined,
+  canDoEarly: boolean | undefined,
+): boolean {
+  if (surface === undefined && canDoEarly === undefined) {
+    return NEW_TASK_DEFAULTS.surface === 'due'
+  }
+  return surface === 'due' || canDoEarly === false
+}
+
+// Fill the new-task defaults into a raw create body before parsing, only
+// for fields the caller left out. A caller that sent only the legacy
+// canDoEarly keeps its meaning (the server derives surface from it).
+export function withNewTaskDefaults<T>(body: T): T {
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+    return body
+  }
+  const b = body as Record<string, unknown>
+  const out: Record<string, unknown> = { ...b }
+  if (b.strictDeadline === undefined) {
+    out.strictDeadline = defaultStrictDeadline(b.repeat)
+  }
+  // A Child (timekeeperId set) tracks under its Keeper with timeFrame 0;
+  // only a task with no keeper gets a time frame of its own by default.
+  if (
+    b.timeFrame === undefined &&
+    (b.timekeeperId === undefined || b.timekeeperId === null)
+  ) {
+    out.timeFrame = NEW_TASK_DEFAULTS.timeFrame
+  }
+  if (b.surface === undefined && b.canDoEarly === undefined) {
+    out.surface = NEW_TASK_DEFAULTS.surface
+    out.canDoEarly = NEW_TASK_DEFAULTS.canDoEarly
+  }
+  return out as T
+}
+
 export type TaskInput = z.infer<typeof taskInputSchema>
 export type RepeatOption = z.infer<typeof repeatOptionSchema>
 export type RepeatUnit = z.infer<typeof repeatUnitSchema>

@@ -2,7 +2,12 @@ import { useApi } from '@dtn/shared/api-client'
 import { formatDueDistance } from '@dtn/shared/format'
 import { dateString, newSafeDate } from '@dtn/shared/helpers'
 import { useAllTasks } from '@dtn/shared/queries'
-import { taskInputSchema } from '@dtn/shared/task-input'
+import {
+  NEW_TASK_DEFAULTS,
+  defaultStrictDeadline,
+  initialWaitsForDue,
+  taskInputSchema,
+} from '@dtn/shared/task-input'
 import { useNavigate } from '@tanstack/react-router'
 import { format } from 'date-fns'
 import {
@@ -116,15 +121,18 @@ const TaskForm = ({
 
   const [due, setDue] = useState<string>(initialDue ?? dateString(new Date()))
   const [dueTime, setDueTime] = useState<string | null>(initialDueTime ?? null)
-  const [strictDeadline, setStrictDeadline] = useState(
-    initialStrictDeadline ?? false,
-  )
+  // A new task's strict switch follows its repeat rule (on for one-offs,
+  // off for repeats) until the user flips it; an edit keeps what's stored.
+  const [chosenStrictDeadline, setChosenStrictDeadline] = useState<
+    boolean | undefined
+  >(initialStrictDeadline)
   const [waitsForDue, setWaitsForDue] = useState(
-    initialSurface === 'due' || initialCanDoEarly === false,
+    initialWaitsForDue(initialSurface, initialCanDoEarly),
   )
   const [repeat, setRepeat] = useState<RepeatOption>(
     initialRepeat ?? 'No Repeat',
   )
+  const strictDeadline = chosenStrictDeadline ?? defaultStrictDeadline(repeat)
   const [repeatInterval, setRepeatInterval] = useState(
     initialRepeatInterval ?? 1,
   )
@@ -134,7 +142,9 @@ const TaskForm = ({
   const [repeatWeekdays, setRepeatWeekdays] = useState<RepeatWeekdays>(
     initialRepeatWeekdays ?? [false, false, false, false, false, false, false],
   )
-  const [timeFrame, setTimeFrame] = useState(initialTimeFrame ?? 0)
+  const [timeFrame, setTimeFrame] = useState(
+    initialTimeFrame ?? NEW_TASK_DEFAULTS.timeFrame,
+  )
   const [timekeeperId, setTimekeeperId] = useState<string | null>(
     initialTimekeeperId ?? null,
   )
@@ -732,7 +742,7 @@ const TaskForm = ({
               <Toggle
                 label="Strict deadline"
                 on={strictDeadline}
-                onChange={setStrictDeadline}
+                onChange={setChosenStrictDeadline}
               />
             </div>
           </Field>

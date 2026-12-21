@@ -7,8 +7,9 @@ import {
   repeatUnitSchema,
   taskInputSchema,
   taskToInput,
+  withNewTaskDefaults,
 } from '@dtn/shared/task-input'
-import { isSnoozed } from '@dtn/shared/task-sorting'
+import { isSnoozed, waitsForDue } from '@dtn/shared/task-sorting'
 import { resolveTimeZone, tzOffsetMinFor } from './time-zone'
 import type { CallToolResult } from '@modelcontextprotocol/server'
 import type { TaskInput } from '@dtn/shared/task-input'
@@ -86,6 +87,19 @@ const dateField = z
       .join('-'),
   )
 
+const waitsUntilDueField = z.boolean()
+
+// waitsUntilDue → the Surface gate and its legacy canDoEarly shadow.
+// Absent → no fields, so create fills the new-task default and update
+// keeps the stored value.
+const surfaceFields = (waitsUntilDue: boolean | undefined) =>
+  waitsUntilDue === undefined
+    ? {}
+    : {
+        surface: waitsUntilDue ? ('due' as const) : ('counting' as const),
+        canDoEarly: !waitsUntilDue,
+      }
+
 const weekdaysField = z
   .array(z.boolean())
   .length(7)
@@ -124,6 +138,7 @@ function detailTask(task: Task) {
     repeatInterval: task.repeatInterval,
     repeatUnit: task.repeatUnit,
     repeatWeekdays: task.repeatWeekdays,
+    waitsUntilDue: waitsForDue(task),
     rolling: task.rolling ?? false,
     timeframeType: task.timeframeType,
     timekeeperId: task.timekeeperId,
@@ -378,7 +393,14 @@ export function registerTools(
         strictDeadline: z
           .boolean()
           .optional()
-          .describe('True if missing the due date has real consequences.'),
+          .describe(
+            'True if missing the due date has real consequences. Defaults to true.',
+          ),
+        waitsUntilDue: waitsUntilDueField
+          .optional()
+          .describe(
+            'True keeps the task out of the Top Tasks until its due date. Defaults to true.',
+          ),
         repeat: repeatOptionSchema
           .optional()
           .describe('Repeat rule; defaults to "No Repeat".'),
@@ -399,31 +421,34 @@ export function registerTools(
     (args) =>
       guard(async () => {
         const today = getUserToday(tzOf(args.timeZone)).todayKey
-        const parsed = taskInputSchema.safeParse({
-          title: args.title,
-          emoji: args.emoji,
-          due: args.due ?? today,
-          dueTime: args.dueTime ?? null,
-          strictDeadline: args.strictDeadline ?? false,
-          repeat: args.repeat ?? 'No Repeat',
-          repeatInterval: args.repeatInterval ?? 1,
-          repeatUnit: args.repeatUnit ?? 'day',
-          repeatWeekdays: args.repeatWeekdays ?? [
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-            false,
-          ],
-          timeFrame: args.timeFrameMinutes,
-          subtasks: (args.subtasks ?? []).map((s) => ({
-            title: s.title,
-            done: s.done ?? false,
-          })),
-          tags: args.tags ?? [],
-        })
+        const parsed = taskInputSchema.safeParse(
+          withNewTaskDefaults({
+            title: args.title,
+            emoji: args.emoji,
+            due: args.due ?? today,
+            dueTime: args.dueTime ?? null,
+            strictDeadline: args.strictDeadline,
+            ...surfaceFields(args.waitsUntilDue),
+            repeat: args.repeat ?? 'No Repeat',
+            repeatInterval: args.repeatInterval ?? 1,
+            repeatUnit: args.repeatUnit ?? 'day',
+            repeatWeekdays: args.repeatWeekdays ?? [
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+            ],
+            timeFrame: args.timeFrameMinutes,
+            subtasks: (args.subtasks ?? []).map((s) => ({
+              title: s.title,
+              done: s.done ?? false,
+            })),
+            tags: args.tags ?? [],
+          }),
+        )
         if (!parsed.success) return fail(zodMessage(parsed.error))
         return ok(detailTask(await deps.createTask(userId, parsed.data)))
       }),
@@ -447,6 +472,11 @@ export function registerTools(
           .optional()
           .describe('HH:MM 24-hour, or null to clear.'),
         strictDeadline: z.boolean().optional(),
+        waitsUntilDue: waitsUntilDueField
+          .optional()
+          .describe(
+            'True keeps the task out of the Top Tasks until its due date.',
+          ),
         timeFrameMinutes: z.number().positive().optional(),
         repeat: repeatOptionSchema.optional(),
         repeatInterval: z.number().int().positive().optional(),
@@ -457,7 +487,14 @@ export function registerTools(
       }),
       annotations: write(true),
     },
-    ({ id, timeFrameMinutes, subtasks, repeatWeekdays, ...fields }) =>
+    ({
+      id,
+      timeFrameMinutes,
+      subtasks,
+      repeatWeekdays,
+      waitsUntilDue,
+      ...fields
+    }) =>
       guard(async () => {
         const task = await deps.getTask(userId, id)
         if (!task) return fail(NOT_FOUND)
@@ -467,6 +504,7 @@ export function registerTools(
         const parsed = taskInputSchema.safeParse({
           ...taskToInput(task),
           ...defined,
+          ...surfaceFields(waitsUntilDue),
           ...(repeatWeekdays ? { repeatWeekdays } : {}),
           ...(timeFrameMinutes !== undefined
             ? { timeFrame: timeFrameMinutes, timekeeperId: null }
