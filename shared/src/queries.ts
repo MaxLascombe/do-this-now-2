@@ -24,7 +24,11 @@ import {
   type BetweenAction,
   type BetweenState,
 } from './between'
-import { pushRecentItem, visibleJumpBack } from './jump-back'
+import {
+  filterJumpBackItems,
+  pushRecentItem,
+  visibleJumpBack,
+} from './jump-back'
 import { isSnoozed, showsInTopTasks, sortTasks } from './task-sorting'
 import {
   completeTaskTransition,
@@ -558,13 +562,27 @@ export function useSelection() {
 // Jump Back In: up to three recently Selected tasks, minus the current one
 // and minus `onPageIds` (tasks already shown on the page, e.g. the Top Tasks).
 // Rides on the selection poll, so it converges across devices with it.
+//
+// The same Top Tasks visibility rule the server applies is re-applied here to
+// every item whose task is cached, so the optimistic list (built on select,
+// between polls) never flashes a task the Top Tasks would hide.
 export function useJumpBack(onPageIds: readonly string[] = []) {
   const selection = useSelection()
-  return visibleJumpBack(
+  const qc = useQueryClient()
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  // Unknown horizon → no Counting gate client-side (never hide more than the
+  // server); the server's filtered list still applies it.
+  const horizonDays =
+    qc.getQueryData<ProgressTodayResult>(progressTodayKey)?.horizonDays ??
+    Infinity
+  const items = filterJumpBackItems(
     selection.data?.jumpBack,
-    selection.data?.selectedTaskId,
-    onPageIds,
+    (id) => qc.getQueryData<Task>(taskKeys.one(id)) ?? findTaskInCaches(qc, id),
+    today,
+    horizonDays,
   )
+  return visibleJumpBack(items, selection.data?.selectedTaskId, onPageIds)
 }
 
 type UnselectCtx = {
