@@ -143,6 +143,20 @@ describe('write tools', () => {
     )
   })
 
+  it('create_task leaves a repeating task non-strict by default', async () => {
+    const { deps, call } = setup()
+    await call('create_task', {
+      title: 'Stretch',
+      emoji: '🧘',
+      timeFrameMinutes: 10,
+      repeat: 'Daily',
+    })
+    expect(deps.createTask).toHaveBeenCalledWith(
+      'user_mcp',
+      expect.objectContaining({ strictDeadline: false, surface: 'due' }),
+    )
+  })
+
   it('create_task lets the caller turn the new-task defaults off', async () => {
     const { deps, call } = setup()
     await call('create_task', {

@@ -10,6 +10,7 @@ import {
   type TaskInput,
   type TimeframeType,
   NEW_TASK_DEFAULTS,
+  defaultStrictDeadline,
   initialWaitsForDue,
   taskInputSchema,
 } from '@dtn/shared/task-input'
@@ -99,15 +100,18 @@ export function TaskForm({
       : newSafeDate(dateString(new Date())),
   )
   const [dueTime, setDueTime] = useState<string | null>(initial.dueTime ?? null)
-  const [strictDeadline, setStrictDeadline] = useState(
-    initial.strictDeadline ?? NEW_TASK_DEFAULTS.strictDeadline,
-  )
+  // A new task's strict switch follows its repeat rule (on for one-offs,
+  // off for repeats) until the user flips it; an edit keeps what's stored.
+  const [chosenStrictDeadline, setChosenStrictDeadline] = useState<
+    boolean | undefined
+  >(initial.strictDeadline)
   const [waitsForDue, setWaitsForDue] = useState(
     initialWaitsForDue(initial.surface, initial.canDoEarly),
   )
   const [repeat, setRepeat] = useState<RepeatOption>(
     initial.repeat ?? 'No Repeat',
   )
+  const strictDeadline = chosenStrictDeadline ?? defaultStrictDeadline(repeat)
   const [repeatInterval, setRepeatInterval] = useState(
     initial.repeatInterval ?? 1,
   )
@@ -117,7 +121,9 @@ export function TaskForm({
   const [repeatWeekdays, setRepeatWeekdays] = useState<RepeatWeekdays>(
     initial.repeatWeekdays ?? [false, false, false, false, false, false, false],
   )
-  const [timeFrame, setTimeFrame] = useState(initial.timeFrame ?? 0)
+  const [timeFrame, setTimeFrame] = useState(
+    initial.timeFrame ?? NEW_TASK_DEFAULTS.timeFrame,
+  )
   const [timekeeperId, setTimekeeperId] = useState<string | null>(
     initial.timekeeperId ?? null,
   )
@@ -770,7 +776,7 @@ export function TaskForm({
             <RNSwitch
               accessibilityLabel="Strict deadline"
               value={strictDeadline}
-              onValueChange={setStrictDeadline}
+              onValueChange={setChosenStrictDeadline}
               trackColor={{ false: '#27272a', true: ACCENT }}
               thumbColor="#fafafa"
             />

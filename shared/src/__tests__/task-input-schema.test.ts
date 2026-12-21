@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   NEW_TASK_DEFAULTS,
+  defaultStrictDeadline,
   initialWaitsForDue,
   taskInputSchema,
   withNewTaskDefaults,
@@ -106,15 +107,38 @@ describe('taskInputSchema', () => {
 })
 
 describe('new-task defaults', () => {
-  it('are strict and wait until due, with canDoEarly in sync', () => {
+  it('are strict (one-offs only), wait until due and 15 min, with canDoEarly in sync', () => {
     expect(NEW_TASK_DEFAULTS).toEqual({
       strictDeadline: true,
+      strictDeadlineWhenRepeating: false,
       surface: 'due',
       canDoEarly: false,
+      timeFrame: 15,
     })
     expect(NEW_TASK_DEFAULTS.canDoEarly).toBe(
       NEW_TASK_DEFAULTS.surface !== 'due',
     )
+  })
+
+  it('defaultStrictDeadline is on for one-offs and off for repeats', () => {
+    expect(defaultStrictDeadline(undefined)).toBe(true)
+    expect(defaultStrictDeadline('No Repeat')).toBe(true)
+    expect(defaultStrictDeadline('Daily')).toBe(false)
+    expect(defaultStrictDeadline('Custom')).toBe(false)
+  })
+
+  it('withNewTaskDefaults leaves a repeating task non-strict', () => {
+    const { strictDeadline: _s, ...noStrict } = base
+    expect(
+      withNewTaskDefaults({ ...noStrict, repeat: 'Weekly' }),
+    ).toMatchObject({ strictDeadline: false })
+  })
+
+  it('withNewTaskDefaults gives a 15 min time frame, but not to a Child', () => {
+    const { timeFrame: _t, ...noTime } = base
+    expect(withNewTaskDefaults(noTime)).toMatchObject({ timeFrame: 15 })
+    const child = withNewTaskDefaults({ ...noTime, timekeeperId: UUID })
+    expect((child as { timeFrame?: number }).timeFrame).toBeUndefined()
   })
 
   it('withNewTaskDefaults fills only the fields left out', () => {
