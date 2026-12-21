@@ -254,8 +254,11 @@ export default function Home() {
   return (
     <View style={{ flex: 1, backgroundColor: '#0a0a0a' }}>
       <Stack.Screen options={{ headerShown: false }} />
-      {!isBusy && (
-        <JumpBackIn onPageIds={focusTask ? [] : topThree.map((t) => t.id)} />
+      {/* The empty state doesn't scroll, so Jump Back In sits above it. When
+          there are tasks it renders inside the ScrollView below instead, so
+          it scrolls away with the rest of Home rather than staying pinned. */}
+      {!isBusy && !focusTask && topThree.length === 0 && (
+        <JumpBackIn onPageIds={[]} />
       )}
       {isBusy ? (
         <View
@@ -328,6 +331,7 @@ export default function Home() {
             />
           }
         >
+          <JumpBackIn onPageIds={focusTask ? [] : topThree.map((t) => t.id)} />
           {focusTask ? (
             <View style={{ marginVertical: 'auto' }}>
               <Hero
