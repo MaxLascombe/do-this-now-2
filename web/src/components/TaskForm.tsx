@@ -2,7 +2,11 @@ import { useApi } from '@dtn/shared/api-client'
 import { formatDueDistance } from '@dtn/shared/format'
 import { dateString, newSafeDate } from '@dtn/shared/helpers'
 import { useAllTasks } from '@dtn/shared/queries'
-import { taskInputSchema } from '@dtn/shared/task-input'
+import {
+  NEW_TASK_DEFAULTS,
+  initialWaitsForDue,
+  taskInputSchema,
+} from '@dtn/shared/task-input'
 import { useNavigate } from '@tanstack/react-router'
 import { format } from 'date-fns'
 import {
@@ -117,10 +121,10 @@ const TaskForm = ({
   const [due, setDue] = useState<string>(initialDue ?? dateString(new Date()))
   const [dueTime, setDueTime] = useState<string | null>(initialDueTime ?? null)
   const [strictDeadline, setStrictDeadline] = useState(
-    initialStrictDeadline ?? false,
+    initialStrictDeadline ?? NEW_TASK_DEFAULTS.strictDeadline,
   )
   const [waitsForDue, setWaitsForDue] = useState(
-    initialSurface === 'due' || initialCanDoEarly === false,
+    initialWaitsForDue(initialSurface, initialCanDoEarly),
   )
   const [repeat, setRepeat] = useState<RepeatOption>(
     initialRepeat ?? 'No Repeat',

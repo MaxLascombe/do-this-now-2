@@ -9,6 +9,8 @@ import {
   type SubTask,
   type TaskInput,
   type TimeframeType,
+  NEW_TASK_DEFAULTS,
+  initialWaitsForDue,
   taskInputSchema,
 } from '@dtn/shared/task-input'
 import DateTimePicker from '@react-native-community/datetimepicker'
@@ -98,10 +100,10 @@ export function TaskForm({
   )
   const [dueTime, setDueTime] = useState<string | null>(initial.dueTime ?? null)
   const [strictDeadline, setStrictDeadline] = useState(
-    initial.strictDeadline ?? false,
+    initial.strictDeadline ?? NEW_TASK_DEFAULTS.strictDeadline,
   )
   const [waitsForDue, setWaitsForDue] = useState(
-    initial.surface === 'due' || initial.canDoEarly === false,
+    initialWaitsForDue(initial.surface, initial.canDoEarly),
   )
   const [repeat, setRepeat] = useState<RepeatOption>(
     initial.repeat ?? 'No Repeat',

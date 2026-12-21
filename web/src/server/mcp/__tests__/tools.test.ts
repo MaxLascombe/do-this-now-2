@@ -136,8 +136,46 @@ describe('write tools', () => {
         timeFrame: 10,
         timekeeperId: null,
         subtasks: [{ title: 'Find number', done: false }],
+        strictDeadline: true,
+        surface: 'due',
+        canDoEarly: false,
       }),
     )
+  })
+
+  it('create_task lets the caller turn the new-task defaults off', async () => {
+    const { deps, call } = setup()
+    await call('create_task', {
+      title: 'Read',
+      emoji: '📖',
+      timeFrameMinutes: 20,
+      strictDeadline: false,
+      waitsUntilDue: false,
+    })
+    expect(deps.createTask).toHaveBeenCalledWith(
+      'user_mcp',
+      expect.objectContaining({
+        strictDeadline: false,
+        surface: 'counting',
+        canDoEarly: true,
+      }),
+    )
+  })
+
+  it('update_task keeps the stored surface unless waitsUntilDue is given', async () => {
+    const { deps, call } = setup([
+      makeTask({ surface: 'counting', canDoEarly: true }),
+    ])
+    await call('update_task', { id: ID, title: 'Renamed' })
+    expect(deps.updateTask.mock.calls[0][2]).toMatchObject({
+      surface: 'counting',
+      canDoEarly: true,
+    })
+    await call('update_task', { id: ID, waitsUntilDue: true })
+    expect(deps.updateTask.mock.calls[1][2]).toMatchObject({
+      surface: 'due',
+      canDoEarly: false,
+    })
   })
 
   it('create_task reports validation errors instead of throwing', async () => {

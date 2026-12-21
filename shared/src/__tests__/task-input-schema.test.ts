@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { taskInputSchema } from '../task-input'
+import {
+  NEW_TASK_DEFAULTS,
+  initialWaitsForDue,
+  taskInputSchema,
+  withNewTaskDefaults,
+} from '../task-input'
 
 const UUID = '00000000-0000-0000-0000-000000000000'
 
@@ -50,7 +55,9 @@ describe('taskInputSchema', () => {
   })
 
   it('requires a non-empty title and a sane emoji', () => {
-    expect(taskInputSchema.safeParse({ ...base, title: '' }).success).toBe(false)
+    expect(taskInputSchema.safeParse({ ...base, title: '' }).success).toBe(
+      false,
+    )
     expect(
       taskInputSchema.safeParse({ ...base, emoji: 'x'.repeat(17) }).success,
     ).toBe(false)
@@ -95,5 +102,58 @@ describe('taskInputSchema', () => {
         }).success,
       ).toBe(false)
     })
+  })
+})
+
+describe('new-task defaults', () => {
+  it('are strict and wait until due, with canDoEarly in sync', () => {
+    expect(NEW_TASK_DEFAULTS).toEqual({
+      strictDeadline: true,
+      surface: 'due',
+      canDoEarly: false,
+    })
+    expect(NEW_TASK_DEFAULTS.canDoEarly).toBe(
+      NEW_TASK_DEFAULTS.surface !== 'due',
+    )
+  })
+
+  it('withNewTaskDefaults fills only the fields left out', () => {
+    const { strictDeadline: _s, ...noStrict } = base
+    const r = taskInputSchema.safeParse(withNewTaskDefaults(noStrict))
+    expect(r.success && r.data).toMatchObject({
+      strictDeadline: true,
+      surface: 'due',
+      canDoEarly: false,
+    })
+  })
+
+  it('withNewTaskDefaults keeps explicit values', () => {
+    expect(
+      withNewTaskDefaults({
+        ...base,
+        strictDeadline: false,
+        surface: 'counting',
+      }),
+    ).toMatchObject({ strictDeadline: false, surface: 'counting' })
+  })
+
+  it('withNewTaskDefaults honours a legacy client that sent only canDoEarly', () => {
+    const out = withNewTaskDefaults({ ...base, canDoEarly: true })
+    expect(out).toMatchObject({ canDoEarly: true })
+    expect((out as { surface?: string }).surface).toBeUndefined()
+  })
+
+  it('withNewTaskDefaults passes non-objects through for the schema to reject', () => {
+    expect(withNewTaskDefaults(null)).toBeNull()
+    expect(withNewTaskDefaults([1])).toEqual([1])
+  })
+
+  it('initialWaitsForDue uses the default only when nothing is stored', () => {
+    expect(initialWaitsForDue(undefined, undefined)).toBe(true)
+    expect(initialWaitsForDue('counting', true)).toBe(false)
+    expect(initialWaitsForDue('anytime', true)).toBe(false)
+    expect(initialWaitsForDue('due', false)).toBe(true)
+    expect(initialWaitsForDue(undefined, false)).toBe(true)
+    expect(initialWaitsForDue(undefined, true)).toBe(false)
   })
 })

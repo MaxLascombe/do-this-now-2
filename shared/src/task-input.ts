@@ -136,6 +136,54 @@ export const taskInputSchema = z
     }
   })
 
+// Defaults for a NEW task, the one source every create path reads (web and
+// mobile forms, POST /api/tasks, the MCP create_task tool), so they all
+// agree. Strict deadline on; Once due ("wait until due") on. Existing rows
+// are untouched: edits always send the stored values, and the DB column
+// defaults stay as they were. They're only a fallback no create path uses.
+// A due date is always required (see `due` above), so "wait until due"
+// can never hide a task for good: a new task is due today unless the user
+// picks another day.
+export const NEW_TASK_DEFAULTS = {
+  strictDeadline: true,
+  surface: 'due',
+  canDoEarly: false,
+} as const satisfies Pick<
+  TaskInput,
+  'strictDeadline' | 'surface' | 'canDoEarly'
+>
+
+// The form's starting "Waits until due?" value: the stored encoding when
+// editing, the new-task default when neither field was given.
+export function initialWaitsForDue(
+  surface: TaskInput['surface'] | undefined,
+  canDoEarly: boolean | undefined,
+): boolean {
+  if (surface === undefined && canDoEarly === undefined) {
+    return NEW_TASK_DEFAULTS.surface === 'due'
+  }
+  return surface === 'due' || canDoEarly === false
+}
+
+// Fill the new-task defaults into a raw create body before parsing, only
+// for fields the caller left out. A caller that sent only the legacy
+// canDoEarly keeps its meaning (the server derives surface from it).
+export function withNewTaskDefaults<T>(body: T): T {
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+    return body
+  }
+  const b = body as Record<string, unknown>
+  const out: Record<string, unknown> = { ...b }
+  if (b.strictDeadline === undefined) {
+    out.strictDeadline = NEW_TASK_DEFAULTS.strictDeadline
+  }
+  if (b.surface === undefined && b.canDoEarly === undefined) {
+    out.surface = NEW_TASK_DEFAULTS.surface
+    out.canDoEarly = NEW_TASK_DEFAULTS.canDoEarly
+  }
+  return out as T
+}
+
 export type TaskInput = z.infer<typeof taskInputSchema>
 export type RepeatOption = z.infer<typeof repeatOptionSchema>
 export type RepeatUnit = z.infer<typeof repeatUnitSchema>
