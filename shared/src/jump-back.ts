@@ -1,32 +1,53 @@
 // Jump Back In (CONTEXT.md): the user's most recently Selected tasks, so one
 // tap resumes a task being juggled. Pure list rules shared by the server
 // (which stores the ids) and the clients (which reorder optimistically).
-import type { Task } from './types'
+import { isVisibleInTopTasks } from "./task-sorting";
+import type { Task } from "./types";
 
 // How many recent ids the server keeps. Deeper than what's shown so a task
 // that drops out (snoozed, deleted, completed) is backfilled by the next one.
-export const JUMP_BACK_DEPTH = 10
+export const JUMP_BACK_DEPTH = 10;
 // How many the panel shows.
-export const JUMP_BACK_SHOWN = 3
+export const JUMP_BACK_SHOWN = 3;
 
-export type JumpBackItem = { id: string; emoji: string; title: string }
+export type JumpBackItem = { id: string; emoji: string; title: string };
 
 // Selecting a task moves it to the head of the list.
 export function pushRecent(ids: readonly string[], id: string): string[] {
-  return [id, ...ids.filter((x) => x !== id)].slice(0, JUMP_BACK_DEPTH)
+  return [id, ...ids.filter((x) => x !== id)].slice(0, JUMP_BACK_DEPTH);
 }
 
 export function dropRecent(ids: readonly string[], id: string): string[] {
-  return ids.filter((x) => x !== id)
+  return ids.filter((x) => x !== id);
 }
 
 // A completion takes a task out of Jump Back In — except a fixed repeating
 // task, which stays so work can continue past the target. (A one-off's row is
 // deleted by completion, so it drops out regardless.)
 export function staysInJumpBackOnComplete(
-  task: Pick<Task, 'timeframeType' | 'repeat'>,
+  task: Pick<Task, "timeframeType" | "repeat">,
 ): boolean {
-  return task.timeframeType === 'fixed' && task.repeat !== 'No Repeat'
+  return task.timeframeType === "fixed" && task.repeat !== "No Repeat";
+}
+
+// Resolve the stored recent ids (newest first) to panel items, keeping their
+// order. An id is skipped when its row is gone (deleted, one-off completed)
+// or when the Top Tasks would hide the task (isVisibleInTopTasks) — Jump Back
+// In never shows what Top Tasks hides. This runs when the list is read; the
+// stored ids are left alone, so a hidden task comes back once it's visible.
+export function resolveJumpBack(
+  ids: readonly string[],
+  rows: readonly Task[],
+  today: Date,
+  horizonDays: number,
+  now: Date = new Date(),
+): JumpBackItem[] {
+  const byId = new Map(rows.map((t) => [t.id, t]));
+  return ids.flatMap((id) => {
+    const t = byId.get(id);
+    if (!t || !isVisibleInTopTasks(t, today, horizonDays, now)) return [];
+    return [{ id: t.id, emoji: t.emoji, title: t.title }];
+  });
 }
 
 // What the panel shows: the recents minus the current Selected Task and minus
@@ -37,10 +58,10 @@ export function visibleJumpBack(
   selectedTaskId: string | null | undefined,
   onPageIds: readonly string[] = [],
 ): JumpBackItem[] {
-  const hidden = new Set(onPageIds)
+  const hidden = new Set(onPageIds);
   return (items ?? [])
     .filter((i) => i.id !== selectedTaskId && !hidden.has(i.id))
-    .slice(0, JUMP_BACK_SHOWN)
+    .slice(0, JUMP_BACK_SHOWN);
 }
 
 // Optimistic mirror of a select on the client: move (or insert) the item to
@@ -50,8 +71,8 @@ export function pushRecentItem(
   id: string,
   item?: JumpBackItem,
 ): JumpBackItem[] {
-  const list = items ?? []
-  const found = list.find((i) => i.id === id) ?? item
-  const rest = list.filter((i) => i.id !== id)
-  return (found ? [found, ...rest] : rest).slice(0, JUMP_BACK_DEPTH)
+  const list = items ?? [];
+  const found = list.find((i) => i.id === id) ?? item;
+  const rest = list.filter((i) => i.id !== id);
+  return (found ? [found, ...rest] : rest).slice(0, JUMP_BACK_DEPTH);
 }

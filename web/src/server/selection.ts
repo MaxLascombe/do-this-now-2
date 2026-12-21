@@ -6,9 +6,15 @@ import { unselect as unselectLib } from './lib/actions'
 import { getSelection as getSelectionLib } from './lib/selection'
 import { v, validate } from './lib/validate'
 
-export const getSelection = createServerFn({ method: 'GET' }).handler(
-  async () => getSelectionLib(await requireUserId()),
-)
+// tzOffsetMin optional so a tab loaded before Jump Back In's visibility
+// filter keeps working (resolved as UTC until it reloads).
+export const getSelection = createServerFn({ method: 'GET' })
+  .inputValidator(
+    validate(z.object({ tzOffsetMin: v.tzOffsetMin.optional() }).optional()),
+  )
+  .handler(async ({ data }) =>
+    getSelectionLib(await requireUserId(), data?.tzOffsetMin ?? 0),
+  )
 
 // tzOffsetMin/autoComplete optional so a tab loaded before server-side auto-complete keeps completing client-side only.
 export const unselect = createServerFn({ method: 'POST' })

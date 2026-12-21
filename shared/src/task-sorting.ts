@@ -1,18 +1,18 @@
-import type { Task, SubTask } from './types'
-import { newSafeDate, newSafeDateTime, nextOccurrence } from './helpers'
-import { currentTimerSeconds } from './timer-utils'
+import type { Task, SubTask } from "./types";
+import { newSafeDate, newSafeDateTime, nextOccurrence } from "./helpers";
+import { currentTimerSeconds } from "./timer-utils";
 
-const subtaskIsSnoozed = (s: SubTask) =>
-  !!s.snooze && new Date(s.snooze) >= new Date()
+const subtaskIsSnoozed = (s: SubTask, now: Date = new Date()) =>
+  !!s.snooze && new Date(s.snooze) >= now;
 
 // A subtask is "actionable" iff it isn't done AND isn't currently snoozed.
 // completeTask + snoozeTask both reach for "the next actionable subtask";
 // hoisted here so the predicate has one source of truth and is unit-testable
 // without a DB.
 export function isActionableSubtask(s: SubTask, now: Date): boolean {
-  if (s.done) return false
-  if (!s.snooze) return true
-  return new Date(s.snooze) < now
+  if (s.done) return false;
+  if (!s.snooze) return true;
+  return new Date(s.snooze) < now;
 }
 
 // Returns the next subtask the user should action: prefer one that's
@@ -25,7 +25,7 @@ export function findNextActionableSubtask(
   return (
     subtasks.find((s) => isActionableSubtask(s, now)) ??
     subtasks.find((s) => !s.done)
-  )
+  );
 }
 
 // "Will clicking Complete on this task actually finish the whole task?"
@@ -33,9 +33,9 @@ export function findNextActionableSubtask(
 // the optimistic-update layer to decide between hiding the row (whole
 // task done) vs flipping one subtask to done in-place (task continues).
 export function willCompletingFinishTheTask(task: Task): boolean {
-  if (task.subtasks.length === 0) return true
-  const undoneCount = task.subtasks.filter((s) => !s.done).length
-  return undoneCount <= 1
+  if (task.subtasks.length === 0) return true;
+  const undoneCount = task.subtasks.filter((s) => !s.done).length;
+  return undoneCount <= 1;
 }
 
 // "Will clicking Snooze on this task remove it from the active list?"
@@ -47,26 +47,26 @@ export function willSnoozingRemoveTask(
   task: Task,
   allSubtasks: boolean,
 ): boolean {
-  if (allSubtasks) return true
-  if (task.subtasks.length === 0) return true
-  return !task.subtasks.some((s) => !s.done)
+  if (allSubtasks) return true;
+  if (task.subtasks.length === 0) return true;
+  return !task.subtasks.some((s) => !s.done);
 }
 
-export const isSnoozed = (t: Task): boolean => {
-  if (t.snooze && new Date(t.snooze) >= new Date()) return true
+export const isSnoozed = (t: Task, now: Date = new Date()): boolean => {
+  if (t.snooze && new Date(t.snooze) >= now) return true;
   if (
     t.subtasks.length > 0 &&
-    !t.subtasks.some((s) => !s.done && !subtaskIsSnoozed(s))
+    !t.subtasks.some((s) => !s.done && !subtaskIsSnoozed(s, now))
   )
-    return true
-  return false
-}
+    return true;
+  return false;
+};
 
 // The one surviving per-task exception (CONTEXT.md "Surface"): Once-due
 // tasks wait for their due date. Legacy encodings both mean it: the old
 // canDoEarly=false boolean and the surface='due' enum value.
 export const waitsForDue = (t: Task): boolean =>
-  t.surface === 'due' || t.canDoEarly === false
+  t.surface === "due" || t.canDoEarly === false;
 
 // Whether the task surfaces in the Top Tasks (CONTEXT.md "Top Tasks"):
 // counting-gated BY DEFAULT — a task appears only once its due date is
@@ -80,49 +80,70 @@ export const showsInTopTasks = (
   today: Date,
   horizonDays = 14,
 ): boolean => {
-  if (waitsForDue(t)) return newSafeDate(t.due) <= today
-  const horizonEdge = new Date(today)
-  horizonEdge.setDate(horizonEdge.getDate() + horizonDays)
-  return newSafeDate(t.due) <= horizonEdge
-}
+  if (waitsForDue(t)) return newSafeDate(t.due) <= today;
+  const horizonEdge = new Date(today);
+  horizonEdge.setDate(horizonEdge.getDate() + horizonDays);
+  return newSafeDate(t.due) <= horizonEdge;
+};
+
+// The single Top Tasks visibility rule (CONTEXT.md "Top Tasks"): every
+// reason a task is kept off the Top Tasks list, in one place, so other
+// surfaces that must never show what Top Tasks hides (Jump Back In) apply
+// exactly the same rules. A task is hidden when it is:
+//   - snoozed (task-level snooze still in the future), or
+//   - has subtasks and none is actionable (all done or snoozed), or
+//   - gated by its Surface: not yet Counting (due beyond the horizon), or
+//     Once due and its due date hasn't arrived yet. Overdue always shows.
+// Completion needs no rule of its own: a one-off's row is deleted and a
+// repeating task is rescheduled, so the gate above decides when it returns.
+//
+// The server's top query applies only the Surface gate (showsInTopTasks)
+// and leaves snoozed rows in so the client can wake one optimistically;
+// the Home lists drop them with isSnoozed. This is the composition of both.
+export const isVisibleInTopTasks = (
+  t: Task,
+  today: Date,
+  horizonDays = 14,
+  now: Date = new Date(),
+): boolean => !isSnoozed(t, now) && showsInTopTasks(t, today, horizonDays);
 
 // A task with a due-time is only "actionable" once the local wall-clock
 // has passed that time. Without a due-time, plain calendar comparison.
 const dueOrPastDue = (t: Task, today: Date, now: Date): boolean => {
-  const dueDate = newSafeDate(t.due)
-  if (dueDate > today) return false
-  if (dueDate < today) return true
+  const dueDate = newSafeDate(t.due);
+  if (dueDate > today) return false;
+  if (dueDate < today) return true;
   // Due today: if a time is set, it counts as past only once the time has
   // passed — so a 7pm task at 3pm shouldn't show as "due now".
-  if (t.dueTime) return newSafeDateTime(t.due, t.dueTime) <= now
-  return true
-}
+  if (t.dueTime) return newSafeDateTime(t.due, t.dueTime) <= now;
+  return true;
+};
 
 // True iff the task has a due-time AND the local datetime has passed.
 // This is what bubbles a 4am morning routine to the top of the list once
 // 4am hits — even above other past-due tasks that don't carry a time.
 export const dueTimeHasPassed = (t: Task, now: Date): boolean =>
-  !!t.dueTime && newSafeDateTime(t.due, t.dueTime) <= now
+  !!t.dueTime && newSafeDateTime(t.due, t.dueTime) <= now;
 
 // Predicted duration (timeFrame, minutes) under which a task counts as a
 // "quick win" — cheap enough that knocking it out early is worth it.
-export const QUICK_WIN_MINUTES = 5
+export const QUICK_WIN_MINUTES = 5;
 
 // True iff the task's predicted duration is known and under
 // QUICK_WIN_MINUTES. timeFrame 0 means "no estimate" (or a timekeeper
 // child whose time is tracked elsewhere) — that's unknown, not quick.
 export const isQuickWin = (t: Task): boolean =>
-  t.timeFrame > 0 && t.timeFrame < QUICK_WIN_MINUTES
+  t.timeFrame > 0 && t.timeFrame < QUICK_WIN_MINUTES;
 
 export const sortTasks = (
   tasks: Task[],
   today: Date,
   now: Date = new Date(),
 ): void => {
-  const tmrw = new Date(today)
-  tmrw.setDate(tmrw.getDate() + 1)
-  const in2Days = new Date(today)
-  in2Days.setDate(in2Days.getDate() + 2)
+  const tmrw = new Date(today);
+  tmrw.setDate(tmrw.getDate() + 1);
+  const in2Days = new Date(today);
+  in2Days.setDate(in2Days.getDate() + 2);
 
   const sortFlags: Array<(t: Task) => boolean> = [
     // not snoozed (true = higher priority)
@@ -164,80 +185,80 @@ export const sortTasks = (
 
     // completing this task means it won't come back for at least 2 days
     (t) => {
-      if (!dueOrPastDue(t, today, now)) return false
-      const next = nextOccurrence(t, today)
-      return next === undefined || next >= in2Days
+      if (!dueOrPastDue(t, today, now)) return false;
+      const next = nextOccurrence(t, today);
+      return next === undefined || next >= in2Days;
     },
 
     // completing this task means it won't come back today
     (t) => {
-      if (!dueOrPastDue(t, today, now)) return false
-      const next = nextOccurrence(t, today)
-      return next === undefined || next >= tmrw
+      if (!dueOrPastDue(t, today, now)) return false;
+      const next = nextOccurrence(t, today);
+      return next === undefined || next >= tmrw;
     },
-  ]
+  ];
 
   tasks.sort((a, b) => {
     for (const flag of sortFlags) {
-      const fa = flag(a)
-      const fb = flag(b)
-      if (fa && !fb) return -1
-      if (fb && !fa) return 1
+      const fa = flag(a);
+      const fb = flag(b);
+      if (fa && !fb) return -1;
+      if (fb && !fa) return 1;
     }
 
     // sort by due date
-    const diff = newSafeDate(a.due).getTime() - newSafeDate(b.due).getTime()
-    if (diff !== 0) return diff
+    const diff = newSafeDate(a.due).getTime() - newSafeDate(b.due).getTime();
+    if (diff !== 0) return diff;
 
     // same calendar date: if either has a dueTime, sort by full datetime
     // ascending. Earlier-overdue (e.g. 4am morning routine) ranks above
     // later (e.g. 6am stretch). A task without a dueTime sorts before a
     // task with one on the same date (treat it as 00:00).
     if (a.dueTime || b.dueTime) {
-      const aMs = newSafeDateTime(a.due, a.dueTime ?? '00:00').getTime()
-      const bMs = newSafeDateTime(b.due, b.dueTime ?? '00:00').getTime()
-      if (aMs !== bMs) return aMs - bMs
+      const aMs = newSafeDateTime(a.due, a.dueTime ?? "00:00").getTime();
+      const bMs = newSafeDateTime(b.due, b.dueTime ?? "00:00").getTime();
+      if (aMs !== bMs) return aMs - bMs;
     }
 
     // sort by time frame (0 = no estimate, goes last)
     if (a.timeFrame !== b.timeFrame) {
-      if (a.timeFrame === 0) return 1
-      if (b.timeFrame === 0) return -1
-      return a.timeFrame - b.timeFrame
+      if (a.timeFrame === 0) return 1;
+      if (b.timeFrame === 0) return -1;
+      return a.timeFrame - b.timeFrame;
     }
 
-    return 0
-  })
-}
+    return 0;
+  });
+};
 
 // ── Tasks page sort modes ──────────────────────────────────────────────
 // The Tasks page offers three orderings. Labels live here so web and
 // mobile print the same words (ADR-0005). Order is the menu order and the
 // order the web `o` shortcut cycles through.
-export type TaskSort = 'CHRON' | 'TOP' | 'TIME'
+export type TaskSort = "CHRON" | "TOP" | "TIME";
 
 export const TASK_SORTS: ReadonlyArray<{ key: TaskSort; label: string }> = [
-  { key: 'CHRON', label: 'By date' },
-  { key: 'TOP', label: 'By priority' },
-  { key: 'TIME', label: 'By time spent' },
-]
+  { key: "CHRON", label: "By date" },
+  { key: "TOP", label: "By priority" },
+  { key: "TIME", label: "By time spent" },
+];
 
-export const DEFAULT_TASK_SORT: TaskSort = 'CHRON'
+export const DEFAULT_TASK_SORT: TaskSort = "CHRON";
 
 export const taskSortLabel = (s: TaskSort): string =>
-  TASK_SORTS.find((o) => o.key === s)?.label ?? TASK_SORTS[0].label
+  TASK_SORTS.find((o) => o.key === s)?.label ?? TASK_SORTS[0].label;
 
 // The persisted choice ('dtn.tasks.sort') comes back from storage as
 // whatever was written — 'CHRON'/'TOP' from before TIME existed, or junk.
 // Known values pass through; anything else falls back to the default.
 export const parseTaskSort = (raw: unknown): TaskSort =>
-  TASK_SORTS.some((o) => o.key === raw) ? (raw as TaskSort) : DEFAULT_TASK_SORT
+  TASK_SORTS.some((o) => o.key === raw) ? (raw as TaskSort) : DEFAULT_TASK_SORT;
 
 // Next mode in menu order, wrapping — the web `o` shortcut.
 export const nextTaskSort = (s: TaskSort): TaskSort => {
-  const i = TASK_SORTS.findIndex((o) => o.key === s)
-  return TASK_SORTS[(i + 1) % TASK_SORTS.length].key
-}
+  const i = TASK_SORTS.findIndex((o) => o.key === s);
+  return TASK_SORTS[(i + 1) % TASK_SORTS.length].key;
+};
 
 // "By time spent": the task's current Timer value — banked
 // timerAccumulatedSeconds plus the live run when its timer is running
@@ -251,16 +272,16 @@ export const nextTaskSort = (s: TaskSort): TaskSort => {
 export const compareByTimeSpent =
   (now: Date) =>
   (a: Task, b: Task): number => {
-    const diff = currentTimerSeconds(b, now) - currentTimerSeconds(a, now)
-    if (diff !== 0) return diff
-    const due = newSafeDate(a.due).getTime() - newSafeDate(b.due).getTime()
-    if (due !== 0) return due
-    return a.title.localeCompare(b.title) || a.id.localeCompare(b.id)
-  }
+    const diff = currentTimerSeconds(b, now) - currentTimerSeconds(a, now);
+    if (diff !== 0) return diff;
+    const due = newSafeDate(a.due).getTime() - newSafeDate(b.due).getTime();
+    if (due !== 0) return due;
+    return a.title.localeCompare(b.title) || a.id.localeCompare(b.id);
+  };
 
 export const sortByTimeSpent = (
   tasks: Task[],
   now: Date = new Date(),
 ): void => {
-  tasks.sort(compareByTimeSpent(now))
-}
+  tasks.sort(compareByTimeSpent(now));
+};

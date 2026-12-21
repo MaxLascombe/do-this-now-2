@@ -69,7 +69,8 @@ export const webApiClient: ApiClient = {
       }),
   },
   selection: {
-    get: () => selectionFns.getSelection(),
+    get: () =>
+      selectionFns.getSelection({ data: { tzOffsetMin: getTzOffsetMin() } }),
     unselect: () =>
       selectionFns.unselect({
         data: { tzOffsetMin: getTzOffsetMin(), autoComplete: true },

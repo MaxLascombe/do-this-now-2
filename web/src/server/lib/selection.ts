@@ -1,9 +1,10 @@
 import { and, eq, inArray, sql } from 'drizzle-orm'
 
-import { dropRecent, pushRecent } from '@dtn/shared/jump-back'
+import { dropRecent, pushRecent, resolveJumpBack } from '@dtn/shared/jump-back'
 import { tasks, userState } from '@dtn/shared/schema'
-import { isSnoozed } from '@dtn/shared/task-sorting'
+import { getUserToday } from '@dtn/shared/helpers'
 import { db } from '../../db'
+import { getUserSettings } from './settings'
 import type { BetweenState } from '@dtn/shared/between'
 import type { JumpBackItem } from '@dtn/shared/jump-back'
 
@@ -16,7 +17,13 @@ export type Selection = {
   between: BetweenState
 }
 
-export async function getSelection(userId: string): Promise<Selection> {
+// `tzOffsetMin` resolves the user's "today" for Jump Back In's visibility
+// filter (same gate as the Top Tasks). Callers that only read the pointer
+// or Between Time (the lock screen) can leave it at 0.
+export async function getSelection(
+  userId: string,
+  tzOffsetMin = 0,
+): Promise<Selection> {
   const rows = await db
     .select({
       selectedTaskId: userState.selectedTaskId,
@@ -32,7 +39,7 @@ export async function getSelection(userId: string): Promise<Selection> {
   const recent = row?.recentTaskIds ?? []
   return {
     selectedTaskId,
-    jumpBack: await loadJumpBack(userId, recent),
+    jumpBack: await loadJumpBack(userId, recent, tzOffsetMin),
     between: {
       startedAt: row?.betweenStartedAt ?? null,
       accumulatedSeconds: row?.betweenAccumulatedSeconds ?? 0,
@@ -57,23 +64,27 @@ export async function lockSelectedIdTx(
 }
 
 // Resolve stored recent ids to resumable tasks, keeping their order. Ids whose
-// row is gone (deleted, one-off completed) or that are snoozed are skipped, so
-// the next one down fills the slot.
+// row is gone (deleted, one-off completed) are skipped, and so is anything the
+// Top Tasks would hide (resolveJumpBack → isVisibleInTopTasks: snoozed, not
+// yet Counting, Once due and not yet due), so the next one down fills the slot. Hidden ids are
+// filtered here, at read time, and stay in the stored history — a task
+// reappears once it becomes visible again (e.g. its due date arrives).
 async function loadJumpBack(
   userId: string,
   ids: ReadonlyArray<string>,
+  tzOffsetMin: number,
 ): Promise<Array<JumpBackItem>> {
   if (ids.length === 0) return []
-  const rows = await db
-    .select()
-    .from(tasks)
-    .where(and(eq(tasks.userId, userId), inArray(tasks.id, [...ids])))
-  const byId = new Map(rows.map((t) => [t.id, t]))
-  return ids.flatMap((id) => {
-    const t = byId.get(id)
-    if (!t || isSnoozed(t)) return []
-    return [{ id: t.id, emoji: t.emoji, title: t.title }]
-  })
+  const [rows, { horizonDays }] = await Promise.all([
+    db
+      .select()
+      .from(tasks)
+      .where(and(eq(tasks.userId, userId), inArray(tasks.id, [...ids]))),
+    getUserSettings(userId),
+  ])
+  const now = new Date()
+  const { todayDate } = getUserToday(tzOffsetMin, now)
+  return resolveJumpBack(ids, rows, todayDate, horizonDays, now)
 }
 
 // Push a just-selected task onto the head of Jump Back In. Runs inside the
@@ -153,9 +164,6 @@ export async function clearSelectionIfTx(
     .update(userState)
     .set({ selectedTaskId: null, updatedAt: now })
     .where(
-      and(
-        eq(userState.userId, userId),
-        eq(userState.selectedTaskId, taskId),
-      ),
+      and(eq(userState.userId, userId), eq(userState.selectedTaskId, taskId)),
     )
 }
