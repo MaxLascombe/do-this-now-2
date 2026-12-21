@@ -327,7 +327,7 @@ export default function TasksList() {
         <View style={{ marginBottom: 6, paddingHorizontal: 20 }}>
           <TaskRow
             task={item}
-            showTimeSpent={sort === 'TIME'}
+            emphasizeTimeSpent={sort === 'TIME'}
             actions={
               <>
                 <RowAction

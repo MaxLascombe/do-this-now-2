@@ -5,7 +5,7 @@ import {
 } from '@dtn/shared/format'
 import { newSafeDate } from '@dtn/shared/helpers'
 import { minutesToHours } from '@dtn/shared/time'
-import { currentTimerSeconds, formatTimeSpent } from '@dtn/shared/timer-utils'
+import { useTimeSpentLabel } from '@dtn/shared/use-time-spent'
 import { memo, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Task } from '@dtn/shared/types'
@@ -140,11 +140,12 @@ const TaskRowBase = ({
   actions,
   onClick,
   onMouseEnter,
-  showTimeSpent = false,
+  emphasizeTimeSpent = false,
 }: {
   task: Task
-  // Tasks page "By time spent": print the timer value as a leading chip.
-  showTimeSpent?: boolean
+  // Tasks page "By time spent": the time-spent chip (always shown when the
+  // timer is non-zero) is the sort key, so it reads brighter.
+  emphasizeTimeSpent?: boolean
   selected?: boolean
   dim?: boolean
   kbd?: string
@@ -167,9 +168,8 @@ const TaskRowBase = ({
     task.rolling ?? false,
   )
   const snoozeLabel = formatSnoozeCount(task.snoozeCount)
-  const timeSpentLabel = showTimeSpent
-    ? formatTimeSpent(currentTimerSeconds(task, new Date()))
-    : ''
+  // The timer's value, coarse ("1h05 spent"); '' for an untouched task.
+  const timeSpentLabel = useTimeSpentLabel(task)
   const isOverdue = (() => {
     try {
       const today = new Date()
@@ -233,7 +233,11 @@ const TaskRowBase = ({
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs text-zinc-500">
             {timeSpentLabel && (
-              <span className="text-zinc-300 tabular-nums">
+              <span
+                className={
+                  'tabular-nums' + (emphasizeTimeSpent ? ' text-zinc-300' : '')
+                }
+              >
                 {timeSpentLabel}
               </span>
             )}

@@ -26,7 +26,9 @@ import {
 } from './between'
 import {
   filterJumpBackItems,
+  jumpBackTimer,
   pushRecentItem,
+  toJumpBackItem,
   visibleJumpBack,
 } from './jump-back'
 import { isSnoozed, showsInTopTasks, sortTasks } from './task-sorting'
@@ -227,7 +229,7 @@ function setSelectedInCache(qc: QueryClient, id: string | null) {
   qc.setQueryData<SelectionResult>(selectionKey, (prev) => {
     if (!id) return { ...prev, selectedTaskId: null }
     const t = qc.getQueryData<Task>(taskKeys.one(id)) ?? findTaskInCaches(qc, id)
-    const item = t ? { id: t.id, emoji: t.emoji, title: t.title } : undefined
+    const item = t ? toJumpBackItem(t) : undefined
     return {
       ...prev,
       selectedTaskId: id,
@@ -576,13 +578,18 @@ export function useJumpBack(onPageIds: readonly string[] = []) {
   const horizonDays =
     qc.getQueryData<ProgressTodayResult>(progressTodayKey)?.horizonDays ??
     Infinity
+  const lookup = (id: string) =>
+    qc.getQueryData<Task>(taskKeys.one(id)) ?? findTaskInCaches(qc, id)
   const items = filterJumpBackItems(
     selection.data?.jumpBack,
-    (id) => qc.getQueryData<Task>(taskKeys.one(id)) ?? findTaskInCaches(qc, id),
+    lookup,
     today,
     horizonDays,
   )
-  return visibleJumpBack(items, selection.data?.selectedTaskId, onPageIds)
+  // Freshest timer per item for the "spent" chip (cached task wins).
+  return visibleJumpBack(items, selection.data?.selectedTaskId, onPageIds).map(
+    (i) => ({ ...i, ...jumpBackTimer(i, lookup(i.id)) }),
+  )
 }
 
 type UnselectCtx = {

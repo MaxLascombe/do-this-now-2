@@ -582,7 +582,7 @@ function TasksList() {
                 <div ref={setRef(t.id) as never}>
                   <TaskRow
                     task={t}
-                    showTimeSpent={sort === 'TIME'}
+                    emphasizeTimeSpent={sort === 'TIME'}
                     selected={i === selectedTask}
                     onClick={() => setSelectedTask(i)}
                     onMouseEnter={() => prefetchTask(t.id)}
