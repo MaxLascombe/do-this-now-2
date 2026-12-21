@@ -1,5 +1,11 @@
 import type { Task } from './types'
 
+// The two columns a timer's value is computed from.
+export type TimerFields = Pick<
+  Task,
+  'timerStartedAt' | 'timerAccumulatedSeconds'
+>
+
 // Round at the API boundary so EMA decimals don't leak to the UI / aggregates; DB keeps full precision for internal math.
 export function ceilTaskTime<T extends Pick<Task, 'timeFrame'>>(task: T): T {
   return { ...task, timeFrame: Math.ceil(task.timeFrame) }
@@ -29,7 +35,7 @@ function toDateOrNull(value: Date | string | null | undefined): Date | null {
 // web/src/server/lib/timer.ts.currentTimerSeconds — the same formula
 // must run on both sides so client and server agree on the value at the
 // moment Done is clicked.
-export function currentTimerSeconds(task: Task, now: Date): number {
+export function currentTimerSeconds(task: TimerFields, now: Date): number {
   const started = toDateOrNull(task.timerStartedAt)
   if (started) {
     const elapsed = (now.getTime() - started.getTime()) / 1000
@@ -154,9 +160,9 @@ export function confirmMessage(
   return `Timer is at ${actualMin} min — ${direction} the ${plannedMin} min estimate. Count this time toward the estimate?`
 }
 
-// Coarse "time spent" label for list rows (the Tasks page's By time spent
-// view): minutes, never seconds, so a row read once doesn't look frozen
-// next to a ticking timer. 0 → '' (rows show no chip).
+// Coarse "time spent" label for the small task cards (Top Tasks, Jump Back
+// In, the Tasks list): minutes, never seconds, so a row read once doesn't
+// look frozen next to a ticking timer. 0 → '' (cards show no chip).
 export function formatTimeSpent(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds))
   if (s === 0) return ''
@@ -166,4 +172,23 @@ export function formatTimeSpent(seconds: number): string {
   const h = Math.floor(m / 60)
   const rest = m % 60
   return `${h}h${rest > 0 ? (rest < 10 ? '0' : '') + rest : ''} spent`
+}
+
+// The card chip for a task: its timer value right now, '' when untouched.
+export function taskTimeSpentLabel(task: TimerFields, now: Date): string {
+  return formatTimeSpent(currentTimerSeconds(task, now))
+}
+
+// Milliseconds until a running task's time-spent label next changes: the
+// next whole minute of timer value (or the first second, while still at 0s,
+// when the chip appears as "<1m spent"). null when the timer is paused —
+// the label is then static and nothing needs to tick.
+export function msUntilTimeSpentChange(
+  task: TimerFields,
+  now: Date,
+): number | null {
+  if (!task.timerStartedAt) return null
+  const elapsedMs = currentTimerSeconds(task, now) * 1000
+  const step = elapsedMs < 1000 ? 1000 : 60_000
+  return step - (elapsedMs % step)
 }

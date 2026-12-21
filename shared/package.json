@@ -29,6 +29,7 @@
     "./undo": "./src/undo.ts",
     "./queries": "./src/queries.ts",
     "./timer-utils": "./src/timer-utils.ts",
+    "./use-time-spent": "./src/use-time-spent.ts",
     "./between": "./src/between.ts",
     "./jump-back": "./src/jump-back.ts",
     "./session-recovery": "./src/session-recovery.ts",

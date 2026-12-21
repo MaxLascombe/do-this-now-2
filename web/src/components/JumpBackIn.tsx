@@ -3,9 +3,11 @@ import {
   usePrefetchTask,
   useTaskTimer,
 } from '@dtn/shared/queries'
+import { useTimeSpentLabel } from '@dtn/shared/use-time-spent'
 import { Play } from 'lucide-react'
 
 import useKeyAction from '../hooks/useKeyAction'
+import type { TimerFields } from '@dtn/shared/timer-utils'
 
 // Numbering continues past the Top Tasks' 1–3, so the panel reads 4, 5, 6 —
 // and those keys resume the task straight away, on Home in either view.
@@ -23,8 +25,7 @@ export function JumpBackIn({
   const items = useJumpBack(onPageIds)
   const timer = useTaskTimer()
   const prefetchTask = usePrefetchTask()
-  const resume = (id: string) =>
-    timer.mutate({ id, action: { kind: 'start' } })
+  const resume = (id: string) => timer.mutate({ id, action: { kind: 'start' } })
 
   useKeyAction(
     items.map((t, i) => ({
@@ -66,6 +67,7 @@ export function JumpBackIn({
                 <span className="min-w-0 flex-1 truncate text-left text-zinc-200">
                   {t.title}
                 </span>
+                <TimeSpent task={t} />
                 <Play
                   aria-hidden
                   className="h-3.5 w-3.5 shrink-0 text-zinc-500 transition-colors group-hover:text-emerald-400"
@@ -76,5 +78,17 @@ export function JumpBackIn({
         </ul>
       </div>
     </section>
+  )
+}
+
+// The same coarse "1h05 spent" chip as the task rows, kept small so the
+// title keeps the room; absent for an untouched task.
+function TimeSpent({ task }: { task: TimerFields }) {
+  const label = useTimeSpentLabel(task)
+  if (!label) return null
+  return (
+    <span className="shrink-0 text-[10px] tabular-nums text-zinc-500">
+      {label}
+    </span>
   )
 }

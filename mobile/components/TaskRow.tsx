@@ -16,7 +16,7 @@ import {
 } from '@dtn/shared/format'
 import { newSafeDate } from '@dtn/shared/helpers'
 import { minutesToHours } from '@dtn/shared/time'
-import { currentTimerSeconds, formatTimeSpent } from '@dtn/shared/timer-utils'
+import { useTimeSpentLabel } from '@dtn/shared/use-time-spent'
 import { type Task } from '@dtn/shared/types'
 
 import { PulseDot } from './PulseDot'
@@ -191,11 +191,12 @@ export function TaskRow({
   actions,
   onPress,
   containerStyle,
-  showTimeSpent = false,
+  emphasizeTimeSpent = false,
 }: {
   task: Task
-  // Tasks page "By time spent": print the timer value as a leading chip.
-  showTimeSpent?: boolean
+  // Tasks page "By time spent": the time-spent chip (always shown when the
+  // timer is non-zero) is the sort key, so it reads brighter.
+  emphasizeTimeSpent?: boolean
   rank?: number
   // Home's top-three (phones are all small screens): centered action pills.
   centerActions?: boolean
@@ -215,9 +216,8 @@ export function TaskRow({
     task.rolling ?? false,
   )
   const snoozeLabel = formatSnoozeCount(task.snoozeCount)
-  const timeSpentLabel = showTimeSpent
-    ? formatTimeSpent(currentTimerSeconds(task, new Date()))
-    : ''
+  // The timer's value, coarse ("1h05 spent"); '' for an untouched task.
+  const timeSpentLabel = useTimeSpentLabel(task)
   const isOverdue = (() => {
     try {
       const today = new Date()
@@ -321,7 +321,9 @@ export function TaskRow({
             }}
           >
             {timeSpentLabel ? (
-              <Meta color="#d4d4d8">{timeSpentLabel}</Meta>
+              <Meta color={emphasizeTimeSpent ? '#d4d4d8' : undefined}>
+                {timeSpentLabel}
+              </Meta>
             ) : null}
             {dueLabel ? (
               <Meta color={isOverdue ? OVERDUE : undefined}>{dueLabel}</Meta>

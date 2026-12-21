@@ -1,4 +1,6 @@
 import { useJumpBack, useTaskTimer } from '@dtn/shared/queries'
+import { useTimeSpentLabel } from '@dtn/shared/use-time-spent'
+import type { TimerFields } from '@dtn/shared/timer-utils'
 import { Pressable, Text, View } from 'react-native'
 
 import { PlayIcon } from './icons'
@@ -75,11 +77,31 @@ export function JumpBackIn({
               >
                 {t.title}
               </Text>
+              <TimeSpent task={t} />
               <PlayIcon color="#71717a" size={14} />
             </Pressable>
           ))}
         </View>
       </View>
     </View>
+  )
+}
+
+// Port of web's Jump Back In chip: the rows' coarse "1h05 spent", small so
+// the title keeps the room (web 10px, one step larger here per ADR-0005).
+function TimeSpent({ task }: { task: TimerFields }) {
+  const label = useTimeSpentLabel(task)
+  if (!label) return null
+  return (
+    <Text
+      style={{
+        fontFamily: 'JetBrainsMono_400Regular',
+        fontSize: 11,
+        color: '#71717a',
+        fontVariant: ['tabular-nums'],
+      }}
+    >
+      {label}
+    </Text>
   )
 }

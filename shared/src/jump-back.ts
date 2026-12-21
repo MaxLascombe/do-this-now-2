@@ -10,7 +10,44 @@ export const JUMP_BACK_DEPTH = 10
 // How many the panel shows.
 export const JUMP_BACK_SHOWN = 3
 
-export type JumpBackItem = { id: string; emoji: string; title: string }
+export type JumpBackItem = {
+  id: string
+  emoji: string
+  title: string
+  // The task's timer, for the panel's "1h05 spent" chip. Optional: a cache
+  // persisted before these fields existed lacks them (→ no chip).
+  timerAccumulatedSeconds?: number
+  timerStartedAt?: Date | null
+}
+
+export function toJumpBackItem(t: Task): JumpBackItem {
+  return {
+    id: t.id,
+    emoji: t.emoji,
+    title: t.title,
+    timerAccumulatedSeconds: t.timerAccumulatedSeconds,
+    timerStartedAt: t.timerStartedAt,
+  }
+}
+
+// The item's timer as the chip reads it, preferring the client's cached task
+// (kept current by timer mutations and live sync) over the selection read,
+// which only refreshes with the selection.
+export function jumpBackTimer(
+  item: JumpBackItem,
+  cached?: Pick<Task, 'timerStartedAt' | 'timerAccumulatedSeconds'>,
+): Pick<Task, 'timerStartedAt' | 'timerAccumulatedSeconds'> {
+  if (cached) {
+    return {
+      timerStartedAt: cached.timerStartedAt,
+      timerAccumulatedSeconds: cached.timerAccumulatedSeconds,
+    }
+  }
+  return {
+    timerStartedAt: item.timerStartedAt ?? null,
+    timerAccumulatedSeconds: item.timerAccumulatedSeconds ?? 0,
+  }
+}
 
 // Selecting a task moves it to the head of the list.
 export function pushRecent(ids: readonly string[], id: string): string[] {
@@ -46,7 +83,7 @@ export function resolveJumpBack(
   return ids.flatMap((id) => {
     const t = byId.get(id)
     if (!t || !isVisibleInTopTasks(t, today, horizonDays, now)) return []
-    return [{ id: t.id, emoji: t.emoji, title: t.title }]
+    return [toJumpBackItem(t)]
   })
 }
 
