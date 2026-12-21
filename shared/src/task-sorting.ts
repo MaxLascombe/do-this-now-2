@@ -209,3 +209,58 @@ export const sortTasks = (
     return 0
   })
 }
+
+// ── Tasks page sort modes ──────────────────────────────────────────────
+// The Tasks page offers three orderings. Labels live here so web and
+// mobile print the same words (ADR-0005). Order is the menu order and the
+// order the web `o` shortcut cycles through.
+export type TaskSort = 'CHRON' | 'TOP' | 'TIME'
+
+export const TASK_SORTS: ReadonlyArray<{ key: TaskSort; label: string }> = [
+  { key: 'CHRON', label: 'By date' },
+  { key: 'TOP', label: 'By priority' },
+  { key: 'TIME', label: 'By time spent' },
+]
+
+export const DEFAULT_TASK_SORT: TaskSort = 'CHRON'
+
+export const taskSortLabel = (s: TaskSort): string =>
+  TASK_SORTS.find((o) => o.key === s)?.label ?? TASK_SORTS[0].label
+
+// The persisted choice ('dtn.tasks.sort') comes back from storage as
+// whatever was written — 'CHRON'/'TOP' from before TIME existed, or junk.
+// Known values pass through; anything else falls back to the default.
+export const parseTaskSort = (raw: unknown): TaskSort =>
+  TASK_SORTS.some((o) => o.key === raw) ? (raw as TaskSort) : DEFAULT_TASK_SORT
+
+// Next mode in menu order, wrapping — the web `o` shortcut.
+export const nextTaskSort = (s: TaskSort): TaskSort => {
+  const i = TASK_SORTS.findIndex((o) => o.key === s)
+  return TASK_SORTS[(i + 1) % TASK_SORTS.length].key
+}
+
+// "By time spent": the task's current Timer value — banked
+// timerAccumulatedSeconds plus the live run when its timer is running
+// (currentTimerSeconds, the same figure the Focus View shows). A Child's
+// time is banked on its Keeper, so a Child reads as its own (usually zero)
+// timer and the Keeper carries the time.
+//
+// Highest first. Ties (including every untouched task at zero, which all
+// sink to the bottom) fall back to due date, then title, so the order is
+// stable and the zero-time tail reads like the date view.
+export const compareByTimeSpent =
+  (now: Date) =>
+  (a: Task, b: Task): number => {
+    const diff = currentTimerSeconds(b, now) - currentTimerSeconds(a, now)
+    if (diff !== 0) return diff
+    const due = newSafeDate(a.due).getTime() - newSafeDate(b.due).getTime()
+    if (due !== 0) return due
+    return a.title.localeCompare(b.title) || a.id.localeCompare(b.id)
+  }
+
+export const sortByTimeSpent = (
+  tasks: Task[],
+  now: Date = new Date(),
+): void => {
+  tasks.sort(compareByTimeSpent(now))
+}

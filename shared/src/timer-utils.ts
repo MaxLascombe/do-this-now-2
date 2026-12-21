@@ -153,3 +153,17 @@ export function confirmMessage(
   const direction = kind === 'over' ? 'over 1.5×' : 'under 50% of'
   return `Timer is at ${actualMin} min — ${direction} the ${plannedMin} min estimate. Count this time toward the estimate?`
 }
+
+// Coarse "time spent" label for list rows (the Tasks page's By time spent
+// view): minutes, never seconds, so a row read once doesn't look frozen
+// next to a ticking timer. 0 → '' (rows show no chip).
+export function formatTimeSpent(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds))
+  if (s === 0) return ''
+  const m = Math.floor(s / 60)
+  if (m === 0) return '<1m spent'
+  if (m < 60) return `${m}m spent`
+  const h = Math.floor(m / 60)
+  const rest = m % 60
+  return `${h}h${rest > 0 ? (rest < 10 ? '0' : '') + rest : ''} spent`
+}

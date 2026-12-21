@@ -15,15 +15,25 @@ import {
 } from '@dtn/shared/queries'
 import { dueTodayInput, isDueToday } from '@dtn/shared/task-input'
 import { useUndo } from '@dtn/shared/undo'
-import { isSnoozed, sortTasks } from '@dtn/shared/task-sorting'
+import {
+  DEFAULT_TASK_SORT,
+  TASK_SORTS,
+  isSnoozed,
+  nextTaskSort,
+  parseTaskSort,
+  sortByTimeSpent,
+  sortTasks,
+  taskSortLabel,
+} from '@dtn/shared/task-sorting'
 import { willAdvanceSubtask } from '@dtn/shared/task-transitions'
 import {
   completionConfirmKind,
+  currentTimerSeconds,
   isCompletionGated,
 } from '@dtn/shared/timer-utils'
 
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { Play, Search, Sun } from 'lucide-react'
+import { Check, ChevronDown, Play, Search, Sun } from 'lucide-react'
 import {
   Fragment,
   useCallback,
@@ -47,7 +57,9 @@ import { TopBar } from '../components/TopBar'
 import useKeyAction from '../hooks/useKeyAction'
 import { usePersistedState } from '../hooks/usePersistedState'
 import { SHORTCUTS as S, bind } from '../lib/shortcuts'
+import type { TaskSort } from '@dtn/shared/task-sorting'
 import type { Task } from '@dtn/shared/types'
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { KeyAction } from '../hooks/useKeyAction'
 
 export const Route = createFileRoute('/tasks/')({
@@ -60,10 +72,14 @@ const OVERDUE = '#fb7185'
 function TasksList() {
   const navigate = useNavigate()
   const [selectedTask, setSelectedTask] = useState(0)
-  const [sort, setSort] = usePersistedState<'CHRON' | 'TOP'>(
+  // Stored values predate TIME ('CHRON' / 'TOP') or may be junk — parse on
+  // read so an unknown value falls back to By date instead of a blank list.
+  const [storedSort, setSort] = usePersistedState<TaskSort>(
     'dtn.tasks.sort',
-    'CHRON',
+    DEFAULT_TASK_SORT,
   )
+  const sort = parseTaskSort(storedSort)
+  const cycleSort = () => setSort((s) => nextTaskSort(parseTaskSort(s)))
   const [query, setQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const taskElems = useRef<Array<HTMLElement>>([])
@@ -75,18 +91,22 @@ function TasksList() {
     if (searchOpen) searchRef.current?.focus()
   }, [searchOpen])
 
-  const allTasks = useAllTasks({ enabled: sort === 'CHRON' })
+  // By date and By time spent both order the full list; By priority uses
+  // the server's Top Tasks window.
+  const allTasks = useAllTasks({ enabled: sort !== 'TOP' })
   const topTasks = useTopTasks({ enabled: sort === 'TOP' })
 
   const data = allTasks.data ?? []
   const dataTop = topTasks.data ?? []
 
   const tasks = useMemo(() => {
-    const arr = sort === 'CHRON' ? [...data] : [...dataTop]
+    const arr = sort === 'TOP' ? [...dataTop] : [...data]
     if (sort === 'CHRON') {
       arr.sort(
         (a, b) => newSafeDate(a.due).getTime() - newSafeDate(b.due).getTime(),
       )
+    } else if (sort === 'TIME') {
+      sortByTimeSpent(arr, new Date())
     } else {
       sortTasks(arr, startOfToday())
     }
@@ -308,7 +328,7 @@ function TasksList() {
     bind(S.newTask, () => navigate({ to: '/new-task' })),
     bind(S.history, () => navigate({ to: '/history' })),
     bind(S.stats, () => navigate({ to: '/stats' })),
-    bind(S.sort, () => setSort((s) => (s === 'CHRON' ? 'TOP' : 'CHRON'))),
+    bind(S.sort, cycleSort),
     bind(S.edit, editAction),
     bind(S.select, selectAction),
     bind(S.snooze, snoozeAction),
@@ -359,6 +379,15 @@ function TasksList() {
     [sort, tasks],
   )
 
+  // By time spent: untouched tasks sink to the bottom under their own label.
+  const firstUntimedTask = useMemo(
+    () =>
+      sort === 'TIME'
+        ? tasks.findIndex((task) => currentTimerSeconds(task, new Date()) === 0)
+        : -1,
+    [sort, tasks],
+  )
+
   const eyebrow = useMemo(() => tasksListEyebrow(tasks), [tasks])
 
   const setRef = useCallback(
@@ -369,10 +398,8 @@ function TasksList() {
     [indexOf],
   )
 
-  const isFetching =
-    (sort === 'CHRON' && allTasks.isFetching) ||
-    (sort === 'TOP' && topTasks.isFetching)
-  const activeQuery = sort === 'CHRON' ? allTasks : topTasks
+  const activeQuery = sort === 'TOP' ? topTasks : allTasks
+  const isFetching = activeQuery.isFetching
 
   const [sheetOpen, setSheetOpen] = useState(false)
 
@@ -389,10 +416,7 @@ function TasksList() {
         <PageHeading eyebrow={eyebrow}>All tasks</PageHeading>
         <div className="flex w-full items-center gap-2 md:w-auto">
           <div className="min-w-0 flex-1 md:flex-none">
-            <SortToggle
-              sort={sort}
-              onToggle={() => setSort((s) => (s === 'CHRON' ? 'TOP' : 'CHRON'))}
-            />
+            <SortMenu sort={sort} onChange={setSort} />
           </div>
           <button
             type="button"
@@ -552,9 +576,13 @@ function TasksList() {
                   <Separator label="Due after today" />
                 )}
                 {i === firstSnoozedTask && <Separator label="Snoozed" />}
+                {i === firstUntimedTask && i > 0 && (
+                  <Separator label="No time yet" />
+                )}
                 <div ref={setRef(t.id) as never}>
                   <TaskRow
                     task={t}
+                    showTimeSpent={sort === 'TIME'}
                     selected={i === selectedTask}
                     onClick={() => setSelectedTask(i)}
                     onMouseEnter={() => prefetchTask(t.id)}
@@ -605,47 +633,143 @@ function TasksList() {
   )
 }
 
-const SortToggle = ({
+// Three orderings no longer fit a flip toggle: a compact menu button in the
+// same pill style. Its `o` chip is the sort shortcut's one home (ADR-0003);
+// `o` cycles date → priority → time spent without opening the menu.
+const SortMenu = ({
   sort,
-  onToggle,
+  onChange,
 }: {
-  sort: 'CHRON' | 'TOP'
-  onToggle: () => void
-}) => (
-  <div className="flex w-full items-center rounded-full border border-zinc-800 bg-zinc-900/60 p-1 font-mono text-sm md:inline-flex md:w-auto">
-    <SortPill label="By date" active={sort === 'CHRON'} onClick={onToggle} />
-    <SortPill label="By priority" active={sort === 'TOP'} onClick={onToggle} />
-  </div>
-)
+  sort: TaskSort
+  onChange: (s: TaskSort) => void
+}) => {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([])
 
-const SortPill = ({
-  label,
-  active,
-  onClick,
-}: {
-  label: string
-  active: boolean
-  onClick: () => void
-}) => (
-  <button
-    type="button"
-    onClick={onClick}
-    aria-pressed={active}
-    className={
-      'flex flex-1 items-center justify-center gap-2 rounded-full px-3 py-1.5 transition-colors md:flex-none ' +
-      (active
-        ? 'bg-zinc-50 text-zinc-900'
-        : 'text-zinc-400 hover:text-zinc-100')
+  const close = (refocus: boolean) => {
+    setOpen(false)
+    if (refocus) triggerRef.current?.focus()
+  }
+
+  // Opening moves focus onto the current choice so ↑↓ / ↵ work at once.
+  useEffect(() => {
+    if (!open) return
+    const i = TASK_SORTS.findIndex((o) => o.key === sort)
+    itemRefs.current[Math.max(0, i)]?.focus()
+    const onPointerDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
     }
-  >
-    <span>{label}</span>
-    {!active && (
-      <kbd className="rounded border border-zinc-800 bg-zinc-900 px-1 py-0.5 text-[10px] font-bold text-zinc-300">
-        o
-      </kbd>
-    )}
-  </button>
-)
+    // Capture Escape so it closes the menu rather than firing the page's
+    // Esc → Home shortcut.
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      close(true)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown, true)
+    }
+  }, [open])
+
+  // While open, the menu owns the keyboard: arrows move between choices and
+  // ↵/Space pick one, without reaching the page's list shortcuts.
+  const onMenuKeyDown = (e: ReactKeyboardEvent) => {
+    if (!open || e.key === 'Tab') return
+    e.stopPropagation()
+    const items = itemRefs.current.filter(Boolean) as Array<HTMLButtonElement>
+    const at = items.indexOf(document.activeElement as HTMLButtonElement)
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      const step = e.key === 'ArrowDown' ? 1 : -1
+      items[(at + step + items.length) % items.length]?.focus()
+    }
+  }
+
+  return (
+    <div
+      ref={ref}
+      className="relative w-full md:w-auto"
+      onKeyDown={onMenuKeyDown}
+    >
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Sort: ${taskSortLabel(sort)}`}
+        className={
+          'flex w-full items-center gap-2 rounded-full border bg-zinc-900/60 px-4 py-2.5 font-mono text-sm transition-colors md:w-auto ' +
+          (open
+            ? 'border-zinc-600 text-zinc-100'
+            : 'border-zinc-800 text-zinc-100 hover:border-zinc-600')
+        }
+      >
+        <span className="text-zinc-500">Sort</span>
+        <span className="flex-1 text-left md:flex-none">
+          {taskSortLabel(sort)}
+        </span>
+        <ChevronDown
+          aria-hidden="true"
+          strokeWidth={1.5}
+          className={
+            'h-4 w-4 text-zinc-400 transition-transform ' +
+            (open ? 'rotate-180' : '')
+          }
+        />
+        <kbd className="hidden rounded border border-zinc-800 bg-zinc-900 px-1 py-0.5 text-[10px] font-bold text-zinc-300 md:inline">
+          {S.sort.display}
+        </kbd>
+      </button>
+      {open && (
+        <div
+          role="menu"
+          aria-label="Sort tasks"
+          className="absolute right-0 left-0 z-20 mt-1 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 py-1 shadow-xl shadow-black/60 md:left-auto md:min-w-[12rem]"
+        >
+          {TASK_SORTS.map((o, i) => {
+            const active = o.key === sort
+            return (
+              <button
+                key={o.key}
+                ref={(el) => {
+                  itemRefs.current[i] = el
+                }}
+                type="button"
+                role="menuitemradio"
+                aria-checked={active}
+                onClick={() => {
+                  onChange(o.key)
+                  close(true)
+                }}
+                className={
+                  'flex w-full items-center gap-2 px-3 py-2 text-left font-mono text-sm transition-colors outline-none hover:bg-zinc-900 focus-visible:bg-zinc-900 ' +
+                  (active
+                    ? 'text-zinc-100'
+                    : 'text-zinc-400 hover:text-zinc-100')
+                }
+              >
+                <span className="flex-1">{o.label}</span>
+                {active && (
+                  <Check
+                    aria-hidden="true"
+                    strokeWidth={1.5}
+                    className="h-4 w-4"
+                  />
+                )}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
 
 const Separator = ({ label }: { label: string }) => (
   <div className="mt-3 mb-1 flex items-baseline gap-3">

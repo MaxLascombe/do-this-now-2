@@ -13,21 +13,34 @@ import {
 } from '@dtn/shared/queries'
 import { dueTodayInput, isDueToday } from '@dtn/shared/task-input'
 import { useUndo } from '@dtn/shared/undo'
-import { isSnoozed, sortTasks } from '@dtn/shared/task-sorting'
+import {
+  DEFAULT_TASK_SORT,
+  TASK_SORTS,
+  isSnoozed,
+  parseTaskSort,
+  sortByTimeSpent,
+  sortTasks,
+  taskSortLabel,
+  type TaskSort,
+} from '@dtn/shared/task-sorting'
 import { willAdvanceSubtask } from '@dtn/shared/task-transitions'
 import {
   completionConfirmKind,
   confirmMessage,
+  currentTimerSeconds,
   isCompletionGated,
 } from '@dtn/shared/timer-utils'
 import type { Task } from '@dtn/shared/types'
 import { Stack, useRouter } from 'expo-router'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import {
   Alert,
+  Dimensions,
+  Modal,
   Pressable,
   RefreshControl,
   SectionList,
+  StyleSheet,
   Text,
   TextInput,
   View,
@@ -38,13 +51,18 @@ import { ErrorState } from '../../components/ErrorState'
 import { Loading } from '../../components/Loading'
 import { TaskListSkeleton } from '../../components/Skeleton'
 import { PageHeading } from '../../components/PageHeading'
-import { PlayIcon, SearchIcon, SunIcon, ZzIcon } from '../../components/icons'
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  PlayIcon,
+  SearchIcon,
+  SunIcon,
+  ZzIcon,
+} from '../../components/icons'
 import { RowAction, RowMenu, TaskRow } from '../../components/TaskRow'
 import { useToast } from '../../components/ToastProvider'
 import { usePersistedState } from '../../hooks/usePersistedState'
 import { usePullRefresh } from '../../hooks/usePullRefresh'
-
-type Sort = 'CHRON' | 'TOP'
 
 type Group = {
   key: string
@@ -61,11 +79,19 @@ const OVERDUE = '#fb7185'
 
 export default function TasksList() {
   const router = useRouter()
-  const [sort, setSort] = usePersistedState<Sort>('dtn.tasks.sort', 'CHRON')
+  // Stored values predate TIME ('CHRON' / 'TOP') or may be junk — parse on
+  // read so an unknown value falls back to By date (mirrors web).
+  const [storedSort, setSort] = usePersistedState<TaskSort>(
+    'dtn.tasks.sort',
+    DEFAULT_TASK_SORT,
+  )
+  const sort = parseTaskSort(storedSort)
   const [query, setQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
 
-  const allTasks = useAllTasks({ enabled: sort === 'CHRON' })
+  // By date and By time spent both order the full list; By priority uses
+  // the server's Top Tasks window.
+  const allTasks = useAllTasks({ enabled: sort !== 'TOP' })
   const topTasks = useTopTasks({ enabled: sort === 'TOP' })
 
   const doneMutation = useCompleteTask()
@@ -77,7 +103,7 @@ export default function TasksList() {
   const updateMutation = useUpdateTask()
   const timer = useTaskTimer()
 
-  const allData = sort === 'CHRON' ? allTasks.data : topTasks.data
+  const allData = sort === 'TOP' ? topTasks.data : allTasks.data
   const onComplete = useCallback(
     (id: string) => {
       const t = (allData ?? []).find((x) => x.id === id)
@@ -181,7 +207,7 @@ export default function TasksList() {
   const sections: Group[] = useMemo(() => {
     const today0 = startOfToday()
     let tasks =
-      sort === 'CHRON' ? [...(allTasks.data ?? [])] : [...(topTasks.data ?? [])]
+      sort === 'TOP' ? [...(topTasks.data ?? [])] : [...(allTasks.data ?? [])]
     const q = query.trim().toLowerCase()
     if (q)
       tasks = tasks.filter(
@@ -209,6 +235,29 @@ export default function TasksList() {
         key,
         ...dueGroupLabel(key),
         data: groups[key],
+      }))
+    }
+
+    // By time spent: one flat list, highest timer first; untouched tasks
+    // sink to the bottom under web's "No time yet" separator.
+    if (sort === 'TIME') {
+      const now = new Date()
+      sortByTimeSpent(tasks, now)
+      const cut = tasks.findIndex((t) => currentTimerSeconds(t, now) === 0)
+      const runs: Array<[number, number, string]> =
+        cut > 0
+          ? [
+              [0, cut, ''],
+              [cut, tasks.length, 'No time yet'],
+            ]
+          : [[0, tasks.length, '']]
+      return runs.map(([s, e, label]) => ({
+        key: `time-${s}`,
+        label,
+        eyebrow: '',
+        overdueSuffix: null,
+        separator: true,
+        data: tasks.slice(s, e),
       }))
     }
 
@@ -278,6 +327,7 @@ export default function TasksList() {
         <View style={{ marginBottom: 6, paddingHorizontal: 20 }}>
           <TaskRow
             task={item}
+            showTimeSpent={sort === 'TIME'}
             actions={
               <>
                 <RowAction
@@ -330,7 +380,7 @@ export default function TasksList() {
         </View>
       )
     },
-    [onStart, onComplete, onSnooze, onWake, onDueToday, onDelete, router],
+    [sort, onStart, onComplete, onSnooze, onWake, onDueToday, onDelete, router],
   )
 
   const renderSectionHeader = useCallback(
@@ -338,7 +388,7 @@ export default function TasksList() {
     [],
   )
 
-  const activeQuery = sort === 'CHRON' ? allTasks : topTasks
+  const activeQuery = sort === 'TOP' ? topTasks : allTasks
   const { refreshing, onRefresh } = usePullRefresh(activeQuery.refetch)
 
   return (
@@ -348,7 +398,7 @@ export default function TasksList() {
       <View style={{ paddingHorizontal: 20, paddingBottom: 12, gap: 10 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ flex: 1 }}>
-            <SortToggle value={sort} onChange={setSort} />
+            <SortMenu value={sort} onChange={setSort} />
           </View>
           <Pressable
             onPress={() => {
@@ -475,57 +525,135 @@ export default function TasksList() {
   )
 }
 
-function SortToggle({
+// Mirrors web's SortMenu: a pill button showing the current order that opens
+// an anchored menu of the three choices (same pattern as the row ⋯ menu).
+function SortMenu({
   value,
   onChange,
 }: {
-  value: Sort
-  onChange: (s: Sort) => void
+  value: TaskSort
+  onChange: (s: TaskSort) => void
 }) {
-  const options: { key: Sort; label: string }[] = [
-    { key: 'CHRON', label: 'By date' },
-    { key: 'TOP', label: 'By priority' },
-  ]
+  const [open, setOpen] = useState(false)
+  const [anchor, setAnchor] = useState({ top: 0, left: 0, width: 0 })
+  const btnRef = useRef<View>(null)
+
+  const show = () => {
+    btnRef.current?.measureInWindow((x, y, w, h) => {
+      setAnchor({
+        top: y + h + 4,
+        left: Math.max(8, x),
+        width: Math.min(w, Dimensions.get('window').width - 16),
+      })
+      setOpen(true)
+    })
+  }
+
   return (
-    <View
-      style={{
-        flexDirection: 'row',
-        borderWidth: 1,
-        borderColor: '#27272a',
-        backgroundColor: 'rgba(24,24,27,0.6)',
-        padding: 4,
-        borderRadius: 999,
-      }}
-    >
-      {options.map((o) => {
-        const active = value === o.key
-        return (
-          <Pressable
-            key={o.key}
-            onPress={() => onChange(o.key)}
-            accessibilityRole="button"
-            accessibilityState={{ selected: active }}
-            style={{
-              flex: 1,
-              alignItems: 'center',
-              paddingVertical: 8,
-              borderRadius: 999,
-              backgroundColor: active ? '#fafafa' : 'transparent',
-            }}
-          >
-            <Text
-              style={{
-                fontFamily: 'JetBrainsMono_400Regular',
-                fontSize: 14,
-                color: active ? '#0a0a0a' : '#a1a1aa',
-              }}
-            >
-              {o.label}
-            </Text>
-          </Pressable>
-        )
-      })}
-    </View>
+    <>
+      <Pressable
+        ref={btnRef}
+        onPress={show}
+        accessibilityRole="button"
+        accessibilityLabel={`Sort: ${taskSortLabel(value)}`}
+        accessibilityState={{ expanded: open }}
+        style={({ pressed }) => ({
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 8,
+          borderWidth: 1,
+          borderColor: open ? '#52525b' : '#27272a',
+          backgroundColor: pressed
+            ? 'rgba(39,39,42,0.6)'
+            : 'rgba(24,24,27,0.6)',
+          borderRadius: 999,
+          paddingHorizontal: 16,
+          paddingVertical: 11,
+        })}
+      >
+        <Text
+          style={{
+            fontFamily: 'JetBrainsMono_400Regular',
+            fontSize: 14,
+            color: '#71717a',
+          }}
+        >
+          Sort
+        </Text>
+        <Text
+          numberOfLines={1}
+          style={{
+            flex: 1,
+            fontFamily: 'JetBrainsMono_400Regular',
+            fontSize: 14,
+            color: '#f4f4f5',
+          }}
+        >
+          {taskSortLabel(value)}
+        </Text>
+        <ChevronDownIcon color="#a1a1aa" size={16} />
+      </Pressable>
+      <Modal
+        visible={open}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setOpen(false)}
+      >
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => setOpen(false)}
+        />
+        <View
+          accessibilityRole="menu"
+          style={{
+            position: 'absolute',
+            top: anchor.top,
+            left: anchor.left,
+            width: anchor.width,
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: '#27272a',
+            backgroundColor: '#09090b',
+            paddingVertical: 4,
+            overflow: 'hidden',
+          }}
+        >
+          {TASK_SORTS.map((o) => {
+            const active = o.key === value
+            return (
+              <Pressable
+                key={o.key}
+                onPress={() => {
+                  setOpen(false)
+                  onChange(o.key)
+                }}
+                accessibilityRole="menuitem"
+                accessibilityState={{ checked: active }}
+                style={({ pressed }) => ({
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  backgroundColor: pressed ? '#18181b' : 'transparent',
+                })}
+              >
+                <Text
+                  style={{
+                    flex: 1,
+                    fontFamily: 'JetBrainsMono_400Regular',
+                    fontSize: 14,
+                    color: active ? '#f4f4f5' : '#a1a1aa',
+                  }}
+                >
+                  {o.label}
+                </Text>
+                {active && <CheckIcon size={16} />}
+              </Pressable>
+            )
+          })}
+        </View>
+      </Modal>
+    </>
   )
 }
 
