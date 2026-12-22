@@ -33,6 +33,7 @@
     "./between": "./src/between.ts",
     "./jump-back": "./src/jump-back.ts",
     "./session-recovery": "./src/session-recovery.ts",
+    "./token-cache": "./src/token-cache.ts",
     "./boot": "./src/boot.ts"
   },
   "dependencies": {
