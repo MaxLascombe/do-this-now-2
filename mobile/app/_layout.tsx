@@ -32,6 +32,7 @@ import {
 } from '../lib/api-client'
 import { NotificationPlanner } from '../components/NotificationPlanner'
 import { useLockScreenSync } from '../lib/lockscreen'
+import { withTimeout } from '@dtn/shared/boot'
 import { recoverSession } from '@dtn/shared/session-recovery'
 import { tokenCache } from '../lib/token-cache'
 
@@ -60,6 +61,7 @@ function LockScreenSync() {
 // every return to the foreground — so a stale "signed out" view heals by
 // itself instead of needing a quit-and-reopen.
 const DEFINITIVE_AUTH_FAILURES = 3
+const RECOVERY_ATTEMPT_TIMEOUT_MS = 10_000
 
 function SignedOutOverlay() {
   const { isLoaded, isSignedIn } = useAuth()
@@ -87,7 +89,16 @@ function SignedOutOverlay() {
       if (cancelled || inFlight) return
       inFlight = true
       try {
-        await recoverSession(clerk)
+        // A request iOS froze mid-flight (the app was suspended in the
+        // background) can hang for minutes; without a cap, inFlight would
+        // swallow the foreground retry below and leave the login screen up.
+        // Timing out only frees the slot for the next try — it never shows
+        // the login screen (ADR-0007).
+        await withTimeout(
+          recoverSession(clerk),
+          RECOVERY_ATTEMPT_TIMEOUT_MS,
+          () => new Error('session recovery timed out'),
+        )
       } catch {
         // retry below
       } finally {
