@@ -227,8 +227,9 @@ export const userState = pgTable('user_state', {
   }),
   // Jump Back In: most recently Selected task ids, newest first (the current
   // Selected Task included at the head). Kept deeper than the three shown so a
-  // task that drops out (snoozed, deleted, completed) is backfilled by the next
-  // one down. No FK — reads filter to rows that still exist.
+  // task that drops out (completed, deleted) or is hidden (snoozed) is
+  // backfilled by the next one down. No FK — reads filter to rows that still
+  // exist.
   recentTaskIds: jsonb('recent_task_ids')
     .$type<string[]>()
     .notNull()

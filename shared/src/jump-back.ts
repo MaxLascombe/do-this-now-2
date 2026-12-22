@@ -5,7 +5,8 @@ import { isVisibleInTopTasks } from './task-sorting'
 import type { Task } from './types'
 
 // How many recent ids the server keeps. Deeper than what's shown so a task
-// that drops out (snoozed, deleted, completed) is backfilled by the next one.
+// that drops out (completed, deleted) or is hidden (snoozed, not yet Counting)
+// is backfilled by the next one.
 export const JUMP_BACK_DEPTH = 10
 // How many the panel shows.
 export const JUMP_BACK_SHOWN = 3

@@ -107,7 +107,7 @@ export async function completeTaskTx(
     // case it leaves the active list and should be deselected.
     if (isSnoozed(transition.nextTask)) {
       await clearSelectionIfTx(tx, userId, task.id, now)
-      await dropRecentTx(tx, userId, task.id)
+      // Stays in Jump Back In, hidden while snoozed (like a task snooze).
       await settleLeaveTx(tx, userId, task.id, leave, now)
     }
     return { advanced: false, historyId: null, left: false }
