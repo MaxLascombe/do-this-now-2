@@ -16,6 +16,7 @@ import {
 } from './timer'
 import type { TaskInput } from '@dtn/shared/task-input'
 import type { Task } from '@dtn/shared/schema'
+import type { Conn } from './timer-core'
 
 export {
   repeatOptionSchema,
@@ -68,16 +69,22 @@ async function countChildren(
   return rows.length
 }
 
-export async function listTasks(userId: string): Promise<Array<Task>> {
-  const rows = await db.select().from(tasks).where(eq(tasks.userId, userId))
+// `conn` lets a transaction read its own uncommitted writes (the auto-flow
+// ranks the Top Tasks inside the Done/Snooze transaction).
+export async function listTasks(
+  userId: string,
+  conn: Conn = db,
+): Promise<Array<Task>> {
+  const rows = await conn.select().from(tasks).where(eq(tasks.userId, userId))
   return rows.map(ceilTaskTime)
 }
 
 export async function listTopTasks(
   userId: string,
   tzOffsetMin: number,
+  conn: Conn = db,
 ): Promise<Array<Task>> {
-  const all = await listTasks(userId)
+  const all = await listTasks(userId, conn)
   const { todayDate } = getUserToday(tzOffsetMin)
   const { horizonDays } = await getUserSettings(userId)
   const visible = all.filter((t) => showsInTopTasks(t, todayDate, horizonDays))
@@ -96,7 +103,6 @@ export async function getTask(
     .limit(1)
   return rows[0] ? ceilTaskTime(rows[0]) : null
 }
-
 
 // Keep the Surface gate and its legacy canDoEarly shadow consistent no
 // matter which one the client sent (older clients send only canDoEarly).
