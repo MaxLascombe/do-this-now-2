@@ -2,7 +2,10 @@ import { and, eq } from 'drizzle-orm'
 
 import { getUserLocalNow, getUserToday } from '@dtn/shared/helpers'
 import { taskEvents, tasks } from '@dtn/shared/schema'
-import { normalizeRepeatMode } from '@dtn/shared/task-input'
+import {
+  normalizeRepeatExceptions,
+  normalizeRepeatMode,
+} from '@dtn/shared/task-input'
 import { showsInTopTasks, sortTasks } from '@dtn/shared/task-sorting'
 import { getUserSettings } from './settings'
 import { ceilTaskTime } from '@dtn/shared/timer-utils'
@@ -111,9 +114,9 @@ export async function createTask(
   rawInput: TaskInput,
 ): Promise<Task> {
   // A brand-new task has no children, so it can't be a Keeper yet.
-  const input = normalizeRepeatMode(normalizeSurface(rawInput), {
-    isKeeper: false,
-  })
+  const input = normalizeRepeatExceptions(
+    normalizeRepeatMode(normalizeSurface(rawInput), { isKeeper: false }),
+  )
   return db.transaction(async (tx) => {
     if (input.timekeeperId) {
       await assertKeeperEligible(userId, input.timekeeperId, tx)
@@ -135,7 +138,23 @@ export async function updateTask(
   const result = await db.transaction(async (tx) => {
     // A Keeper (has children) keeps its stored type even as a one-off.
     const childCount = await countChildren(userId, id, tx)
-    const input = normalizeRepeatMode(surfaced, { isKeeper: childCount > 0 })
+    // A client that doesn't send the "Except" ranges keeps the stored ones.
+    const repeatExceptions =
+      surfaced.repeatExceptions ??
+      (
+        await tx
+          .select({ r: tasks.repeatExceptions })
+          .from(tasks)
+          .where(and(eq(tasks.userId, userId), eq(tasks.id, id)))
+          .limit(1)
+      ).at(0)?.r ??
+      []
+    const input = normalizeRepeatExceptions(
+      normalizeRepeatMode(
+        { ...surfaced, repeatExceptions },
+        { isKeeper: childCount > 0 },
+      ),
+    )
     if (input.timekeeperId) {
       // Self-reference is also blocked by the CHECK constraint, but check
       // here too for a friendlier error.

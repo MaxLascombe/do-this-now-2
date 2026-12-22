@@ -33,6 +33,8 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
+import { RepeatExceptionsField } from './RepeatExceptionsField'
+
 const ACCENT = '#34d399'
 const OVERDUE = '#fb7185'
 
@@ -68,6 +70,7 @@ type Props = {
     timekeeperId: string | null
     timeframeType: TimeframeType
     rolling: boolean
+    repeatExceptions: Array<{ start: string; end: string }>
     subtasks: SubTask[]
     tags: string[]
   }>
@@ -136,6 +139,9 @@ export function TaskForm({
     initial.timeframeType ?? 'fluid',
   )
   const [rolling, setRolling] = useState(initial.rolling ?? false)
+  const [repeatExceptions, setRepeatExceptions] = useState(
+    initial.repeatExceptions ?? [...NEW_TASK_DEFAULTS.repeatExceptions],
+  )
   const nextSubtaskKey = useRef(0)
   const newKey = () => `s${++nextSubtaskKey.current}`
   const [subtasks, setSubtasks] = useState<Array<SubTask & { _key: string }>>(
@@ -237,6 +243,7 @@ export function TaskForm({
       timekeeperId,
       timeframeType,
       rolling,
+      repeatExceptions,
       subtasks: subtasks.map(({ _key, ...s }) => s),
       hasSubtasks,
       tags,
@@ -297,6 +304,7 @@ export function TaskForm({
       timekeeperId,
       timeframeType,
       rolling,
+      repeatExceptions,
       subtasks,
       tags,
     })
@@ -803,6 +811,15 @@ export function TaskForm({
               </View>
             </Field>
           )}
+
+        {repeat !== 'No Repeat' && (
+          <Field label="Except">
+            <RepeatExceptionsField
+              value={repeatExceptions}
+              onChange={setRepeatExceptions}
+            />
+          </Field>
+        )}
 
         <Field label="Strict deadline?">
           <View style={{ alignItems: 'flex-start', paddingVertical: 4 }}>

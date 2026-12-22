@@ -1,4 +1,10 @@
-import { dateString, nextDueDate, nextOccurrence, startOfDay } from './helpers'
+import {
+  dateString,
+  nextDueDate,
+  nextOccurrence,
+  skipRepeatExceptions,
+  startOfDay,
+} from './helpers'
 import { findNextActionableSubtask } from './task-sorting'
 import { HOUR_MS } from './time'
 import type { SubTask, Task } from './types'
@@ -240,7 +246,9 @@ export function applyFullCompletion(
   let advanced = task
   for (let i = 0; i < completions; i++) {
     const due =
-      i === 0 ? nextOccurrence(advanced, today) : nextDueDate(advanced)
+      i === 0
+        ? nextOccurrence(advanced, today)
+        : skipRepeatExceptions(advanced, nextDueDate(advanced))
     if (!due) break
     advanced = { ...advanced, due: dateString(due) }
   }

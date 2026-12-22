@@ -107,6 +107,18 @@ const weekdaysField = z
     'For repeat "Custom" with repeatUnit "week": which weekdays, Sunday first (7 booleans).',
   )
 
+// "Except" ranges (CONTEXT.md): inclusive day ranges a repeat skips.
+const repeatExceptionsField = z
+  .array(
+    z.object({
+      start: dateField.describe('First skipped day, YYYY-MM-DD.'),
+      end: dateField.describe(
+        'Last skipped day, YYYY-MM-DD, inclusive. Same as start for one day.',
+      ),
+    }),
+  )
+  .max(50)
+
 const subtasksField = z
   .array(z.object({ title: z.string().min(1), done: z.boolean().optional() }))
   .describe('Checklist steps, in order.')
@@ -140,6 +152,10 @@ function detailTask(task: Task) {
     repeatWeekdays: task.repeatWeekdays,
     waitsUntilDue: waitsForDue(task),
     rolling: task.rolling ?? false,
+    repeatExceptions: (task.repeatExceptions ?? []).map((r) => ({
+      start: padDate(r.start),
+      end: padDate(r.end),
+    })),
     timeframeType: task.timeframeType,
     timekeeperId: task.timekeeperId,
     timerSeconds: task.timerAccumulatedSeconds,
@@ -412,6 +428,11 @@ export function registerTools(
           .describe('For "Custom": repeat every N units.'),
         repeatUnit: repeatUnitSchema.optional().describe('For "Custom".'),
         repeatWeekdays: weekdaysField.optional(),
+        repeatExceptions: repeatExceptionsField
+          .optional()
+          .describe(
+            'Repeating tasks only: date ranges (inclusive) when the task skips its occurrences, e.g. a vacation [{start:"2027-07-01",end:"2027-07-14"}]. Ignored on one-off tasks.',
+          ),
         tags: z.array(z.string()).optional(),
         subtasks: subtasksField.optional(),
         timeZone: timeZoneField,
@@ -442,6 +463,7 @@ export function registerTools(
               false,
             ],
             timeFrame: args.timeFrameMinutes,
+            repeatExceptions: args.repeatExceptions ?? [],
             subtasks: (args.subtasks ?? []).map((s) => ({
               title: s.title,
               done: s.done ?? false,
@@ -459,7 +481,7 @@ export function registerTools(
     {
       title: 'Update a task',
       description:
-        'Change fields of an existing task, such as its title, due date, time frame, repeat rule, tags or subtasks. Only the fields you pass change. tags and subtasks replace the whole list.',
+        'Change fields of an existing task, such as its title, due date, time frame, repeat rule, skipped date ranges, tags or subtasks. Only the fields you pass change. tags, subtasks and repeatExceptions replace the whole list. To skip a repeating task while the user is away (e.g. "skip my workouts Jul 1–14"), pass addRepeatExceptions: [{start:"2027-07-01",end:"2027-07-14"}]; occurrences inside the range are skipped, and if the task is currently due inside it, its due date moves past the range.',
       inputSchema: z.object({
         id: idField,
         title: z.string().min(1).optional(),
@@ -482,6 +504,16 @@ export function registerTools(
         repeatInterval: z.number().int().positive().optional(),
         repeatUnit: repeatUnitSchema.optional(),
         repeatWeekdays: weekdaysField.optional(),
+        repeatExceptions: repeatExceptionsField
+          .optional()
+          .describe(
+            'Repeating tasks only: the full list of inclusive date ranges when the task skips its occurrences. Pass [] to clear.',
+          ),
+        addRepeatExceptions: repeatExceptionsField
+          .optional()
+          .describe(
+            'Repeating tasks only: date ranges (inclusive) to add to the existing skipped ranges, e.g. a vacation. A single day is start = end.',
+          ),
         tags: z.array(z.string()).optional(),
         subtasks: subtasksField.optional(),
       }),
@@ -493,6 +525,8 @@ export function registerTools(
       subtasks,
       repeatWeekdays,
       waitsUntilDue,
+      repeatExceptions,
+      addRepeatExceptions,
       ...fields
     }) =>
       guard(async () => {
@@ -506,6 +540,14 @@ export function registerTools(
           ...defined,
           ...surfaceFields(waitsUntilDue),
           ...(repeatWeekdays ? { repeatWeekdays } : {}),
+          ...(repeatExceptions || addRepeatExceptions
+            ? {
+                repeatExceptions: [
+                  ...(repeatExceptions ?? task.repeatExceptions ?? []),
+                  ...(addRepeatExceptions ?? []),
+                ],
+              }
+            : {}),
           ...(timeFrameMinutes !== undefined
             ? { timeFrame: timeFrameMinutes, timekeeperId: null }
             : {}),

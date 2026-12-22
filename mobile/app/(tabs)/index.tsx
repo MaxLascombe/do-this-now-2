@@ -1,4 +1,5 @@
 import { betweenActive } from '@dtn/shared/between'
+import { withRepeatExceptionsLabel } from '@dtn/shared/repeat-exceptions'
 import { findNextActionableSubtask, isSnoozed } from '@dtn/shared/task-sorting'
 import {
   snoozeTaskTransition,
@@ -451,12 +452,15 @@ function Hero({
   const doneCount = task.subtasks.filter((s) => s.done).length
   const titleText = nextSub?.title ?? task.title
   const dueLabel = formatDueLabel(task.due, task.dueTime)
-  const repeatLabel = formatRepeat(
-    task.repeat,
-    task.repeatInterval,
-    task.repeatUnit,
-    task.repeatWeekdays,
-    task.rolling ?? false,
+  const repeatLabel = withRepeatExceptionsLabel(
+    formatRepeat(
+      task.repeat,
+      task.repeatInterval,
+      task.repeatUnit,
+      task.repeatWeekdays,
+      task.rolling ?? false,
+    ),
+    task.repeatExceptions,
   )
   const snoozeLabel = formatSnoozeCount(task.snoozeCount)
 

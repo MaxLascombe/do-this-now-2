@@ -60,6 +60,10 @@ export type Task = {
   // Rolling (CONTEXT.md): the next occurrence counts from the day it's
   // finished. Optional: cached/legacy rows predate the column (→ false).
   rolling?: boolean
+  // "Except" ranges (CONTEXT.md): inclusive YYYY-M-D day ranges whose
+  // occurrences a repeating task skips. Optional: cached/legacy rows
+  // predate the column (→ none).
+  repeatExceptions?: Array<{ start: string; end: string }>
   // Per-task timer state. The current value is
   //   timerAccumulatedSeconds + (now - timerStartedAt) when running,
   //   timerAccumulatedSeconds                            when paused.

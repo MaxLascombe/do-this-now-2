@@ -334,3 +334,60 @@ describe('Rolling in the Daily Target (ADR-0008)', () => {
     expect(cappedTodo).toBe(Math.ceil((15 * 10) / DEFAULT_SETTINGS.horizonDays))
   })
 })
+
+describe('"Except" ranges in the Daily Target and settlement', () => {
+  // Daily 10-min task due today; vacation 7-1..7-10 sits inside the
+  // 14-day horizon starting 6-30 (window 6-30..7-14).
+  const startDay = newSafeDate('2027-6-30')
+  const daily = (repeatExceptions: Array<{ start: string; end: string }>) =>
+    makeTask({
+      repeat: 'Daily',
+      due: '2027-6-30',
+      timeFrame: 10,
+      timeframeType: 'fluid',
+      repeatExceptions,
+    })
+  const VACATION = [{ start: '2027-7-1', end: '2027-7-10' }]
+
+  it('skipped occurrences add nothing to the target (15 → 5 occurrences)', () => {
+    const without = computeDayTarget(startDay, [daily([])], 0, DEFAULT_SETTINGS)
+    const withRange = computeDayTarget(startDay, [daily(VACATION)], 0, DEFAULT_SETTINGS)
+    expect(without.cappedTodo).toBe(Math.ceil((15 * 10) / 14))
+    // 6-30, then 7-11..7-14.
+    expect(withRange.cappedTodo).toBe(Math.ceil((5 * 10) / 14))
+  })
+
+  it('a settled vacation day is not owed the skipped occurrences', () => {
+    // After the last pre-vacation completion the task is due 7-11. A
+    // vacation day settled in arrears only sees post-vacation work, so the
+    // same bank wins more days than it would with the occurrences owed.
+    const after = makeTask({
+      repeat: 'Daily',
+      due: '2027-7-11',
+      timeFrame: 10,
+      timeframeType: 'fluid',
+      repeatExceptions: VACATION,
+    })
+    const owed = makeTask({ ...after, due: '2027-7-1', repeatExceptions: [] })
+    const vacationDay = newSafeDate('2027-7-3')
+    const skippedTarget = computeDayTarget(vacationDay, [after], 0, DEFAULT_SETTINGS)
+      .cappedTodo
+    const owedTarget = computeDayTarget(vacationDay, [owed], 0, DEFAULT_SETTINGS)
+      .cappedTodo
+    expect(skippedTarget).toBeLessThan(owedTarget)
+    // 7-11..7-17 inside 7-3..7-17 → 7 × 10 / 14.
+    expect(skippedTarget).toBe(Math.ceil(70 / 14))
+    const [row] = settleChain({ streakBeforeToday: 4, lives: skippedTarget }, [
+      { done: 0, todo: skippedTarget },
+    ])
+    expect(row.streakBeforeToday).toBe(5)
+  })
+
+  it('findMinutesOnTargetDay ignores an occurrence that falls in a range', () => {
+    const t = daily(VACATION)
+    // daysUntilAllDone 4 → target day 7-5 (inside the range).
+    expect(findMinutesOnTargetDay(startDay, [t], 4)).toBe(0)
+    // daysUntilAllDone 11 → target day 7-12.
+    expect(findMinutesOnTargetDay(startDay, [t], 11)).toBe(10)
+  })
+})

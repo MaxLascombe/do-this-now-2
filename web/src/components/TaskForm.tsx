@@ -23,6 +23,7 @@ import { ZodError } from 'zod'
 
 import useKeyAction, { type KeyAction } from '../hooks/useKeyAction'
 import { useConfirm } from './ConfirmProvider'
+import RepeatExceptionsField from './RepeatExceptionsField'
 import type {
   RepeatOption,
   RepeatUnit,
@@ -88,6 +89,7 @@ const TaskForm = ({
   timekeeperId: initialTimekeeperId,
   timeframeType: initialTimeframeType,
   rolling: initialRolling,
+  repeatExceptions: initialRepeatExceptions,
   subtasks: initialSubtasks,
   tags: initialTags,
   submitForm,
@@ -157,6 +159,9 @@ const TaskForm = ({
     initialTimeframeType ?? 'fluid',
   )
   const [rolling, setRolling] = useState(initialRolling ?? false)
+  const [repeatExceptions, setRepeatExceptions] = useState(
+    initialRepeatExceptions ?? [...NEW_TASK_DEFAULTS.repeatExceptions],
+  )
 
   const nextSubtaskKey = useRef(0)
   const newKey = () => `s${++nextSubtaskKey.current}`
@@ -251,6 +256,7 @@ const TaskForm = ({
       timekeeperId,
       timeframeType,
       rolling,
+      repeatExceptions,
       subtasks,
       tags,
     })
@@ -351,6 +357,7 @@ const TaskForm = ({
       timekeeperId,
       timeframeType,
       rolling,
+      repeatExceptions,
       subtasks: subtasks.map(({ _key, ...s }) => s),
       hasSubtasks,
       tags,
@@ -767,6 +774,15 @@ const TaskForm = ({
                 </div>
               </Field>
             )}
+
+          {repeat !== 'No Repeat' && (
+            <Field label="Except">
+              <RepeatExceptionsField
+                value={repeatExceptions}
+                onChange={setRepeatExceptions}
+              />
+            </Field>
+          )}
 
           <Field label="Strict deadline?">
             <div className="flex items-center gap-3 font-mono">

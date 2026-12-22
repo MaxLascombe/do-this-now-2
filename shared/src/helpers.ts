@@ -1,3 +1,4 @@
+import { skipExceptionDates } from './repeat-exceptions'
 import type { Task } from './types'
 
 export const newSafeDate = (str: string): Date => {
@@ -131,9 +132,12 @@ export const startOfDay = (now: Date): Date =>
 // Rolling tasks apply the same repeat rule as if that due date were today,
 // so lateness is forgiven and finishing early shortens the cycle.
 export const nextOccurrence = (task: Task, today: Date): Date | undefined =>
-  task.rolling
-    ? nextDueDate({ ...task, due: dateString(today) })
-    : nextDueDate(task)
+  skipRepeatExceptions(
+    task,
+    task.rolling
+      ? nextDueDate({ ...task, due: dateString(today) })
+      : nextDueDate(task),
+  )
 
 // One step of a Daily Target projection: the occurrence after `due`,
 // assuming each is done on time. A Rolling task whose `due` is already past
@@ -144,9 +148,40 @@ export const projectNextOccurrence = (
   due: Date,
   today: Date,
 ): Date | undefined =>
-  nextDueDate({
-    ...task,
-    due: dateString(task.rolling && due < today ? today : due),
+  skipRepeatExceptions(
+    task,
+    nextDueDate({
+      ...task,
+      due: dateString(task.rolling && due < today ? today : due),
+    }),
+  )
+
+// Whether the repeat rule allows an occurrence on `date` at all — only
+// weekday patterns (Weekdays, Custom weeks with days picked) rule days out.
+export const fitsRepeatRule = (task: Task, date: Date): boolean => {
+  const dow = date.getDay()
+  if (task.repeat === 'Weekdays') return dow !== 0 && dow !== 6
+  if (
+    task.repeat === 'Custom' &&
+    task.repeatUnit === 'week' &&
+    task.repeatWeekdays?.some((x) => x)
+  )
+    return task.repeatWeekdays[dow]
+  return true
+}
+
+// Move an occurrence out of the task's "Except" ranges (CONTEXT.md). An
+// anchored task drops the occurrences inside a range and carries on with
+// its schedule; a Rolling task resumes on the first rule-valid day after
+// the range. `date` comes back untouched when it's outside every range.
+export const skipRepeatExceptions = (
+  task: Task,
+  date: Date | undefined,
+): Date | undefined =>
+  skipExceptionDates(date, task.repeatExceptions, {
+    rolling: task.rolling ?? false,
+    step: (from) => nextDueDate({ ...task, due: dateString(from) }),
+    fitsRule: (d) => fitsRepeatRule(task, d),
   })
 
 // Average number of days between occurrences of a repeating task — e.g.

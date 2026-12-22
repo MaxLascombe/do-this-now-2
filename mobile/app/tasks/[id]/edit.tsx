@@ -128,6 +128,7 @@ export default function EditTask() {
           timekeeperId: seed.timekeeperId,
           timeframeType: seed.timeframeType,
           rolling: seed.rolling ?? false,
+          repeatExceptions: seed.repeatExceptions ?? [],
           subtasks: seed.subtasks,
           tags: seed.tags,
         }}

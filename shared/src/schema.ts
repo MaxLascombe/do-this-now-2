@@ -119,6 +119,12 @@ export const tasks = pgTable(
     // fluid, repeating, non-child tasks — the save path forces it false
     // everywhere else.
     rolling: boolean('rolling').notNull().default(false),
+    // "Except" ranges (CONTEXT.md): inclusive YYYY-M-D day ranges during
+    // which a repeating task skips its occurrences. Always [] on one-offs.
+    repeatExceptions: jsonb('repeat_exceptions')
+      .$type<Array<{ start: string; end: string }>>()
+      .notNull()
+      .default([]),
     // Per-task timer. Null `timerStartedAt` ⇒ paused. The visible elapsed
     // value is `timerAccumulatedSeconds + (now - timerStartedAt)` while
     // running, otherwise just `timerAccumulatedSeconds`.

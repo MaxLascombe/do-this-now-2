@@ -1,6 +1,17 @@
 import { z } from 'zod'
 
-import { dateString, newSafeDate, startOfDay } from './helpers'
+import {
+  dateString,
+  newSafeDate,
+  skipRepeatExceptions,
+  startOfDay,
+} from './helpers'
+import {
+  findExceptionRange,
+  mergeRepeatExceptions,
+  repeatExceptionsSchema,
+  sanitizeRepeatExceptions,
+} from './repeat-exceptions'
 import type { Task } from './types'
 
 export const subTaskSchema = z.object({
@@ -94,6 +105,10 @@ export const taskInputSchema = z
     // Rolling (CONTEXT.md). Absent from older clients → false. The save
     // path forces it false where it can't apply — see normalizeRepeatMode.
     rolling: z.boolean().default(false),
+    // "Except" ranges (CONTEXT.md). Absent = keep the stored ranges (none
+    // on create). The save path clears them on one-offs — see
+    // normalizeRepeatExceptions.
+    repeatExceptions: repeatExceptionsSchema,
     subtasks: z.array(subTaskSchema),
     // User labels; trim, drop blanks, dedupe (case-insensitive), cap.
     tags: z
@@ -155,9 +170,10 @@ export const NEW_TASK_DEFAULTS = {
   surface: 'due',
   canDoEarly: false,
   timeFrame: 15,
+  repeatExceptions: [] as Array<{ start: string; end: string }>,
 } as const satisfies Pick<
   TaskInput,
-  'strictDeadline' | 'surface' | 'canDoEarly' | 'timeFrame'
+  'strictDeadline' | 'surface' | 'canDoEarly' | 'timeFrame' | 'repeatExceptions'
 > & { strictDeadlineWhenRepeating: boolean }
 
 // A new task's strict default for its repeat rule (absent = one-off).
@@ -203,6 +219,9 @@ export function withNewTaskDefaults<T>(body: T): T {
     out.surface = NEW_TASK_DEFAULTS.surface
     out.canDoEarly = NEW_TASK_DEFAULTS.canDoEarly
   }
+  if (b.repeatExceptions === undefined) {
+    out.repeatExceptions = [...NEW_TASK_DEFAULTS.repeatExceptions]
+  }
   return out as T
 }
 
@@ -234,6 +253,7 @@ export function taskToInput(task: Task): TaskInput {
     timekeeperId: task.timekeeperId,
     timeframeType: task.timeframeType,
     rolling: task.rolling ?? false,
+    repeatExceptions: task.repeatExceptions ?? [],
     subtasks: task.subtasks,
     tags: task.tags,
   }
@@ -267,6 +287,41 @@ export function normalizeRepeatMode<
     timeframeType === 'fluid' &&
     input.timeFrame > 0
   return { ...input, timeframeType, rolling }
+}
+
+// "Except" ranges on save (CONTEXT.md): one-offs carry none; repeats store
+// a tidy list. If the current due date sits inside a range, it moves
+// forward now — to the first occurrence after the range (anchored) or the
+// first rule-valid day after it (Rolling) — so a vacation never starts
+// with an occurrence nagging from Top Tasks. Run after normalizeRepeatMode
+// so `rolling` is already final.
+export function normalizeRepeatExceptions<
+  T extends Pick<
+    TaskInput,
+    | 'due'
+    | 'repeat'
+    | 'repeatInterval'
+    | 'repeatUnit'
+    | 'repeatWeekdays'
+    | 'rolling'
+    | 'repeatExceptions'
+  >,
+>(input: T): T {
+  if (input.repeat === 'No Repeat') return { ...input, repeatExceptions: [] }
+  const repeatExceptions = sanitizeRepeatExceptions(input.repeatExceptions)
+  const due = newSafeDate(input.due)
+  if (!findExceptionRange(due, repeatExceptions)) {
+    return { ...input, repeatExceptions }
+  }
+  const moved = skipRepeatExceptions(
+    { ...input, repeatExceptions } as unknown as Task,
+    due,
+  )
+  return {
+    ...input,
+    repeatExceptions,
+    due: moved ? dateString(moved) : input.due,
+  }
 }
 
 // ----------------------------------------------------------------------
@@ -330,6 +385,9 @@ const MERGE_GROUPS: ReadonlyArray<MergeGroup> = [
     keys: ['repeat', 'repeatInterval', 'repeatUnit', 'repeatWeekdays', 'rolling'],
   },
   { keys: ['timeFrame', 'timekeeperId', 'timeframeType'] },
+  // Merged as a set below when both sides changed them; listed here so
+  // sameTaskInput sees them.
+  { keys: ['repeatExceptions'] },
 ]
 
 const groupEqual = (g: MergeGroup, a: TaskInput, b: TaskInput) =>
@@ -402,6 +460,15 @@ export function mergeTaskEdits(
     const userChanged = !groupEqual(g, edited, base)
     if (!userChanged) for (const k of g.keys) put(k, latest)
   }
+
+  const exMine = !same(edited.repeatExceptions, base.repeatExceptions)
+  const exTheirs = !same(latest.repeatExceptions, base.repeatExceptions)
+  if (exMine && exTheirs)
+    out.repeatExceptions = mergeRepeatExceptions(
+      base.repeatExceptions ?? [],
+      edited.repeatExceptions ?? [],
+      latest.repeatExceptions ?? [],
+    )
 
   const subsMine = !same(edited.subtasks, base.subtasks)
   const subsTheirs = !same(latest.subtasks, base.subtasks)
