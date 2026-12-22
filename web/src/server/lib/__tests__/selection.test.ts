@@ -198,7 +198,7 @@ describe.skipIf(!process.env.DATABASE_URL)('selection (integration)', () => {
       expect(sel.jumpBack.map((i) => i.title)).toEqual(['B', 'A'])
     })
 
-    it('drops a snoozed task and keeps it out after the snooze ends', async () => {
+    it('hides a snoozed task while snoozed and brings it back when the snooze ends', async () => {
       const a = await makeTask({ title: 'A' })
       const b = await makeTask({ title: 'B' })
       await start(a.id)
@@ -206,7 +206,23 @@ describe.skipIf(!process.env.DATABASE_URL)('selection (integration)', () => {
       await snoozeTask(TEST_USER, a.id)
       expect(await ids()).toEqual(['B'])
       await db.update(tasks).set({ snooze: null }).where(eq(tasks.id, a.id))
-      expect(await ids()).toEqual(['B'])
+      expect(await ids()).toEqual(['B', 'A'])
+    })
+
+    it('batch snooze hides tasks without forgetting them', async () => {
+      const a = await makeTask({ title: 'A' })
+      const b = await makeTask({ title: 'B' })
+      const c = await makeTask({ title: 'C' })
+      await start(a.id)
+      await start(b.id)
+      await start(c.id)
+      await snoozeManyTasks(TEST_USER, [a.id, b.id])
+      expect(await ids()).toEqual(['C'])
+      await db
+        .update(tasks)
+        .set({ snooze: null })
+        .where(eq(tasks.userId, TEST_USER))
+      expect(await ids()).toEqual(['C', 'B', 'A'])
     })
 
     it('hides a wait-until-due task until it is due, without forgetting it', async () => {

@@ -17,7 +17,6 @@ import {
 import { finalizeTodayProgress } from './progress'
 import {
   clearSelectionIfTx,
-  dropRecentTx,
   getSelection,
   lockSelectedIdTx,
   setSelectionTx,
@@ -268,9 +267,8 @@ export async function snoozeTask(
     // subtask snooze that keeps the task active leaves the selection intact.
     if (isSnoozed(transition.nextTask)) {
       await clearSelectionIfTx(tx, userId, task.id, now)
-      // Snoozing means "not now" — it leaves Jump Back In too, and only
-      // returns once the task is selected again.
-      await dropRecentTx(tx, userId, task.id)
+      // Jump Back In keeps the task: it's hidden while snoozed (filtered at
+      // read time) and comes back on its own once the snooze ends.
     }
     const left = await settleLeaveTx(tx, userId, task.id, leave, now)
 
@@ -370,7 +368,6 @@ export async function snoozeManyTasks(
       // already does this; without it a batch snooze left the Focus View
       // and the Lock Screen Timer pointing at a snoozed task.
       await clearSelectionIfTx(tx, userId, task.id, now)
-      await dropRecentTx(tx, userId, task.id)
       count++
     }
     if (selected && leave) await settleLeaveTx(tx, userId, selected, leave, now)
