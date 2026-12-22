@@ -5,8 +5,8 @@ import {
   useQuery,
   useQueryClient,
   type QueryClient,
-} from '@tanstack/react-query'
-import { useSyncExternalStore } from 'react'
+} from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
 
 import type {
   ApiClient,
@@ -15,60 +15,60 @@ import type {
   SelectionResult,
   TimerAction,
   TimerResult,
-} from './api-client'
-import { useApi } from './api-client'
+} from "./api-client";
+import { useApi } from "./api-client";
 import {
   EMPTY_BETWEEN,
   applyBetweenAction,
   betweenSeconds,
   type BetweenAction,
   type BetweenState,
-} from './between'
+} from "./between";
 import {
   filterJumpBackItems,
   jumpBackTimer,
   pushRecentItem,
   toJumpBackItem,
   visibleJumpBack,
-} from './jump-back'
-import { isSnoozed, showsInTopTasks, sortTasks } from './task-sorting'
+} from "./jump-back";
+import { isSnoozed, showsInTopTasks, sortTasks } from "./task-sorting";
 import {
   completeTaskTransition,
   snoozeTaskTransition,
-} from './task-transitions'
-import { completesWhenStopped, currentTimerSeconds } from './timer-utils'
-import { HOUR_MS } from './time'
-import { taskToInput } from './task-input'
-import { undoRef, useUndo } from './undo'
-import type { TaskInput } from './task-input'
-import type { UserSettings } from './settings'
-import type { Task } from './types'
+} from "./task-transitions";
+import { completesWhenStopped, currentTimerSeconds } from "./timer-utils";
+import { HOUR_MS } from "./time";
+import { taskToInput } from "./task-input";
+import { undoRef, useUndo } from "./undo";
+import type { TaskInput } from "./task-input";
+import type { UserSettings } from "./settings";
+import type { Task } from "./types";
 
 export const taskKeys = {
-  all: ['tasks'] as const,
-  top: ['tasks', 'top'] as const,
-  list: ['tasks', 'all'] as const,
-  one: (id: string) => ['tasks', 'get', id] as const,
-}
-export const selectionKey = ['selection'] as const
-export const historyKey = (date: string) => ['history', date] as const
-export const progressTodayKey = ['progresstoday'] as const
-export const progressRecapKey = ['progressrecap'] as const
-export const settingsKey = ['settings'] as const
-export const statsKey = ['stats'] as const
+  all: ["tasks"] as const,
+  top: ["tasks", "top"] as const,
+  list: ["tasks", "all"] as const,
+  one: (id: string) => ["tasks", "get", id] as const,
+};
+export const selectionKey = ["selection"] as const;
+export const historyKey = (date: string) => ["history", date] as const;
+export const progressTodayKey = ["progresstoday"] as const;
+export const progressRecapKey = ["progressrecap"] as const;
+export const settingsKey = ["settings"] as const;
+export const statsKey = ["stats"] as const;
 
 // Offline support (feature 10, 2026-07-21 plan): every task mutation gets a
 // stable key so mutations paused while offline — and persisted across a cold
 // start — can replay through defaults registered at client construction.
 export const taskMutationKeys = {
-  complete: ['tasks', 'complete'] as const,
-  snooze: ['tasks', 'snooze'] as const,
-  unsnooze: ['tasks', 'unsnooze'] as const,
-  snoozeMany: ['tasks', 'snooze-many'] as const,
-  update: ['tasks', 'update'] as const,
-  create: ['tasks', 'create'] as const,
-  delete: ['tasks', 'delete'] as const,
-}
+  complete: ["tasks", "complete"] as const,
+  snooze: ["tasks", "snooze"] as const,
+  unsnooze: ["tasks", "unsnooze"] as const,
+  snoozeMany: ["tasks", "snooze-many"] as const,
+  update: ["tasks", "update"] as const,
+  create: ["tasks", "create"] as const,
+  delete: ["tasks", "delete"] as const,
+};
 
 // True while the runtime believes the network is reachable. Web wires this
 // to the browser events automatically; mobile feeds it from NetInfo.
@@ -77,16 +77,16 @@ export function useOnlineStatus(): boolean {
     (cb) => onlineManager.subscribe(cb),
     () => onlineManager.isOnline(),
     () => true,
-  )
+  );
 }
 
 // How many mutations are queued waiting for the network to come back.
 export function usePendingMutationCount(): number {
   const paused = useMutationState({
-    filters: { status: 'pending' },
+    filters: { status: "pending" },
     select: (m) => m.state.isPaused,
-  })
-  return paused.filter(Boolean).length
+  });
+  return paused.filter(Boolean).length;
 }
 
 // Register replayable mutationFns for the offline queue (mirrors the timer's
@@ -96,14 +96,14 @@ export function registerOfflineMutationDefaults(
   qc: QueryClient,
   api: ApiClient,
 ) {
-  const settle = { onSettled: () => invalidateTaskCaches(qc) }
+  const settle = { onSettled: () => invalidateTaskCaches(qc) };
   qc.setMutationDefaults(taskMutationKeys.complete, {
     mutationFn: (vars: CompleteVars) => {
-      const { id, countMeasurement, flow } = normalizeComplete(vars)
-      return api.tasks.complete(id, { countMeasurement, flow })
+      const { id, countMeasurement, flow } = normalizeComplete(vars);
+      return api.tasks.complete(id, { countMeasurement, flow });
     },
     ...settle,
-  })
+  });
   qc.setMutationDefaults(taskMutationKeys.snooze, {
     mutationFn: (vars: SnoozeVars) =>
       api.tasks.snooze(vars.id, {
@@ -111,43 +111,43 @@ export function registerOfflineMutationDefaults(
         flow: vars.flow,
       }),
     ...settle,
-  })
+  });
   qc.setMutationDefaults(taskMutationKeys.unsnooze, {
     mutationFn: (id: string) => api.tasks.unsnooze(id),
     ...settle,
-  })
+  });
   qc.setMutationDefaults(taskMutationKeys.snoozeMany, {
     mutationFn: (ids: string[]) => api.tasks.snoozeMany(ids),
     ...settle,
-  })
+  });
   qc.setMutationDefaults(taskMutationKeys.update, {
     mutationFn: ({ id, input }: { id: string; input: TaskInput }) =>
       api.tasks.update(id, input),
     ...settle,
-  })
+  });
   qc.setMutationDefaults(taskMutationKeys.create, {
     mutationFn: (input: TaskInput) => api.tasks.create(input),
     ...settle,
-  })
+  });
   qc.setMutationDefaults(taskMutationKeys.delete, {
     mutationFn: (id: string) => api.tasks.delete(id),
     ...settle,
-  })
+  });
 }
 
 export const invalidateTaskCaches = (qc: QueryClient) => {
   // Prefix-match: invalidates taskKeys.top, taskKeys.list, and every
   // taskKeys.one(id) in one call.
-  qc.invalidateQueries({ queryKey: taskKeys.all })
-  qc.invalidateQueries({ queryKey: progressTodayKey })
-}
+  qc.invalidateQueries({ queryKey: taskKeys.all });
+  qc.invalidateQueries({ queryKey: progressTodayKey });
+};
 
 // Task mutations that can move the selection or Between Time server-side
 // (flow, delete conserving time) also refresh the selection.
 const invalidateTaskAndSelection = (qc: QueryClient) => {
-  invalidateTaskCaches(qc)
-  qc.invalidateQueries({ queryKey: selectionKey })
-}
+  invalidateTaskCaches(qc);
+  qc.invalidateQueries({ queryKey: selectionKey });
+};
 
 // A server-side auto-complete (Pause, Return, task switch) is undoable like a Done.
 function pushAutoCompleteUndo(
@@ -155,14 +155,14 @@ function pushAutoCompleteUndo(
   api: ApiClient,
   done: AutoCompletion | undefined,
 ) {
-  if (!done) return
+  if (!done) return;
   undoRef.current.push({
     label: `Done '${done.title}'`,
     run: async () => {
-      await api.history.undo(done.historyId)
-      invalidateTaskAndSelection(qc)
+      await api.history.undo(done.historyId);
+      invalidateTaskAndSelection(qc);
     },
-  })
+  });
 }
 
 // The Selected Task's timer row (Child→Keeper), as the cache has it.
@@ -171,21 +171,21 @@ function cachedSelectedTimer(
   selection: SelectionResult | undefined,
 ): Task | undefined {
   const get = (id: string) =>
-    qc.getQueryData<Task>(taskKeys.one(id)) ?? findTaskInCaches(qc, id)
+    qc.getQueryData<Task>(taskKeys.one(id)) ?? findTaskInCaches(qc, id);
   const selected = selection?.selectedTaskId
     ? get(selection.selectedTaskId)
-    : undefined
-  return selected?.timekeeperId ? get(selected.timekeeperId) : selected
+    : undefined;
+  return selected?.timekeeperId ? get(selected.timekeeperId) : selected;
 }
 
 // Is the clock running for `id` per the cache — its resolved (Child→Keeper)
 // timer? Decides whether a Focus View Snooze flows (ADR-0009).
 function cachedClockRunning(qc: QueryClient, id: string): boolean {
   const get = (x: string) =>
-    qc.getQueryData<Task>(taskKeys.one(x)) ?? findTaskInCaches(qc, x)
-  const task = get(id)
-  const timer = task?.timekeeperId ? get(task.timekeeperId) : task
-  return timer?.timerStartedAt != null
+    qc.getQueryData<Task>(taskKeys.one(x)) ?? findTaskInCaches(qc, x);
+  const task = get(id);
+  const timer = task?.timekeeperId ? get(task.timekeeperId) : task;
+  return timer?.timerStartedAt != null;
 }
 
 // Write Between Time into the selection cache (optimistic updates).
@@ -194,7 +194,7 @@ function setBetweenInCache(qc: QueryClient, between: BetweenState) {
     selectedTaskId: prev?.selectedTaskId ?? null,
     ...prev,
     between,
-  }))
+  }));
 }
 
 // Optimistic helpers ----------------------------------------------------
@@ -208,18 +208,18 @@ function setBetweenInCache(qc: QueryClient, between: BetweenState) {
 // vanishes — without it the bar lagged a full refetch round-trip behind.
 
 type OptimisticSnapshot = {
-  prevTop: Task[] | undefined
-  prevList: Task[] | undefined
-  prevProgress?: ProgressTodayResult | undefined
+  prevTop: Task[] | undefined;
+  prevList: Task[] | undefined;
+  prevProgress?: ProgressTodayResult | undefined;
   // Captured when an update needs to rollback the single-task cache too.
-  prevOne?: { id: string; value: Task | undefined }
-}
+  prevOne?: { id: string; value: Task | undefined };
+};
 
 function findTaskInCaches(qc: QueryClient, id: string): Task | undefined {
   return (
     qc.getQueryData<Task[]>(taskKeys.list)?.find((t) => t.id === id) ??
     qc.getQueryData<Task[]>(taskKeys.top)?.find((t) => t.id === id)
-  )
+  );
 }
 
 // Write the Selected Task pointer into the selection cache without losing Jump
@@ -227,28 +227,29 @@ function findTaskInCaches(qc: QueryClient, id: string): Task | undefined {
 // head of the recents, so the task just left surfaces first in the panel.
 function setSelectedInCache(qc: QueryClient, id: string | null) {
   qc.setQueryData<SelectionResult>(selectionKey, (prev) => {
-    if (!id) return { ...prev, selectedTaskId: null }
-    const t = qc.getQueryData<Task>(taskKeys.one(id)) ?? findTaskInCaches(qc, id)
-    const item = t ? toJumpBackItem(t) : undefined
+    if (!id) return { ...prev, selectedTaskId: null };
+    const t =
+      qc.getQueryData<Task>(taskKeys.one(id)) ?? findTaskInCaches(qc, id);
+    const item = t ? toJumpBackItem(t) : undefined;
     return {
       ...prev,
       selectedTaskId: id,
       jumpBack: pushRecentItem(prev?.jumpBack, id, item),
-    }
-  })
+    };
+  });
 }
 
 async function optimisticRemove(
   qc: QueryClient,
   id: string,
 ): Promise<OptimisticSnapshot> {
-  await qc.cancelQueries({ queryKey: taskKeys.all })
-  const prevTop = qc.getQueryData<Task[]>(taskKeys.top)
-  const prevList = qc.getQueryData<Task[]>(taskKeys.list)
-  const remove = (xs: Task[] | undefined) => xs?.filter((t) => t.id !== id)
-  qc.setQueryData<Task[]>(taskKeys.top, remove)
-  qc.setQueryData<Task[]>(taskKeys.list, remove)
-  return { prevTop, prevList }
+  await qc.cancelQueries({ queryKey: taskKeys.all });
+  const prevTop = qc.getQueryData<Task[]>(taskKeys.top);
+  const prevList = qc.getQueryData<Task[]>(taskKeys.list);
+  const remove = (xs: Task[] | undefined) => xs?.filter((t) => t.id !== id);
+  qc.setQueryData<Task[]>(taskKeys.top, remove);
+  qc.setQueryData<Task[]>(taskKeys.list, remove);
+  return { prevTop, prevList };
 }
 
 // The server's top query omits tasks that can't be done early until their
@@ -262,7 +263,7 @@ const dropHiddenFromTop =
     horizonDays: number,
   ) =>
   (xs: Task[] | undefined) =>
-    write(xs)?.filter((t) => showsInTopTasks(t, today, horizonDays))
+    write(xs)?.filter((t) => showsInTopTasks(t, today, horizonDays));
 
 async function replaceTaskInCaches(
   qc: QueryClient,
@@ -270,25 +271,25 @@ async function replaceTaskInCaches(
   nextTask: Task,
   reSort = false,
 ): Promise<OptimisticSnapshot> {
-  await qc.cancelQueries({ queryKey: taskKeys.all })
-  const prevTop = qc.getQueryData<Task[]>(taskKeys.top)
-  const prevList = qc.getQueryData<Task[]>(taskKeys.list)
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
+  await qc.cancelQueries({ queryKey: taskKeys.all });
+  const prevTop = qc.getQueryData<Task[]>(taskKeys.top);
+  const prevList = qc.getQueryData<Task[]>(taskKeys.list);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
   const replace = (xs: Task[] | undefined) => {
-    if (!xs) return xs
-    const out = xs.map((t) => (t.id === id ? nextTask : t))
-    if (reSort) sortTasks(out, today)
-    return out
-  }
+    if (!xs) return xs;
+    const out = xs.map((t) => (t.id === id ? nextTask : t));
+    if (reSort) sortTasks(out, today);
+    return out;
+  };
   const horizonDays =
-    qc.getQueryData<ProgressTodayResult>(progressTodayKey)?.horizonDays ?? 14
+    qc.getQueryData<ProgressTodayResult>(progressTodayKey)?.horizonDays ?? 14;
   qc.setQueryData<Task[]>(
     taskKeys.top,
     dropHiddenFromTop(replace, today, horizonDays),
-  )
-  qc.setQueryData<Task[]>(taskKeys.list, replace)
-  return { prevTop, prevList }
+  );
+  qc.setQueryData<Task[]>(taskKeys.list, replace);
+  return { prevTop, prevList };
 }
 
 // Bump today's progress by `minutes`, mirroring the server crediting the
@@ -298,30 +299,32 @@ async function bumpProgressDone(
   minutes: number,
   finishedId: string,
 ): Promise<ProgressTodayResult | undefined> {
-  await qc.cancelQueries({ queryKey: progressTodayKey })
-  const prevProgress = qc.getQueryData<ProgressTodayResult>(progressTodayKey)
+  await qc.cancelQueries({ queryKey: progressTodayKey });
+  const prevProgress = qc.getQueryData<ProgressTodayResult>(progressTodayKey);
   if (prevProgress) {
     qc.setQueryData<ProgressTodayResult>(progressTodayKey, {
       ...prevProgress,
       done: prevProgress.done + minutes,
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- persisted caches predate this field
-      timers: (prevProgress.timers ?? []).filter((t) => t.taskId !== finishedId),
-    })
+      timers: (prevProgress.timers ?? []).filter(
+        (t) => t.taskId !== finishedId,
+      ),
+    });
   }
-  return prevProgress
+  return prevProgress;
 }
 
 async function optimisticComplete(
   qc: QueryClient,
   id: string,
 ): Promise<OptimisticSnapshot> {
-  const task = findTaskInCaches(qc, id)
-  if (!task) return optimisticRemove(qc, id)
+  const task = findTaskInCaches(qc, id);
+  if (!task) return optimisticRemove(qc, id);
 
-  const now = new Date()
-  const transition = completeTaskTransition(task, now)
+  const now = new Date();
+  const transition = completeTaskTransition(task, now);
 
-  if (transition.kind === 'advance-subtask') {
+  if (transition.kind === "advance-subtask") {
     // Mirror the server: if completing this subtask leaves the whole task
     // snoozed, bank the running timer so the chip stops ticking immediately.
     const next =
@@ -331,29 +334,29 @@ async function optimisticComplete(
             timerStartedAt: null,
             timerAccumulatedSeconds: currentTimerSeconds(task, now),
           }
-        : transition.nextTask
-    return replaceTaskInCaches(qc, id, next)
+        : transition.nextTask;
+    return replaceTaskInCaches(qc, id, next);
   }
 
   // A repeating task never leaves the active lists — it comes back on its
   // next due date. Replace it with the rescheduled row (timer reset) and
   // re-sort with the shared comparator so it slides into its new slot in
   // place, instead of vanishing until the refetch lands.
-  if (transition.kind === 'finish-and-reschedule') {
+  if (transition.kind === "finish-and-reschedule") {
     const next: Task = {
       ...transition.nextTask,
       timerStartedAt: null,
       timerAccumulatedSeconds: 0,
-    }
-    const snap = await replaceTaskInCaches(qc, id, next, true)
-    const prevProgress = await bumpProgressDone(qc, task.timeFrame ?? 0, id)
-    return { ...snap, prevProgress }
+    };
+    const snap = await replaceTaskInCaches(qc, id, next, true);
+    const prevProgress = await bumpProgressDone(qc, task.timeFrame ?? 0, id);
+    return { ...snap, prevProgress };
   }
 
   // finish-and-delete: a one-shot task is done for good — drop it.
-  const snap = await optimisticRemove(qc, id)
-  const prevProgress = await bumpProgressDone(qc, task.timeFrame ?? 0, id)
-  return { ...snap, prevProgress }
+  const snap = await optimisticRemove(qc, id);
+  const prevProgress = await bumpProgressDone(qc, task.timeFrame ?? 0, id);
+  return { ...snap, prevProgress };
 }
 
 async function optimisticSnooze(
@@ -361,12 +364,12 @@ async function optimisticSnooze(
   id: string,
   allSubtasks: boolean,
 ): Promise<OptimisticSnapshot> {
-  const task = findTaskInCaches(qc, id)
-  if (!task) return optimisticRemove(qc, id)
+  const task = findTaskInCaches(qc, id);
+  if (!task) return optimisticRemove(qc, id);
 
-  const now = new Date()
-  const transition = snoozeTaskTransition(task, allSubtasks, now)
-  if (transition.scope === 'task') return optimisticRemove(qc, id)
+  const now = new Date();
+  const transition = snoozeTaskTransition(task, allSubtasks, now);
+  if (transition.scope === "task") return optimisticRemove(qc, id);
   // Mirror the server: if snoozing this subtask leaves the whole task
   // snoozed, bank the running timer so the chip stops ticking immediately.
   const next =
@@ -376,8 +379,8 @@ async function optimisticSnooze(
           timerStartedAt: null,
           timerAccumulatedSeconds: currentTimerSeconds(task, now),
         }
-      : transition.nextTask
-  return replaceTaskInCaches(qc, id, next)
+      : transition.nextTask;
+  return replaceTaskInCaches(qc, id, next);
 }
 
 // Whole-task snooze for a batch (the "snooze this task and everything after
@@ -387,38 +390,38 @@ async function optimisticSnoozeMany(
   qc: QueryClient,
   ids: string[],
 ): Promise<OptimisticSnapshot> {
-  await qc.cancelQueries({ queryKey: taskKeys.all })
-  const prevTop = qc.getQueryData<Task[]>(taskKeys.top)
-  const prevList = qc.getQueryData<Task[]>(taskKeys.list)
-  const idSet = new Set(ids)
-  const now = new Date()
-  const snooze = new Date(now.getTime() + HOUR_MS).toISOString()
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
+  await qc.cancelQueries({ queryKey: taskKeys.all });
+  const prevTop = qc.getQueryData<Task[]>(taskKeys.top);
+  const prevList = qc.getQueryData<Task[]>(taskKeys.list);
+  const idSet = new Set(ids);
+  const now = new Date();
+  const snooze = new Date(now.getTime() + HOUR_MS).toISOString();
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
   const apply = (xs: Task[] | undefined) => {
-    if (!xs) return xs
+    if (!xs) return xs;
     const out = xs.map((t) => {
-      if (!idSet.has(t.id)) return t
+      if (!idSet.has(t.id)) return t;
       const banked = t.timerStartedAt
         ? {
             timerStartedAt: null,
             timerAccumulatedSeconds: currentTimerSeconds(t, now),
           }
-        : {}
-      const snoozeCount = (t.snoozeCount ?? 0) + 1
-      return { ...t, snooze, snoozeCount, ...banked, updatedAt: now }
-    })
-    sortTasks(out, today)
-    return out
-  }
-  qc.setQueryData<Task[]>(taskKeys.top, apply)
-  qc.setQueryData<Task[]>(taskKeys.list, apply)
-  return { prevTop, prevList }
+        : {};
+      const snoozeCount = (t.snoozeCount ?? 0) + 1;
+      return { ...t, snooze, snoozeCount, ...banked, updatedAt: now };
+    });
+    sortTasks(out, today);
+    return out;
+  };
+  qc.setQueryData<Task[]>(taskKeys.top, apply);
+  qc.setQueryData<Task[]>(taskKeys.list, apply);
+  return { prevTop, prevList };
 }
 
 // userId borrowed from a cached task; '' fallback is harmless — onSettled refetch swaps in the real row.
 function makeOptimisticTask(input: TaskInput, userId: string): Task {
-  const now = new Date()
+  const now = new Date();
   return {
     id: `optimistic-${Math.random().toString(36).slice(2, 11)}`,
     userId,
@@ -434,7 +437,7 @@ function makeOptimisticTask(input: TaskInput, userId: string): Task {
     repeatWeekdays: input.repeatWeekdays,
     timeFrame: input.timeFrame,
     timekeeperId: input.timekeeperId ?? null,
-    timeframeType: input.timeframeType ?? 'fluid',
+    timeframeType: input.timeframeType ?? "fluid",
     rolling: input.rolling ?? false,
     timerStartedAt: null,
     timerAccumulatedSeconds: 0,
@@ -445,38 +448,38 @@ function makeOptimisticTask(input: TaskInput, userId: string): Task {
     subtasks: input.subtasks,
     createdAt: now,
     updatedAt: now,
-  }
+  };
 }
 
 async function optimisticCreate(
   qc: QueryClient,
   input: TaskInput,
 ): Promise<OptimisticSnapshot> {
-  await qc.cancelQueries({ queryKey: taskKeys.all })
-  const prevTop = qc.getQueryData<Task[]>(taskKeys.top)
-  const prevList = qc.getQueryData<Task[]>(taskKeys.list)
+  await qc.cancelQueries({ queryKey: taskKeys.all });
+  const prevTop = qc.getQueryData<Task[]>(taskKeys.top);
+  const prevList = qc.getQueryData<Task[]>(taskKeys.list);
 
-  const userId = prevTop?.[0]?.userId ?? prevList?.[0]?.userId ?? ''
-  const optimistic = makeOptimisticTask(input, userId)
+  const userId = prevTop?.[0]?.userId ?? prevList?.[0]?.userId ?? "";
+  const optimistic = makeOptimisticTask(input, userId);
 
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
 
   const insertSorted = (xs: Task[] | undefined) => {
-    if (!xs) return xs
-    const next = [...xs, optimistic]
-    sortTasks(next, today)
-    return next
-  }
+    if (!xs) return xs;
+    const next = [...xs, optimistic];
+    sortTasks(next, today);
+    return next;
+  };
   const horizonDays =
-    qc.getQueryData<ProgressTodayResult>(progressTodayKey)?.horizonDays ?? 14
+    qc.getQueryData<ProgressTodayResult>(progressTodayKey)?.horizonDays ?? 14;
   qc.setQueryData<Task[]>(
     taskKeys.top,
     dropHiddenFromTop(insertSorted, today, horizonDays),
-  )
-  qc.setQueryData<Task[]>(taskKeys.list, insertSorted)
+  );
+  qc.setQueryData<Task[]>(taskKeys.list, insertSorted);
 
-  return { prevTop, prevList }
+  return { prevTop, prevList };
 }
 
 async function optimisticUpdate(
@@ -484,68 +487,68 @@ async function optimisticUpdate(
   id: string,
   input: TaskInput,
 ): Promise<OptimisticSnapshot> {
-  await qc.cancelQueries({ queryKey: taskKeys.all })
-  const prevTop = qc.getQueryData<Task[]>(taskKeys.top)
-  const prevList = qc.getQueryData<Task[]>(taskKeys.list)
-  const prevOne = qc.getQueryData<Task>(taskKeys.one(id))
+  await qc.cancelQueries({ queryKey: taskKeys.all });
+  const prevTop = qc.getQueryData<Task[]>(taskKeys.top);
+  const prevList = qc.getQueryData<Task[]>(taskKeys.list);
+  const prevOne = qc.getQueryData<Task>(taskKeys.one(id));
 
-  const existing = prevOne ?? findTaskInCaches(qc, id)
-  if (!existing) return { prevTop, prevList, prevOne: { id, value: prevOne } }
+  const existing = prevOne ?? findTaskInCaches(qc, id);
+  if (!existing) return { prevTop, prevList, prevOne: { id, value: prevOne } };
 
-  const next: Task = { ...existing, ...input, updatedAt: new Date() }
+  const next: Task = { ...existing, ...input, updatedAt: new Date() };
 
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
 
   // Sort-affecting fields (due, repeat, strictDeadline, timeFrame) may
   // have changed; just re-sort unconditionally — cheap vs the network rtt.
   const replaceSorted = (xs: Task[] | undefined) => {
-    if (!xs) return xs
-    const out = xs.map((t) => (t.id === id ? next : t))
-    sortTasks(out, today)
-    return out
-  }
+    if (!xs) return xs;
+    const out = xs.map((t) => (t.id === id ? next : t));
+    sortTasks(out, today);
+    return out;
+  };
   const horizonDays =
-    qc.getQueryData<ProgressTodayResult>(progressTodayKey)?.horizonDays ?? 14
+    qc.getQueryData<ProgressTodayResult>(progressTodayKey)?.horizonDays ?? 14;
   qc.setQueryData<Task[]>(
     taskKeys.top,
     dropHiddenFromTop(replaceSorted, today, horizonDays),
-  )
-  qc.setQueryData<Task[]>(taskKeys.list, replaceSorted)
-  qc.setQueryData<Task>(taskKeys.one(id), next)
+  );
+  qc.setQueryData<Task[]>(taskKeys.list, replaceSorted);
+  qc.setQueryData<Task>(taskKeys.one(id), next);
 
-  return { prevTop, prevList, prevOne: { id, value: prevOne } }
+  return { prevTop, prevList, prevOne: { id, value: prevOne } };
 }
 
 function rollback(qc: QueryClient, snap: OptimisticSnapshot | undefined) {
-  if (!snap) return
-  if (snap.prevTop !== undefined) qc.setQueryData(taskKeys.top, snap.prevTop)
+  if (!snap) return;
+  if (snap.prevTop !== undefined) qc.setQueryData(taskKeys.top, snap.prevTop);
   if (snap.prevList !== undefined)
-    qc.setQueryData(taskKeys.list, snap.prevList)
+    qc.setQueryData(taskKeys.list, snap.prevList);
   if (snap.prevProgress !== undefined)
-    qc.setQueryData(progressTodayKey, snap.prevProgress)
+    qc.setQueryData(progressTodayKey, snap.prevProgress);
   if (snap.prevOne)
-    qc.setQueryData(taskKeys.one(snap.prevOne.id), snap.prevOne.value)
+    qc.setQueryData(taskKeys.one(snap.prevOne.id), snap.prevOne.value);
 }
 
 // ----------------------------------------------------------------------
 
-type EnabledOpts = { enabled?: boolean }
+type EnabledOpts = { enabled?: boolean };
 
-const BASELINE_SYNC_INTERVAL_MS = 10_000
-const ACTIVE_SYNC_INTERVAL_MS = 3_000
+const BASELINE_SYNC_INTERVAL_MS = 10_000;
+const ACTIVE_SYNC_INTERVAL_MS = 3_000;
 const listSyncInterval = (data: Task[] | undefined): number =>
   data?.some((t) => t.timerStartedAt !== null)
     ? ACTIVE_SYNC_INTERVAL_MS
-    : BASELINE_SYNC_INTERVAL_MS
+    : BASELINE_SYNC_INTERVAL_MS;
 const oneSyncInterval = (data: Task | undefined): number =>
-  data?.timerStartedAt ? ACTIVE_SYNC_INTERVAL_MS : BASELINE_SYNC_INTERVAL_MS
+  data?.timerStartedAt ? ACTIVE_SYNC_INTERVAL_MS : BASELINE_SYNC_INTERVAL_MS;
 
 // The authoritative cross-device Selected Task pointer. Polls aggressively —
 // even on a backgrounded tab and always on focus, bypassing the default stale
 // window — so every device converges on the current selection within ~3s.
 export function useSelection() {
-  const api = useApi()
+  const api = useApi();
   return useQuery({
     queryKey: selectionKey,
     queryFn: () => api.selection.get(),
@@ -557,8 +560,8 @@ export function useSelection() {
     // from firing a GET that races the not-yet-committed start and overwrites
     // the optimistic pointer with a stale null.
     staleTime: ACTIVE_SYNC_INTERVAL_MS,
-    refetchOnWindowFocus: 'always',
-  })
+    refetchOnWindowFocus: "always",
+  });
 }
 
 // Jump Back In: up to three recently Selected tasks, minus the current one
@@ -569,74 +572,79 @@ export function useSelection() {
 // every item whose task is cached, so the optimistic list (built on select,
 // between polls) never flashes a task the Top Tasks would hide.
 export function useJumpBack(onPageIds: readonly string[] = []) {
-  const selection = useSelection()
-  const qc = useQueryClient()
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
+  const selection = useSelection();
+  const qc = useQueryClient();
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
   // Unknown horizon → no Counting gate client-side (never hide more than the
   // server); the server's filtered list still applies it.
   const horizonDays =
     qc.getQueryData<ProgressTodayResult>(progressTodayKey)?.horizonDays ??
-    Infinity
+    Infinity;
   const lookup = (id: string) =>
-    qc.getQueryData<Task>(taskKeys.one(id)) ?? findTaskInCaches(qc, id)
+    qc.getQueryData<Task>(taskKeys.one(id)) ?? findTaskInCaches(qc, id);
   const items = filterJumpBackItems(
     selection.data?.jumpBack,
     lookup,
     today,
     horizonDays,
-  )
+  );
   // Freshest timer per item for the "spent" chip (cached task wins).
   return visibleJumpBack(items, selection.data?.selectedTaskId, onPageIds).map(
     (i) => ({ ...i, ...jumpBackTimer(i, lookup(i.id)) }),
-  )
+  );
 }
 
 type UnselectCtx = {
-  prev?: SelectionResult
+  prev?: SelectionResult;
   // Rolls back the optimistic auto-complete if the unselect itself fails.
-  completeSnap?: OptimisticSnapshot
-}
+  completeSnap?: OptimisticSnapshot;
+};
 
 // Return: pause the Selected Task's timer and clear the pointer. Optimistically
 // empties selection so the UI drops out of the Focus View immediately.
 // The server decides auto-complete (stopTimerTx); this only mirrors it.
 export function useUnselect() {
-  const qc = useQueryClient()
-  const api = useApi()
+  const qc = useQueryClient();
+  const api = useApi();
   return useMutation<SelectionResult, Error, void, UnselectCtx>({
     mutationFn: () => api.selection.unselect(),
     onMutate: async () => {
-      await qc.cancelQueries({ queryKey: selectionKey })
-      const prev = qc.getQueryData<SelectionResult>(selectionKey)
-      const timerTask = cachedSelectedTimer(qc, prev)
-      const completes = !!timerTask && completesWhenStopped(timerTask, new Date())
-      setSelectedInCache(qc, null)
+      await qc.cancelQueries({ queryKey: selectionKey });
+      const prev = qc.getQueryData<SelectionResult>(selectionKey);
+      const timerTask = cachedSelectedTimer(qc, prev);
+      const completes =
+        !!timerTask && completesWhenStopped(timerTask, new Date());
+      setSelectedInCache(qc, null);
       // Return never stops a running clock (ADR-0009): it carries on as
       // Between Time. Leaving a paused task starts nothing.
       if (timerTask?.timerStartedAt) {
         setBetweenInCache(
           qc,
-          applyBetweenAction(prev?.between ?? EMPTY_BETWEEN, { kind: 'start' }, new Date()),
-        )
+          applyBetweenAction(
+            prev?.between ?? EMPTY_BETWEEN,
+            { kind: "start" },
+            new Date(),
+          ),
+        );
       }
       const completeSnap = completes
         ? await optimisticComplete(qc, timerTask.id)
-        : undefined
-      return { prev, completeSnap }
+        : undefined;
+      return { prev, completeSnap };
     },
     onError: (_e, _v, ctx) => {
-      if (ctx?.prev) qc.setQueryData(selectionKey, ctx.prev)
-      if (ctx?.completeSnap) rollback(qc, ctx.completeSnap)
+      if (ctx?.prev) qc.setQueryData(selectionKey, ctx.prev);
+      if (ctx?.completeSnap) rollback(qc, ctx.completeSnap);
     },
     onSuccess: (res) => pushAutoCompleteUndo(qc, api, res.autoCompleted),
     onSettled: () => {
-      qc.invalidateQueries({ queryKey: selectionKey })
+      qc.invalidateQueries({ queryKey: selectionKey });
       // The Return also paused (and maybe completed) a task — refresh caches,
       // including today's progress so an auto-completed task credits the bar.
-      invalidateTaskCaches(qc)
+      invalidateTaskCaches(qc);
     },
-  })
+  });
 }
 
 // Step out of the Focus View without the Return semantics — no timer pause,
@@ -645,44 +653,44 @@ export function useUnselect() {
 // transaction); this just drops the client pointer so the view exits the
 // instant the action fires, instead of waiting on the ~3s selection poll.
 export function useExitFocus() {
-  const qc = useQueryClient()
+  const qc = useQueryClient();
   return () => {
-    setSelectedInCache(qc, null)
+    setSelectedInCache(qc, null);
     // Cancel a poll already in flight (it predates the server clearing the
     // pointer) so it can't restore the stale selection. revert:false keeps
     // the cancel from putting the old pointer back.
-    void qc.cancelQueries({ queryKey: selectionKey }, { revert: false })
-  }
+    void qc.cancelQueries({ queryKey: selectionKey }, { revert: false });
+  };
 }
 
 export function useTopTasks(opts: EnabledOpts = {}) {
-  const api = useApi()
+  const api = useApi();
   return useQuery({
     queryKey: taskKeys.top,
     queryFn: () => api.tasks.listTop(),
     enabled: opts.enabled ?? true,
     refetchInterval: (q) => listSyncInterval(q.state.data),
-  })
+  });
 }
 
 export function useAllTasks(opts: EnabledOpts = {}) {
-  const api = useApi()
+  const api = useApi();
   return useQuery({
     queryKey: taskKeys.list,
     queryFn: () => api.tasks.list(),
     enabled: opts.enabled ?? true,
     refetchInterval: (q) => listSyncInterval(q.state.data),
-  })
+  });
 }
 
 export function useTask(id: string) {
-  const api = useApi()
+  const api = useApi();
   return useQuery({
     queryKey: taskKeys.one(id),
     queryFn: () => api.tasks.get(id),
     enabled: !!id,
     refetchInterval: (q) => oneSyncInterval(q.state.data),
-  })
+  });
 }
 
 // The same task query, for the edit page. Opening a task to edit it always
@@ -691,65 +699,65 @@ export function useTask(id: string) {
 // it may predate an edit made on another device, by the MCP connector, or
 // a subtask the timer ticked off. The cached copy still renders at once.
 export function useTaskForEdit(id: string) {
-  const api = useApi()
+  const api = useApi();
   return useQuery({
     queryKey: taskKeys.one(id),
     queryFn: () => api.tasks.get(id),
     enabled: !!id,
-    refetchOnMount: 'always',
+    refetchOnMount: "always",
     refetchInterval: (q) => oneSyncInterval(q.state.data),
-  })
+  });
 }
 
 export function useHistory(date: string) {
-  const api = useApi()
+  const api = useApi();
   return useQuery({
     queryKey: historyKey(date),
     queryFn: () => api.history.forDate(date),
-  })
+  });
 }
 
 export function useProgressToday() {
-  const api = useApi()
+  const api = useApi();
   return useQuery({
     queryKey: progressTodayKey,
     queryFn: () => api.progress.today(),
-  })
+  });
 }
 
 export function useProgressRecap() {
-  const api = useApi()
+  const api = useApi();
   return useQuery({
     queryKey: progressRecapKey,
     queryFn: () => api.progress.recap(),
     // Verdicts only change at day boundaries; an hour of staleness is fine.
     staleTime: HOUR_MS,
-  })
+  });
 }
 
 export function useSettings() {
-  const api = useApi()
+  const api = useApi();
   return useQuery({
     queryKey: settingsKey,
     queryFn: () => api.settings.get(),
-  })
+  });
 }
 
 export function useUpdateSettings() {
-  const api = useApi()
-  const qc = useQueryClient()
+  const api = useApi();
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: UserSettings) => api.settings.update(input),
     onSuccess: (saved) => {
-      qc.setQueryData(settingsKey, saved)
+      qc.setQueryData(settingsKey, saved);
       // The Daily Target and pacing both derive from settings.
-      void qc.invalidateQueries({ queryKey: progressTodayKey })
+      void qc.invalidateQueries({ queryKey: progressTodayKey });
     },
-  })
+  });
 }
 
 export function useStats() {
-  const api = useApi()
+  const api = useApi();
   return useQuery({
     queryKey: statsKey,
     queryFn: () => api.stats.get(),
@@ -758,190 +766,260 @@ export function useStats() {
     // 5-min staleTime + persister means an old payload sticks around
     // across reloads, which hides server-side stats fixes.
     staleTime: 0,
-    refetchOnMount: 'always',
-  })
+    refetchOnMount: "always",
+  });
 }
 
 export function useCreateTask() {
-  const api = useApi()
-  const qc = useQueryClient()
+  const api = useApi();
+  const qc = useQueryClient();
   return useMutation({
     mutationKey: taskMutationKeys.create,
     mutationFn: (input: TaskInput) => api.tasks.create(input),
     onMutate: (input) => optimisticCreate(qc, input),
     onError: (_e, _input, ctx) => rollback(qc, ctx),
     onSettled: () => invalidateTaskCaches(qc),
-  })
+  });
 }
 
 export function useUpdateTask() {
-  const api = useApi()
-  const qc = useQueryClient()
-  const undo = useUndo()
+  const api = useApi();
+  const qc = useQueryClient();
+  const undo = useUndo();
   return useMutation({
     mutationKey: taskMutationKeys.update,
     mutationFn: ({ id, input }: { id: string; input: TaskInput }) =>
       api.tasks.update(id, input),
     onMutate: async ({ id, input }) => {
-      const prevTask = findTaskInCaches(qc, id)
-      const snap = await optimisticUpdate(qc, id, input)
-      return { ...snap, prevTask }
+      const prevTask = findTaskInCaches(qc, id);
+      const snap = await optimisticUpdate(qc, id, input);
+      return { ...snap, prevTask };
     },
     onError: (_e, _vars, ctx) => rollback(qc, ctx),
     onSuccess: (_t, vars, ctx) => {
-      const prev = ctx?.prevTask
-      if (!prev) return
+      const prev = ctx?.prevTask;
+      if (!prev) return;
       undo.push({
         label: `Edited '${prev.title}'`,
         run: async () => {
-          await api.tasks.update(vars.id, taskToInput(prev))
-          invalidateTaskCaches(qc)
+          await api.tasks.update(vars.id, taskToInput(prev));
+          invalidateTaskCaches(qc);
         },
-      })
+      });
     },
     onSettled: () => invalidateTaskCaches(qc),
-  })
+  });
 }
 
 export function useDeleteTask() {
-  const api = useApi()
-  const qc = useQueryClient()
-  const undo = useUndo()
+  const api = useApi();
+  const qc = useQueryClient();
+  const undo = useUndo();
   return useMutation({
     mutationKey: taskMutationKeys.delete,
     mutationFn: (id: string) => api.tasks.delete(id),
     onMutate: async (id) => {
-      const prevTask = findTaskInCaches(qc, id)
-      const snap = await optimisticRemove(qc, id)
-      return { ...snap, prevTask }
+      const prevTask = findTaskInCaches(qc, id);
+      const snap = await optimisticRemove(qc, id);
+      return { ...snap, prevTask };
     },
     onError: (_e, _id, ctx) => rollback(qc, ctx),
     onSuccess: (_d, _id, ctx) => {
-      const prev = ctx?.prevTask
-      if (!prev) return
+      const prev = ctx?.prevTask;
+      if (!prev) return;
       undo.push({
         label: `Deleted '${prev.title}'`,
         run: async () => {
-          await api.tasks.create(taskToInput(prev))
-          invalidateTaskCaches(qc)
+          await api.tasks.create(taskToInput(prev));
+          invalidateTaskCaches(qc);
         },
-      })
+      });
     },
     // Deleting the Selected Task moves its time into Between Time.
     onSettled: () => invalidateTaskAndSelection(qc),
-  })
+  });
 }
 
 // flow: explicit Done in the Focus View — the server hands selection to the
 // next Top Task (ADR-0005, server-side since ADR-0009).
 export type CompleteVars =
   | string
-  | { id: string; countMeasurement?: boolean; flow?: boolean }
+  | { id: string; countMeasurement?: boolean; flow?: boolean };
 
 function normalizeComplete(v: CompleteVars): {
-  id: string
-  countMeasurement?: boolean
-  flow?: boolean
+  id: string;
+  countMeasurement?: boolean;
+  flow?: boolean;
 } {
-  return typeof v === 'string' ? { id: v } : v
+  return typeof v === "string" ? { id: v } : v;
 }
 
-export type SnoozeVars = { id: string; allSubtasks?: boolean; flow?: boolean }
+export type SnoozeVars = { id: string; allSubtasks?: boolean; flow?: boolean };
+
+type PrevOne = { id: string; value: Task | undefined };
 
 type CompleteCtx = OptimisticSnapshot & {
-  prevTask?: Task
-  prevSelection?: SelectionResult
+  prevTask?: Task;
+  prevSelection?: SelectionResult;
+  // Per-task caches the predicted flow start touched (top/list are in the snapshot).
+  prevOnes?: PrevOne[];
+};
+
+// Mirror the server's flow start (it runs the flowed-to task's resolved timer
+// in the same transaction as the Done/Snooze): the target runs from now and
+// every other running timer banks. Without it the Focus View renders the next
+// task paused until the echo lands. A sibling Child of the running Keeper
+// resolves to that same row, which is left untouched — the clock flows
+// through. Returns the per-task caches written, for rollback.
+function patchTimersInCache(
+  qc: QueryClient,
+  apply: (t: Task) => Task,
+  ensure?: Task,
+): PrevOne[] {
+  const patch = (xs: Task[] | undefined) => xs?.map(apply);
+  qc.setQueryData<Task[]>(taskKeys.top, patch);
+  qc.setQueryData<Task[]>(taskKeys.list, patch);
+  const prevOnes: PrevOne[] = [];
+  const write = (id: string, value: Task | undefined, next: Task) => {
+    if (next === value) return;
+    prevOnes.push({ id, value });
+    qc.setQueryData<Task>(taskKeys.one(id), next);
+  };
+  for (const q of qc.getQueryCache().findAll({ queryKey: ["tasks", "get"] })) {
+    const value = q.state.data as Task | undefined;
+    if (value) write(value.id, value, apply(value));
+  }
+  // The Focus View reads a Child's Keeper from its per-task cache.
+  if (ensure && !qc.getQueryData<Task>(taskKeys.one(ensure.id))) {
+    write(ensure.id, undefined, apply(ensure));
+  }
+  return prevOnes;
 }
 
-// Predict the server's flow target (first unsnoozed Top Task) so Home never blinks through the picker.
-function flowSelectionInCache(qc: QueryClient, toNext: boolean) {
-  void qc.cancelQueries({ queryKey: selectionKey }, { revert: false })
+// Predict the server's flow target (first unsnoozed Top Task) so Home never
+// blinks through the picker — nor through a paused timer when the clock runs.
+// Ordered so every intermediate cache state shows a running clock: start the
+// target, move the pointer, then bank whatever else was running. The timers
+// are left alone when the target row isn't cached: guessing would pause the
+// one timer that should keep running.
+function flowSelectionInCache(
+  qc: QueryClient,
+  toNext: boolean,
+): PrevOne[] | undefined {
+  void qc.cancelQueries({ queryKey: selectionKey }, { revert: false });
   const next = toNext
     ? qc.getQueryData<Task[]>(taskKeys.top)?.find((t) => !isSnoozed(t))
-    : undefined
-  setSelectedInCache(qc, next?.id ?? null)
+    : undefined;
+  const get = (x: string) =>
+    qc.getQueryData<Task>(taskKeys.one(x)) ?? findTaskInCaches(qc, x);
+  const targetId = next ? (next.timekeeperId ?? next.id) : undefined;
+  const target = targetId ? get(targetId) : undefined;
+  if (!next || !target) {
+    setSelectedInCache(qc, next?.id ?? null);
+    return undefined;
+  }
+  const at = new Date().toISOString();
+  const started = patchTimersInCache(
+    qc,
+    (t) =>
+      t.id === target.id && !t.timerStartedAt
+        ? applyClientTimerAction(t, { kind: "start", at })
+        : t,
+    target,
+  );
+  setSelectedInCache(qc, next.id);
+  const banked = patchTimersInCache(qc, (t) =>
+    t.id !== target.id && t.timerStartedAt
+      ? applyClientTimerAction(t, { kind: "pause", at })
+      : t,
+  );
+  return [...started, ...banked];
 }
 
 export async function optimisticCompleteTask(
   qc: QueryClient,
   vars: CompleteVars,
 ): Promise<CompleteCtx> {
-  const { id, flow } = normalizeComplete(vars)
-  const prevTask = findTaskInCaches(qc, id)
+  const { id, flow } = normalizeComplete(vars);
+  const prevTask = findTaskInCaches(qc, id);
   const prevSelection = flow
     ? qc.getQueryData<SelectionResult>(selectionKey)
-    : undefined
-  const snap = await optimisticComplete(qc, id)
-  if (flow) flowSelectionInCache(qc, true)
-  return { ...snap, prevTask, prevSelection }
+    : undefined;
+  const snap = await optimisticComplete(qc, id);
+  const prevOnes = flow ? flowSelectionInCache(qc, true) : undefined;
+  return { ...snap, prevTask, prevSelection, prevOnes };
 }
 
 export function rollbackCompleteTask(
   qc: QueryClient,
   ctx: CompleteCtx | undefined,
 ) {
-  rollback(qc, ctx)
-  if (ctx?.prevSelection) qc.setQueryData(selectionKey, ctx.prevSelection)
+  rollback(qc, ctx);
+  // Newest first, so a cache written twice ends on its oldest value.
+  for (const one of [...(ctx?.prevOnes ?? [])].reverse()) {
+    qc.setQueryData(taskKeys.one(one.id), one.value);
+  }
+  if (ctx?.prevSelection) qc.setQueryData(selectionKey, ctx.prevSelection);
 }
 
 export function useCompleteTask() {
-  const api = useApi()
-  const qc = useQueryClient()
-  const undo = useUndo()
+  const api = useApi();
+  const qc = useQueryClient();
+  const undo = useUndo();
   return useMutation({
     mutationKey: taskMutationKeys.complete,
     mutationFn: (vars: CompleteVars) => {
-      const { id, countMeasurement, flow } = normalizeComplete(vars)
-      return api.tasks.complete(id, { countMeasurement, flow })
+      const { id, countMeasurement, flow } = normalizeComplete(vars);
+      return api.tasks.complete(id, { countMeasurement, flow });
     },
     onMutate: (vars) => optimisticCompleteTask(qc, vars),
     onError: (_e, _vars, ctx) => rollbackCompleteTask(qc, ctx),
     onSuccess: (data, vars, ctx) => {
-      const { flow } = normalizeComplete(vars)
+      const { flow } = normalizeComplete(vars);
       // Settle the predicted pointer on the server's pick (null: nothing left).
       if (flow || data.flowedToId) {
-        void qc.cancelQueries({ queryKey: selectionKey }, { revert: false })
-        setSelectedInCache(qc, data.flowedToId ?? null)
+        void qc.cancelQueries({ queryKey: selectionKey }, { revert: false });
+        setSelectedInCache(qc, data.flowedToId ?? null);
       }
       // Global undo: a full completion reverses server-side through its
       // history row — snapshot restored, row deleted, progress re-finalized.
       // Subtask advances (historyId null) are covered by the edit path.
       // A flowed Done undoes the whole thing: the task comes back Selected.
-      if (!data.historyId) return
-      const historyId = data.historyId
+      if (!data.historyId) return;
+      const historyId = data.historyId;
       undo.push({
-        label: `Done '${ctx?.prevTask?.title ?? 'task'}'`,
+        label: `Done '${ctx?.prevTask?.title ?? "task"}'`,
         run: async () => {
-          await api.history.undo(historyId, { reselect: !!flow })
-          invalidateTaskAndSelection(qc)
+          await api.history.undo(historyId, { reselect: !!flow });
+          invalidateTaskAndSelection(qc);
         },
-      })
+      });
     },
     onSettled: () => invalidateTaskAndSelection(qc),
-  })
+  });
 }
 
-type SnoozeCtx = CompleteCtx & { wasRunning: boolean }
+type SnoozeCtx = CompleteCtx & { wasRunning: boolean };
 
 export async function optimisticSnoozeTask(
   qc: QueryClient,
   vars: SnoozeVars,
 ): Promise<SnoozeCtx> {
-  const prevTask = findTaskInCaches(qc, vars.id)
+  const prevTask = findTaskInCaches(qc, vars.id);
   // Read before the optimistic snooze banks it: only a running clock flows (ADR-0009).
-  const wasRunning = cachedClockRunning(qc, vars.id)
+  const wasRunning = cachedClockRunning(qc, vars.id);
   const prevSelection = vars.flow
     ? qc.getQueryData<SelectionResult>(selectionKey)
-    : undefined
-  const snap = await optimisticSnooze(qc, vars.id, vars.allSubtasks ?? false)
-  if (vars.flow) flowSelectionInCache(qc, wasRunning)
-  return { ...snap, prevTask, prevSelection, wasRunning }
+    : undefined;
+  const snap = await optimisticSnooze(qc, vars.id, vars.allSubtasks ?? false);
+  const prevOnes = vars.flow ? flowSelectionInCache(qc, wasRunning) : undefined;
+  return { ...snap, prevTask, prevSelection, prevOnes, wasRunning };
 }
 
 export function useSnoozeTask() {
-  const api = useApi()
-  const qc = useQueryClient()
-  const undo = useUndo()
+  const api = useApi();
+  const qc = useQueryClient();
+  const undo = useUndo();
   return useMutation({
     mutationKey: taskMutationKeys.snooze,
     mutationFn: (vars: SnoozeVars) =>
@@ -953,66 +1031,66 @@ export function useSnoozeTask() {
     onError: (_e, _vars, ctx) => rollbackCompleteTask(qc, ctx),
     onSuccess: (res, vars, ctx) => {
       if (vars.flow || res.flowedToId) {
-        void qc.cancelQueries({ queryKey: selectionKey }, { revert: false })
-        setSelectedInCache(qc, res.flowedToId ?? null)
+        void qc.cancelQueries({ queryKey: selectionKey }, { revert: false });
+        setSelectedInCache(qc, res.flowedToId ?? null);
       }
-      const reselect = !!vars.flow && !!ctx?.wasRunning
+      const reselect = !!vars.flow && !!ctx?.wasRunning;
       undo.push({
-        label: `Snoozed '${ctx?.prevTask?.title ?? 'task'}'`,
+        label: `Snoozed '${ctx?.prevTask?.title ?? "task"}'`,
         run: async () => {
-          await api.tasks.unsnooze(vars.id, { reselect, undo: true })
-          invalidateTaskAndSelection(qc)
+          await api.tasks.unsnooze(vars.id, { reselect, undo: true });
+          invalidateTaskAndSelection(qc);
         },
-      })
+      });
     },
     onSettled: () => invalidateTaskAndSelection(qc),
-  })
+  });
 }
 
 async function optimisticUnsnooze(
   qc: QueryClient,
   id: string,
 ): Promise<OptimisticSnapshot> {
-  const task = findTaskInCaches(qc, id)
-  if (!task) return optimisticRemove(qc, id)
+  const task = findTaskInCaches(qc, id);
+  if (!task) return optimisticRemove(qc, id);
   const subtasks = task.subtasks.map((s) =>
     s.snooze ? { ...s, snooze: undefined } : s,
-  )
-  return replaceTaskInCaches(qc, id, { ...task, snooze: null, subtasks })
+  );
+  return replaceTaskInCaches(qc, id, { ...task, snooze: null, subtasks });
 }
 
 export function useUnsnoozeTask() {
-  const api = useApi()
-  const qc = useQueryClient()
-  const undo = useUndo()
+  const api = useApi();
+  const qc = useQueryClient();
+  const undo = useUndo();
   return useMutation({
     mutationKey: taskMutationKeys.unsnooze,
     mutationFn: (id: string) => api.tasks.unsnooze(id),
     onMutate: async (id) => {
-      const prevTask = findTaskInCaches(qc, id)
-      const snap = await optimisticUnsnooze(qc, id)
-      return { ...snap, prevTask }
+      const prevTask = findTaskInCaches(qc, id);
+      const snap = await optimisticUnsnooze(qc, id);
+      return { ...snap, prevTask };
     },
     onError: (_e, _id, ctx) => rollback(qc, ctx),
     onSuccess: (_t, id, ctx) => {
-      const prev = ctx?.prevTask
-      if (!prev) return
+      const prev = ctx?.prevTask;
+      if (!prev) return;
       undo.push({
         label: `Woke '${prev.title}'`,
         run: async () => {
-          await api.tasks.update(id, taskToInput(prev))
-          invalidateTaskCaches(qc)
+          await api.tasks.update(id, taskToInput(prev));
+          invalidateTaskCaches(qc);
         },
-      })
+      });
     },
     onSettled: () => invalidateTaskCaches(qc),
-  })
+  });
 }
 
 export function useSnoozeManyTasks() {
-  const api = useApi()
-  const qc = useQueryClient()
-  const undo = useUndo()
+  const api = useApi();
+  const qc = useQueryClient();
+  const undo = useUndo();
   return useMutation({
     mutationKey: taskMutationKeys.snoozeMany,
     mutationFn: (ids: string[]) => api.tasks.snoozeMany(ids),
@@ -1020,17 +1098,17 @@ export function useSnoozeManyTasks() {
     onError: (_e, _ids, ctx) => rollback(qc, ctx),
     onSuccess: (res, ids) => {
       undo.push({
-        label: `Snoozed ${res.count} task${res.count === 1 ? '' : 's'}`,
+        label: `Snoozed ${res.count} task${res.count === 1 ? "" : "s"}`,
         run: async () => {
           await Promise.all(
             ids.map((id) => api.tasks.unsnooze(id, { undo: true })),
-          )
-          invalidateTaskCaches(qc)
+          );
+          invalidateTaskCaches(qc);
         },
-      })
+      });
     },
     onSettled: () => invalidateTaskAndSelection(qc),
-  })
+  });
 }
 
 // Mutate a task's timer state. The id passed in may be a 0-time-frame
@@ -1046,7 +1124,7 @@ export function useSnoozeManyTasks() {
 // server response — the next refetch fills the gap.
 function applyClientTimerAction(task: Task, action: TimerAction): Task {
   // Use the action's stamped `at` so optimistic math matches what the server will compute on replay.
-  const now = action.at ? new Date(action.at) : new Date()
+  const now = action.at ? new Date(action.at) : new Date();
   // Coerce the persisted-cache string back into a Date, same trick the
   // timer-utils math uses. The cached row may carry an ISO string after
   // a localStorage rehydrate; treating it as a Date below would crash.
@@ -1055,78 +1133,78 @@ function applyClientTimerAction(task: Task, action: TimerAction): Task {
       ? task.timerStartedAt
       : task.timerStartedAt
         ? new Date(task.timerStartedAt)
-        : null
-  const next: Task = { ...task, timerStartedAt: started }
+        : null;
+  const next: Task = { ...task, timerStartedAt: started };
   switch (action.kind) {
-    case 'start':
+    case "start":
       if (!started) {
-        next.timerStartedAt = now
+        next.timerStartedAt = now;
       }
       // Starting a timer wakes a snoozed task (task-level or all-subtasks-
       // snoozed), matching the server. Optimistically clear the snooze so the
       // row reappears in the active list immediately.
       if (isSnoozed(next)) {
-        next.snooze = null
+        next.snooze = null;
         next.subtasks = next.subtasks.map((s) =>
           s.snooze ? { ...s, snooze: undefined } : s,
-        )
+        );
       }
-      break
-    case 'pause':
+      break;
+    case "pause":
       if (started) {
-        const elapsed = (now.getTime() - started.getTime()) / 1000
+        const elapsed = (now.getTime() - started.getTime()) / 1000;
         next.timerAccumulatedSeconds = Math.max(
           0,
           task.timerAccumulatedSeconds + elapsed,
-        )
-        next.timerStartedAt = null
+        );
+        next.timerStartedAt = null;
       }
-      break
-    case 'add': {
+      break;
+    case "add": {
       const current = started
         ? task.timerAccumulatedSeconds +
           (now.getTime() - started.getTime()) / 1000
-        : task.timerAccumulatedSeconds
-      const after = Math.max(0, current + action.seconds)
+        : task.timerAccumulatedSeconds;
+      const after = Math.max(0, current + action.seconds);
       if (started) {
-        next.timerAccumulatedSeconds = after
-        next.timerStartedAt = now
+        next.timerAccumulatedSeconds = after;
+        next.timerStartedAt = now;
       } else {
-        next.timerAccumulatedSeconds = after
-        next.timerStartedAt = null
+        next.timerAccumulatedSeconds = after;
+        next.timerStartedAt = null;
       }
-      break
+      break;
     }
-    case 'reset':
-      next.timerAccumulatedSeconds = 0
-      next.timerStartedAt = null
-      break
+    case "reset":
+      next.timerAccumulatedSeconds = 0;
+      next.timerStartedAt = null;
+      break;
   }
-  return next
+  return next;
 }
 
 // Stable mutation-key for the timer. Defaults registered against this
 // key survive cache rehydration; paused/offline mutations re-run with
 // the registered mutationFn even though the component that originally
 // fired them is long gone.
-export const timerMutationKey = ['tasks', 'timer'] as const
+export const timerMutationKey = ["tasks", "timer"] as const;
 
-type TimerVars = { id: string; action: TimerAction }
+type TimerVars = { id: string; action: TimerAction };
 type TimerCtx = {
-  prevOne?: { id: string; value: Task | undefined }
-  prevTop?: Task[]
-  prevList?: Task[]
-  prevSelection?: SelectionResult
+  prevOne?: { id: string; value: Task | undefined };
+  prevTop?: Task[];
+  prevList?: Task[];
+  prevSelection?: SelectionResult;
   // Rolls back the optimistic auto-complete of the timer this action stops.
-  completeSnap?: OptimisticSnapshot
-}
+  completeSnap?: OptimisticSnapshot;
+};
 
 // Call once after the QueryClient and ApiClient exist (web: at client
 // construction; mobile: inside MobileApiProvider). Re-registering is a
 // no-op overwrite — safe for HMR / re-mounts.
 export function registerTimerMutationDefaults(qc: QueryClient, api: ApiClient) {
   qc.setMutationDefaults(timerMutationKey, {
-    networkMode: 'offlineFirst',
+    networkMode: "offlineFirst",
     mutationFn: (vars: TimerVars) => api.tasks.timer(vars.id, vars.action),
     onMutate: async (vars: TimerVars): Promise<TimerCtx> => {
       // Starting a timer selects that task server-side (the id acted on, not
@@ -1135,71 +1213,71 @@ export function registerTimerMutationDefaults(qc: QueryClient, api: ApiClient) {
       // mutate() returns, and only the synchronous prefix of onMutate has run
       // by then. Leaving the pointer stale until after an await lets the Focus
       // View mount, refetch, and race the not-yet-committed start.
-      const prevSelection = qc.getQueryData<SelectionResult>(selectionKey)
-      if (vars.action.kind === 'start') {
-        setSelectedInCache(qc, vars.id)
+      const prevSelection = qc.getQueryData<SelectionResult>(selectionKey);
+      if (vars.action.kind === "start") {
+        setSelectedInCache(qc, vars.id);
         // Drop a poll already in flight — it predates this start. revert:false
         // so cancelling can't restore the pointer we just overwrote.
-        void qc.cancelQueries({ queryKey: selectionKey }, { revert: false })
+        void qc.cancelQueries({ queryKey: selectionKey }, { revert: false });
       }
 
-      await qc.cancelQueries({ queryKey: taskKeys.all })
-      const issuer = findTaskInCaches(qc, vars.id)
-      const targetId = issuer?.timekeeperId ?? vars.id
+      await qc.cancelQueries({ queryKey: taskKeys.all });
+      const issuer = findTaskInCaches(qc, vars.id);
+      const targetId = issuer?.timekeeperId ?? vars.id;
       const target = issuer?.timekeeperId
         ? findTaskInCaches(qc, targetId)
-        : issuer
+        : issuer;
       // Mirror stopTimerTx: the timer this pause stops, or the one a start switches away from.
-      const actedAt = vars.action.at ? new Date(vars.action.at) : new Date()
-      const left = cachedSelectedTimer(qc, prevSelection)
+      const actedAt = vars.action.at ? new Date(vars.action.at) : new Date();
+      const left = cachedSelectedTimer(qc, prevSelection);
       const stopped =
-        vars.action.kind === 'pause'
+        vars.action.kind === "pause"
           ? target
-          : vars.action.kind === 'start' && left?.id !== targetId
+          : vars.action.kind === "start" && left?.id !== targetId
             ? left
-            : undefined
+            : undefined;
       const completing =
-        stopped && completesWhenStopped(stopped, actedAt) ? stopped : undefined
+        stopped && completesWhenStopped(stopped, actedAt) ? stopped : undefined;
       const completeSnap = completing
         ? await optimisticComplete(qc, completing.id)
-        : undefined
+        : undefined;
       // Pausing never unselects (CONTEXT.md); only a one-off's deletion drops the pointer.
       if (
         completing &&
-        vars.action.kind === 'pause' &&
-        completing.repeat === 'No Repeat'
+        vars.action.kind === "pause" &&
+        completing.repeat === "No Repeat"
       ) {
-        setSelectedInCache(qc, null)
-        void qc.cancelQueries({ queryKey: selectionKey }, { revert: false })
+        setSelectedInCache(qc, null);
+        void qc.cancelQueries({ queryKey: selectionKey }, { revert: false });
       }
-      const prevTop = qc.getQueryData<Task[]>(taskKeys.top)
-      const prevList = qc.getQueryData<Task[]>(taskKeys.list)
+      const prevTop = qc.getQueryData<Task[]>(taskKeys.top);
+      const prevList = qc.getQueryData<Task[]>(taskKeys.list);
       const prevOne = target
         ? {
             id: targetId,
             value: qc.getQueryData<Task>(taskKeys.one(targetId)),
           }
-        : undefined
+        : undefined;
       // Selecting takes all of Between Time onto the task's timer (ADR-0009).
-      let taken = 0
-      if (vars.action.kind === 'start' && prevSelection?.between) {
-        const at = vars.action.at ? new Date(vars.action.at) : new Date()
-        taken = betweenSeconds(prevSelection.between, at)
-        setBetweenInCache(qc, EMPTY_BETWEEN)
+      let taken = 0;
+      if (vars.action.kind === "start" && prevSelection?.between) {
+        const at = vars.action.at ? new Date(vars.action.at) : new Date();
+        taken = betweenSeconds(prevSelection.between, at);
+        setBetweenInCache(qc, EMPTY_BETWEEN);
       }
       if (target && completing?.id !== targetId) {
-        const acted = applyClientTimerAction(target, vars.action)
+        const acted = applyClientTimerAction(target, vars.action);
         const next = taken
           ? {
               ...acted,
               timerAccumulatedSeconds: acted.timerAccumulatedSeconds + taken,
             }
-          : acted
-        qc.setQueryData<Task>(taskKeys.one(targetId), next)
+          : acted;
+        qc.setQueryData<Task>(taskKeys.one(targetId), next);
         const patch = (xs: Task[] | undefined) =>
-          xs?.map((t) => (t.id === targetId ? next : t))
-        qc.setQueryData<Task[]>(taskKeys.top, patch)
-        qc.setQueryData<Task[]>(taskKeys.list, patch)
+          xs?.map((t) => (t.id === targetId ? next : t));
+        qc.setQueryData<Task[]>(taskKeys.top, patch);
+        qc.setQueryData<Task[]>(taskKeys.list, patch);
       }
       return {
         prevOne,
@@ -1207,145 +1285,147 @@ export function registerTimerMutationDefaults(qc: QueryClient, api: ApiClient) {
         prevList,
         prevSelection,
         completeSnap,
-      }
+      };
     },
     onSuccess: async (
       result: TimerResult,
       vars: TimerVars,
       ctx: TimerCtx | undefined,
     ) => {
-      const { autoCompleted, ...server } = result
+      const { autoCompleted, ...server } = result;
       // A one-off the pause completed is gone server-side; don't write it back.
       const deleted =
-        autoCompleted?.taskId === server.id && server.repeat === 'No Repeat'
+        autoCompleted?.taskId === server.id && server.repeat === "No Repeat";
       if (!deleted) {
-        qc.setQueryData<Task>(taskKeys.one(server.id), server)
+        qc.setQueryData<Task>(taskKeys.one(server.id), server);
         const patch = (xs: Task[] | undefined) =>
-          xs?.map((t) => (t.id === server.id ? server : t))
-        qc.setQueryData<Task[]>(taskKeys.top, patch)
-        qc.setQueryData<Task[]>(taskKeys.list, patch)
+          xs?.map((t) => (t.id === server.id ? server : t));
+        qc.setQueryData<Task[]>(taskKeys.top, patch);
+        qc.setQueryData<Task[]>(taskKeys.list, patch);
       }
-      void qc.invalidateQueries({ queryKey: progressTodayKey })
+      void qc.invalidateQueries({ queryKey: progressTodayKey });
 
       // The start has now actually committed the pointer server-side. Re-assert
       // it, cancelling any selection fetch still in flight — a GET issued
       // before the commit would otherwise land afterwards carrying the old
       // null pointer and knock the Focus View out from under the user.
-      if (vars.action.kind === 'start') {
-        await qc.cancelQueries({ queryKey: selectionKey }, { revert: false })
-        setSelectedInCache(qc, vars.id)
+      if (vars.action.kind === "start") {
+        await qc.cancelQueries({ queryKey: selectionKey }, { revert: false });
+        setSelectedInCache(qc, vars.id);
       }
 
       // Global undo for the destructive timer verbs. Start/pause are excluded
       // by design — pressing the button again IS the undo, and un-pausing
       // retroactively would falsify elapsed time.
-      if (vars.action.kind === 'add') {
-        const seconds = vars.action.seconds
-        const m = Math.round(Math.abs(seconds) / 60)
+      if (vars.action.kind === "add") {
+        const seconds = vars.action.seconds;
+        const m = Math.round(Math.abs(seconds) / 60);
         undoRef.current.push({
           label: seconds >= 0 ? `Timer +${m}m` : `Timer −${m}m`,
           run: async () => {
-            await api.tasks.timer(vars.id, { kind: 'add', seconds: -seconds })
-            invalidateTaskCaches(qc)
+            await api.tasks.timer(vars.id, { kind: "add", seconds: -seconds });
+            invalidateTaskCaches(qc);
           },
-        })
-      } else if (vars.action.kind === 'reset') {
-        const prev = ctx?.prevOne?.value
-        const seconds = prev ? Math.round(currentTimerSeconds(prev, new Date())) : 0
+        });
+      } else if (vars.action.kind === "reset") {
+        const prev = ctx?.prevOne?.value;
+        const seconds = prev
+          ? Math.round(currentTimerSeconds(prev, new Date()))
+          : 0;
         if (seconds > 0) {
           undoRef.current.push({
-            label: 'Timer reset',
+            label: "Timer reset",
             run: async () => {
-              await api.tasks.timer(vars.id, { kind: 'add', seconds })
-              invalidateTaskCaches(qc)
+              await api.tasks.timer(vars.id, { kind: "add", seconds });
+              invalidateTaskCaches(qc);
             },
-          })
+          });
         }
       }
 
-      pushAutoCompleteUndo(qc, api, autoCompleted)
+      pushAutoCompleteUndo(qc, api, autoCompleted);
       // Reconcile the optimistic auto-complete with what the server decided.
-      if (autoCompleted || ctx?.completeSnap) invalidateTaskCaches(qc)
+      if (autoCompleted || ctx?.completeSnap) invalidateTaskCaches(qc);
     },
     onError: (_e: unknown, _vars: TimerVars, ctx: TimerCtx | undefined) => {
-      if (!ctx) return
+      if (!ctx) return;
       if (ctx.prevOne) {
         qc.setQueryData<Task | undefined>(
           taskKeys.one(ctx.prevOne.id),
           ctx.prevOne.value,
-        )
+        );
       }
-      qc.setQueryData<Task[] | undefined>(taskKeys.top, ctx.prevTop)
-      qc.setQueryData<Task[] | undefined>(taskKeys.list, ctx.prevList)
+      qc.setQueryData<Task[] | undefined>(taskKeys.top, ctx.prevTop);
+      qc.setQueryData<Task[] | undefined>(taskKeys.list, ctx.prevList);
       if (ctx.prevSelection !== undefined) {
-        qc.setQueryData<SelectionResult>(selectionKey, ctx.prevSelection)
+        qc.setQueryData<SelectionResult>(selectionKey, ctx.prevSelection);
       }
       // Earliest snapshot last: it predates the target's own optimistic write.
-      if (ctx.completeSnap) rollback(qc, ctx.completeSnap)
+      if (ctx.completeSnap) rollback(qc, ctx.completeSnap);
     },
-  })
+  });
 }
 
 // Wraps mutate/mutateAsync so `at` is stamped on the variables BEFORE TanStack stores them in mutation.state.variables. Stamping inside onMutate would mutate that object in-place, which races with the PQCP serialiser if the process is killed in the gap between cache-add and onMutate.
 export function useTaskTimer() {
   const mutation = useMutation<TimerResult, Error, TimerVars, TimerCtx>({
     mutationKey: [...timerMutationKey],
-  })
+  });
   return {
     ...mutation,
     mutate: (vars: TimerVars) => mutation.mutate(stampAt(vars)),
     mutateAsync: (vars: TimerVars) => mutation.mutateAsync(stampAt(vars)),
-  }
+  };
 }
 
 function stampAt(vars: TimerVars): TimerVars {
-  if (vars.action.at) return vars
+  if (vars.action.at) return vars;
   return {
     ...vars,
     action: { ...vars.action, at: new Date().toISOString() },
-  }
+  };
 }
 
 // Debounced emoji suggestion from the TaskForm. Each call is a one-off
 // Claude request — no cache, no optimistic state. Callers debounce on
 // title-changes so we don't flood the API on every keystroke.
 export function useSuggestEmojis() {
-  const api = useApi()
+  const api = useApi();
   return useMutation({
     mutationFn: (title: string) => api.tasks.suggestEmojis(title),
-  })
+  });
 }
 
 // Kick off a background fetch for a task's detail. Callers attach this
 // to hover handlers so the data is in flight before the user navigates.
 export function usePrefetchTask() {
-  const qc = useQueryClient()
-  const api = useApi()
+  const qc = useQueryClient();
+  const api = useApi();
   return (id: string) => {
     qc.prefetchQuery({
       queryKey: taskKeys.one(id),
       queryFn: () => api.tasks.get(id),
-    })
-  }
+    });
+  };
 }
 
 // Copy a list-cached task into taskKeys.one(id) so the detail page
 // renders without waiting for a fetch. Idempotent — won't clobber a
 // fresher server response if a prefetch already landed.
 export function usePrimeTaskCache() {
-  const qc = useQueryClient()
+  const qc = useQueryClient();
   return (task: Task) => {
-    qc.setQueryData<Task>(taskKeys.one(task.id), (prev) => prev ?? task)
-  }
+    qc.setQueryData<Task>(taskKeys.one(task.id), (prev) => prev ?? task);
+  };
 }
 
 // Between Time's controls (ADR-0009): pause/resume, ± adjust, Clear. Mirrors
 // the task timer's mutation — optimistic on the selection cache, server state
 // written back on success — and pushes an undo for the destructive verbs.
 export function useBetweenTimer() {
-  const api = useApi()
-  const qc = useQueryClient()
-  const undo = useUndo()
+  const api = useApi();
+  const qc = useQueryClient();
+  const undo = useUndo();
   return useMutation<
     BetweenState,
     Error,
@@ -1354,41 +1434,41 @@ export function useBetweenTimer() {
   >({
     mutationFn: (action) => api.selection.between(action),
     onMutate: async (action) => {
-      await qc.cancelQueries({ queryKey: selectionKey })
-      const prev = qc.getQueryData<SelectionResult>(selectionKey)
-      const now = action.at ? new Date(action.at) : new Date()
-      const current = prev?.between ?? EMPTY_BETWEEN
-      setBetweenInCache(qc, applyBetweenAction(current, action, now))
-      return { prev, seconds: Math.round(betweenSeconds(current, now)) }
+      await qc.cancelQueries({ queryKey: selectionKey });
+      const prev = qc.getQueryData<SelectionResult>(selectionKey);
+      const now = action.at ? new Date(action.at) : new Date();
+      const current = prev?.between ?? EMPTY_BETWEEN;
+      setBetweenInCache(qc, applyBetweenAction(current, action, now));
+      return { prev, seconds: Math.round(betweenSeconds(current, now)) };
     },
     onError: (_e, _a, ctx) => {
-      if (ctx?.prev) qc.setQueryData(selectionKey, ctx.prev)
+      if (ctx?.prev) qc.setQueryData(selectionKey, ctx.prev);
     },
     onSuccess: (server, action, ctx) => {
-      setBetweenInCache(qc, server)
-      if (action.kind === 'add') {
-        const seconds = action.seconds
-        const m = Math.round(Math.abs(seconds) / 60)
+      setBetweenInCache(qc, server);
+      if (action.kind === "add") {
+        const seconds = action.seconds;
+        const m = Math.round(Math.abs(seconds) / 60);
         undo.push({
           label: seconds >= 0 ? `Between +${m}m` : `Between −${m}m`,
           run: async () => {
-            await api.selection.between({ kind: 'add', seconds: -seconds })
-            void qc.invalidateQueries({ queryKey: selectionKey })
+            await api.selection.between({ kind: "add", seconds: -seconds });
+            void qc.invalidateQueries({ queryKey: selectionKey });
           },
-        })
-      } else if (action.kind === 'reset' && ctx && ctx.seconds > 0) {
-        const seconds = ctx.seconds
+        });
+      } else if (action.kind === "reset" && ctx && ctx.seconds > 0) {
+        const seconds = ctx.seconds;
         undo.push({
-          label: 'Between Time cleared',
+          label: "Between Time cleared",
           run: async () => {
-            await api.selection.between({ kind: 'add', seconds })
-            void qc.invalidateQueries({ queryKey: selectionKey })
+            await api.selection.between({ kind: "add", seconds });
+            void qc.invalidateQueries({ queryKey: selectionKey });
           },
-        })
+        });
       }
     },
     onSettled: () => {
-      void qc.invalidateQueries({ queryKey: selectionKey })
+      void qc.invalidateQueries({ queryKey: selectionKey });
     },
-  })
+  });
 }
