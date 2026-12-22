@@ -14,8 +14,11 @@
 // makes all of them invisible on a dark card.
 export const clerkAppearance = {
   variables: {
-    colorPrimary: '#34d399', // emerald-400, the app's accent
-    colorPrimaryForeground: '#022c22', // emerald-950: dark text on the accent
+    // The app's primary buttons are white pills with dark text (bg-zinc-50
+    // text-zinc-900); emerald is the progress/won accent, kept for links and
+    // the focus ring below.
+    colorPrimary: '#fafafa', // zinc-50
+    colorPrimaryForeground: '#18181b', // zinc-900
     colorBackground: '#18181b', // zinc-900: clearly lifted off the #0a0a0a page
     colorForeground: '#fafafa', // zinc-50
     colorMutedForeground: '#a1a1aa', // zinc-400
@@ -44,5 +47,22 @@ export const clerkAppearance = {
     socialButtonsBlockButton: { borderColor: '#3f3f46' }, // zinc-700
     socialButtonsBlockButtonText: { color: '#fafafa' },
     dividerLine: { backgroundColor: '#3f3f46' },
+    // Match the app's primary button: flat white pill, zinc-100 on hover.
+    formButtonPrimary: {
+      borderRadius: '9999px',
+      backgroundImage: 'none',
+      boxShadow: 'none',
+      fontWeight: 600,
+      '&:hover, &:focus-visible': { backgroundColor: '#f4f4f5' },
+    },
+    // Links stay emerald (the app's accent) rather than inheriting the white
+    // primary.
+    footerActionLink: {
+      color: '#34d399',
+      '&:hover': { color: '#6ee7b7' },
+    },
+    formFieldAction: { color: '#34d399' },
+    identityPreviewEditButton: { color: '#34d399' },
+    formResendCodeLink: { color: '#34d399' },
   },
 } as const
