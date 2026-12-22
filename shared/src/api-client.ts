@@ -131,7 +131,14 @@ export type TimerAction = (
 export type { JumpBackItem }
 
 // A Pause, Return or task switch that auto-completed a fixed task past its target (see completesWhenStopped).
-export type AutoCompletion = { taskId: string; historyId: string; title: string }
+export type AutoCompletion = {
+  taskId: string
+  historyId: string
+  title: string
+  // The completion removed the row: a one-off, or a series that ended
+  // (Repeat until). Absent from older servers.
+  deleted?: boolean
+}
 
 // Mobile opts in per request so an older bundle (which completes client-side) never double-completes.
 export const AUTO_COMPLETE_HEADER = 'X-Server-Auto-Complete'

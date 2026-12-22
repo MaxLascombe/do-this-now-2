@@ -457,6 +457,7 @@ function Hero({
     task.repeatUnit,
     task.repeatWeekdays,
     task.rolling ?? false,
+    task.repeatUntil ?? null,
   )
   const snoozeLabel = formatSnoozeCount(task.snoozeCount)
 

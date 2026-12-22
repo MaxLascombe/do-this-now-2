@@ -34,6 +34,7 @@ import {
 import { isSnoozed, showsInTopTasks, sortTasks } from './task-sorting'
 import {
   completeTaskTransition,
+  completionEndsTask,
   snoozeTaskTransition,
 } from './task-transitions'
 import { completesWhenStopped, currentTimerSeconds } from './timer-utils'
@@ -338,8 +339,13 @@ async function optimisticComplete(
   // A repeating task never leaves the active lists — it comes back on its
   // next due date. Replace it with the rescheduled row (timer reset) and
   // re-sort with the shared comparator so it slides into its new slot in
-  // place, instead of vanishing until the refetch lands.
-  if (transition.kind === 'finish-and-reschedule') {
+  // place, instead of vanishing until the refetch lands. Unless the
+  // completion ends its series (Repeat until — e.g. a fixed catch-up that
+  // runs past the until date): then it goes, like a one-off.
+  if (
+    transition.kind === 'finish-and-reschedule' &&
+    !completionEndsTask(task, now)
+  ) {
     const next: Task = {
       ...transition.nextTask,
       timerStartedAt: null,
@@ -1163,11 +1169,12 @@ export function registerTimerMutationDefaults(qc: QueryClient, api: ApiClient) {
       const completeSnap = completing
         ? await optimisticComplete(qc, completing.id)
         : undefined
-      // Pausing never unselects (CONTEXT.md); only a one-off's deletion drops the pointer.
+      // Pausing never unselects (CONTEXT.md); only a deletion (a one-off, or
+      // the last occurrence of a Repeat-until series) drops the pointer.
       if (
         completing &&
         vars.action.kind === 'pause' &&
-        completing.repeat === 'No Repeat'
+        completionEndsTask(completing, actedAt)
       ) {
         setSelectedInCache(qc, null)
         void qc.cancelQueries({ queryKey: selectionKey }, { revert: false })
@@ -1215,9 +1222,11 @@ export function registerTimerMutationDefaults(qc: QueryClient, api: ApiClient) {
       ctx: TimerCtx | undefined,
     ) => {
       const { autoCompleted, ...server } = result
-      // A one-off the pause completed is gone server-side; don't write it back.
+      // A task the pause completed for good (a one-off, or a series that
+      // ended) is gone server-side; don't write it back.
       const deleted =
-        autoCompleted?.taskId === server.id && server.repeat === 'No Repeat'
+        autoCompleted?.taskId === server.id &&
+        (autoCompleted.deleted ?? server.repeat === 'No Repeat')
       if (!deleted) {
         qc.setQueryData<Task>(taskKeys.one(server.id), server)
         const patch = (xs: Task[] | undefined) =>

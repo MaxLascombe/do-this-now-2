@@ -2,7 +2,10 @@ import { and, eq } from 'drizzle-orm'
 
 import { getUserLocalNow, getUserToday } from '@dtn/shared/helpers'
 import { taskEvents, tasks } from '@dtn/shared/schema'
-import { normalizeRepeatMode } from '@dtn/shared/task-input'
+import {
+  normalizeRepeatMode,
+  repeatUntilBeforeDue,
+} from '@dtn/shared/task-input'
 import { showsInTopTasks, sortTasks } from '@dtn/shared/task-sorting'
 import { getUserSettings } from './settings'
 import { ceilTaskTime } from '@dtn/shared/timer-utils'
@@ -111,9 +114,10 @@ export async function createTask(
   rawInput: TaskInput,
 ): Promise<Task> {
   // A brand-new task has no children, so it can't be a Keeper yet.
-  const input = normalizeRepeatMode(normalizeSurface(rawInput), {
-    isKeeper: false,
-  })
+  const input = normalizeRepeatMode(
+    { ...normalizeSurface(rawInput), repeatUntil: rawInput.repeatUntil ?? null },
+    { isKeeper: false },
+  )
   return db.transaction(async (tx) => {
     if (input.timekeeperId) {
       await assertKeeperEligible(userId, input.timekeeperId, tx)
@@ -126,6 +130,28 @@ export async function createTask(
   })
 }
 
+// A client that predates Repeat until sends no `repeatUntil`: keep the
+// stored one rather than wiping it — unless the edit moved the due date
+// past it, where it can no longer apply (the schema can't see the stored
+// value, so this is the only place that case is caught).
+async function resolveRepeatUntil(
+  conn: typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0],
+  userId: string,
+  id: string,
+  input: TaskInput,
+): Promise<TaskInput> {
+  if (input.repeatUntil !== undefined) return input
+  const row = (
+    await conn
+      .select({ repeatUntil: tasks.repeatUntil })
+      .from(tasks)
+      .where(and(eq(tasks.userId, userId), eq(tasks.id, id)))
+      .limit(1)
+  ).at(0)
+  const kept = { ...input, repeatUntil: row?.repeatUntil ?? null }
+  return repeatUntilBeforeDue(kept) ? { ...kept, repeatUntil: null } : kept
+}
+
 export async function updateTask(
   userId: string,
   id: string,
@@ -135,7 +161,10 @@ export async function updateTask(
   const result = await db.transaction(async (tx) => {
     // A Keeper (has children) keeps its stored type even as a one-off.
     const childCount = await countChildren(userId, id, tx)
-    const input = normalizeRepeatMode(surfaced, { isKeeper: childCount > 0 })
+    const input = normalizeRepeatMode(
+      await resolveRepeatUntil(tx, userId, id, surfaced),
+      { isKeeper: childCount > 0 },
+    )
     if (input.timekeeperId) {
       // Self-reference is also blocked by the CHECK constraint, but check
       // here too for a friendlier error.

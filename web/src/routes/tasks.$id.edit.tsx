@@ -164,6 +164,7 @@ function EditTask() {
         timekeeperId={seed.timekeeperId}
         timeframeType={seed.timeframeType}
         rolling={seed.rolling ?? false}
+        repeatUntil={seed.repeatUntil ?? null}
         subtasks={seed.subtasks}
         tags={seed.tags}
         isEdit

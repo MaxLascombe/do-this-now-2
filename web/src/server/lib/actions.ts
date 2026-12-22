@@ -88,7 +88,8 @@ export async function completeTask(
     console.error('finalizeTodayProgress failed after completeTask', err)
   }
 
-  const { left, ...rest } = completionResult
+  // `deleted` is for the timer path's auto-complete; Done's callers refetch.
+  const { left, deleted: _deleted, ...rest } = completionResult
   const flowedToId =
     flow && left && rest.advanced
       ? await flowToNextTopTask(userId, tzOffsetMin)
@@ -143,6 +144,7 @@ export async function uncompleteTask(
       timekeeperId: snap.timekeeperId ?? null,
       timeframeType: snap.timeframeType ?? 'fixed',
       rolling: snap.rolling ?? false,
+      repeatUntil: snap.repeatUntil ?? null,
       timerStartedAt: null,
       timerAccumulatedSeconds:
         row.actualSeconds ?? snap.timerAccumulatedSeconds ?? 0,

@@ -62,6 +62,8 @@ export type CompleteTxResult = {
   advanced: boolean
   historyId: string | null
   left: boolean
+  // The row was deleted: a one-off, or a series that ended (Repeat until).
+  deleted: boolean
 }
 
 // The transactional heart of a completion, shared by Done and stopTimerTx.
@@ -110,7 +112,7 @@ export async function completeTaskTx(
       await dropRecentTx(tx, userId, task.id)
       await settleLeaveTx(tx, userId, task.id, leave, now)
     }
-    return { advanced: false, historyId: null, left: false }
+    return { advanced: false, historyId: null, left: false, deleted: false }
   }
 
   // Full completion: hand off to applyFullCompletion which figures out
@@ -175,11 +177,17 @@ export async function completeTaskTx(
     ? false
     : await settleLeaveTx(tx, userId, task.id, leave, now)
   // Completion leaves Jump Back In — except a fixed repeating task: its
-  // completion just closes a chunk of ongoing work (CONTEXT.md).
-  if (!staysInJumpBackOnComplete(task)) {
+  // completion just closes a chunk of ongoing work (CONTEXT.md) — unless
+  // that was its last chunk (Repeat until ended the series).
+  if (!staysInJumpBackOnComplete(task) || result.nextTask === null) {
     await dropRecentTx(tx, userId, task.id)
   }
-  return { advanced: true, historyId: inserted[0]?.id ?? null, left }
+  return {
+    advanced: true,
+    historyId: inserted[0]?.id ?? null,
+    left,
+    deleted: result.nextTask === null,
+  }
 }
 
 // autoComplete false: a stop that must never complete (undo re-selecting a task) or a client predating server-side auto-complete.
@@ -189,6 +197,9 @@ export type AutoCompletion = {
   taskId: string
   historyId: string
   title: string
+  // The completion removed the row (one-off, or a series that ended).
+  // Optional for clients reading an older server's response.
+  deleted?: boolean
 }
 
 // Every timer stop that may auto-complete (Pause, Return, switching task) goes through here.
@@ -201,7 +212,7 @@ export async function stopTimerTx(
 ): Promise<AutoCompletion | null> {
   if (!timer.timerStartedAt) return null
   if (autoComplete && completesWhenStopped(timer, now)) {
-    const { historyId } = await completeTaskTx(
+    const { historyId, deleted } = await completeTaskTx(
       tx,
       userId,
       timer.id,
@@ -211,7 +222,9 @@ export async function stopTimerTx(
         keepSelection: true,
       },
     )
-    if (historyId) return { taskId: timer.id, historyId, title: timer.title }
+    if (historyId) {
+      return { taskId: timer.id, historyId, title: timer.title, deleted }
+    }
   }
   await pauseTimerTx(tx, userId, timer.id, now)
   return null
