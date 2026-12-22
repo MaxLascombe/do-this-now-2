@@ -122,10 +122,7 @@ const dueOrPastDue = (t: Task, today: Date, now: Date): boolean => {
   return true
 }
 
-// Calendar-day test, ignoring any due-time: the task's due date is today or
-// earlier. A task due today counts as today for both visibility
-// (showsInTopTasks) and ranking, even before its due-time arrives
-// (CONTEXT.md "Top Tasks"), so it always ranks ahead of tomorrow's work.
+// Due today or earlier by calendar day, ignoring any due-time.
 export const dueOnOrBeforeToday = (t: Task, today: Date): boolean =>
   newSafeDate(t.due) <= today
 
@@ -167,12 +164,8 @@ export const sortTasks = (
     // due today or past due
     (t) => dueOrPastDue(t, today, now),
 
-    // due today by calendar day, even if its due-time is still ahead. A
-    // 6pm task at 2pm isn't "due now" (flag above), but it still belongs
-    // to today: it ranks below everything due now and above every task
-    // due tomorrow or later. Without this tier, a later-today task shared
-    // the not-yet-due tier with future tasks, where the timer and
-    // quick-win flags below could lift a tomorrow task over it.
+    // due today, due-time still ahead: must outrank tomorrow's tasks
+    // before the timer/quick-win flags get a say
     (t) => dueOnOrBeforeToday(t, today),
 
     // strict deadline and due today or past due
