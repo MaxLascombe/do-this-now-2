@@ -122,6 +122,10 @@ const dueOrPastDue = (t: Task, today: Date, now: Date): boolean => {
   return true
 }
 
+// Due today or earlier by calendar day, ignoring any due-time.
+export const dueOnOrBeforeToday = (t: Task, today: Date): boolean =>
+  newSafeDate(t.due) <= today
+
 // True iff the task has a due-time AND the local datetime has passed.
 // This is what bubbles a 4am morning routine to the top of the list once
 // 4am hits — even above other past-due tasks that don't carry a time.
@@ -159,6 +163,10 @@ export const sortTasks = (
 
     // due today or past due
     (t) => dueOrPastDue(t, today, now),
+
+    // due today, due-time still ahead: must outrank tomorrow's tasks
+    // before the timer/quick-win flags get a say
+    (t) => dueOnOrBeforeToday(t, today),
 
     // strict deadline and due today or past due
     (t) => dueOrPastDue(t, today, now) && t.strictDeadline,
