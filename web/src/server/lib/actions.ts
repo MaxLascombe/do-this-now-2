@@ -156,6 +156,7 @@ export async function uncompleteTask(
       timekeeperId: snap.timekeeperId ?? null,
       timeframeType: snap.timeframeType ?? 'fixed',
       rolling: snap.rolling ?? false,
+      repeatUntil: snap.repeatUntil ?? null,
       timerStartedAt: null,
       timerAccumulatedSeconds:
         row.actualSeconds ?? snap.timerAccumulatedSeconds ?? 0,

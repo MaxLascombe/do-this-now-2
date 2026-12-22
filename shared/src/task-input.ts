@@ -94,6 +94,11 @@ export const taskInputSchema = z
     // Rolling (CONTEXT.md). Absent from older clients → false. The save
     // path forces it false where it can't apply — see normalizeRepeatMode.
     rolling: z.boolean().default(false),
+    // Repeat until (CONTEXT.md): last calendar day an occurrence may fall
+    // on; null = forever. Optional so a client that predates it doesn't
+    // wipe a stored value on edit — create treats absent as null, update
+    // keeps the stored one. Forced null for non-repeating tasks.
+    repeatUntil: ymdSchema.nullable().optional(),
     subtasks: z.array(subTaskSchema),
     // User labels; trim, drop blanks, dedupe (case-insensitive), cap.
     tags: z
@@ -134,7 +139,27 @@ export const taskInputSchema = z
           'Remove the timekeeper, or set the time frame back to 0.',
       })
     }
+    if (repeatUntilBeforeDue(data)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['repeatUntil'],
+        message: 'Repeat until must be on or after the due date.',
+      })
+    }
   })
+
+// A repeating task's until date may not precede its current due date (the
+// occurrence it's on now must still exist). Ignored when not repeating —
+// the save path clears it there.
+export function repeatUntilBeforeDue(
+  input: Pick<TaskInput, 'repeat' | 'due' | 'repeatUntil'>,
+): boolean {
+  return (
+    input.repeat !== 'No Repeat' &&
+    input.repeatUntil != null &&
+    newSafeDate(input.repeatUntil).getTime() < newSafeDate(input.due).getTime()
+  )
+}
 
 // Defaults for a NEW task, the one source every create path reads (web and
 // mobile forms, POST /api/tasks, the MCP create_task tool), so they all
@@ -149,15 +174,17 @@ export const taskInputSchema = z
 //     another day, so it can never hide a task for good.
 //   - Time frame: 15 minutes, so a new task isn't born "tracked under
 //     another task" (0) and blocked until the user changes it.
+//   - Repeat until: none — a new repeating task repeats forever.
 export const NEW_TASK_DEFAULTS = {
   strictDeadline: true,
   strictDeadlineWhenRepeating: false,
   surface: 'due',
   canDoEarly: false,
   timeFrame: 15,
+  repeatUntil: null,
 } as const satisfies Pick<
   TaskInput,
-  'strictDeadline' | 'surface' | 'canDoEarly' | 'timeFrame'
+  'strictDeadline' | 'surface' | 'canDoEarly' | 'timeFrame' | 'repeatUntil'
 > & { strictDeadlineWhenRepeating: boolean }
 
 // A new task's strict default for its repeat rule (absent = one-off).
@@ -203,6 +230,9 @@ export function withNewTaskDefaults<T>(body: T): T {
     out.surface = NEW_TASK_DEFAULTS.surface
     out.canDoEarly = NEW_TASK_DEFAULTS.canDoEarly
   }
+  if (b.repeatUntil === undefined) {
+    out.repeatUntil = NEW_TASK_DEFAULTS.repeatUntil
+  }
   return out as T
 }
 
@@ -234,14 +264,18 @@ export function taskToInput(task: Task): TaskInput {
     timekeeperId: task.timekeeperId,
     timeframeType: task.timeframeType,
     rolling: task.rolling ?? false,
+    repeatUntil: task.repeatUntil ?? null,
     subtasks: task.subtasks,
     tags: task.tags,
   }
 }
 
 // The row menu's "Due today": same task, due date moved to `now`'s day.
+// An until date the move jumps past is dropped, or the save would fail
+// validation — moving the task to today is the user's newer intent.
 export function dueTodayInput(task: Task, now: Date = new Date()): TaskInput {
-  return { ...taskToInput(task), due: dateString(now) }
+  const moved = { ...taskToInput(task), due: dateString(now) }
+  return repeatUntilBeforeDue(moved) ? { ...moved, repeatUntil: null } : moved
 }
 
 export function isDueToday(task: Pick<Task, 'due'>, now: Date = new Date()) {
@@ -252,10 +286,12 @@ export function isDueToday(task: Pick<Task, 'due'>, now: Date = new Date()) {
 // except a Keeper, which must stay fixed for its children. Rolling only
 // applies to fluid, repeating tasks with a time frame of their own (never a
 // Child); anywhere else it's forced off so a stale flag can never act.
+// Repeat until only means something on a repeating task: "No Repeat"
+// clears it (left alone when absent, so update can keep the stored value).
 export function normalizeRepeatMode<
   T extends Pick<
     TaskInput,
-    'repeat' | 'timeFrame' | 'timeframeType' | 'rolling'
+    'repeat' | 'timeFrame' | 'timeframeType' | 'rolling' | 'repeatUntil'
   >,
 >(input: T, opts: { isKeeper: boolean }): T {
   const repeating = input.repeat !== 'No Repeat'
@@ -266,7 +302,8 @@ export function normalizeRepeatMode<
     repeating &&
     timeframeType === 'fluid' &&
     input.timeFrame > 0
-  return { ...input, timeframeType, rolling }
+  const repeatUntil = repeating ? input.repeatUntil : null
+  return { ...input, timeframeType, rolling, repeatUntil }
 }
 
 // ----------------------------------------------------------------------
@@ -313,6 +350,14 @@ type MergeGroup = {
   equal?: (a: TaskInput, b: TaskInput) => boolean
 }
 
+const REPEAT_RULE_KEYS = [
+  'repeat',
+  'repeatInterval',
+  'repeatUnit',
+  'repeatWeekdays',
+  'rolling',
+] as const
+
 const MERGE_GROUPS: ReadonlyArray<MergeGroup> = [
   { keys: ['title'] },
   { keys: ['emoji'] },
@@ -327,7 +372,13 @@ const MERGE_GROUPS: ReadonlyArray<MergeGroup> = [
       initialWaitsForDue(b.surface, b.canDoEarly),
   },
   {
-    keys: ['repeat', 'repeatInterval', 'repeatUnit', 'repeatWeekdays', 'rolling'],
+    keys: [...REPEAT_RULE_KEYS, 'repeatUntil'],
+    // `same` treats null and absent alike; dates compare by calendar day.
+    equal: (a, b) =>
+      REPEAT_RULE_KEYS.every((k) => same(a[k], b[k])) &&
+      (a.repeatUntil == null || b.repeatUntil == null
+        ? a.repeatUntil == null && b.repeatUntil == null
+        : sameDue(a.repeatUntil, b.repeatUntil)),
   },
   { keys: ['timeFrame', 'timekeeperId', 'timeframeType'] },
 ]

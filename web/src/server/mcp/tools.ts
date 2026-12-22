@@ -140,6 +140,7 @@ function detailTask(task: Task) {
     repeatWeekdays: task.repeatWeekdays,
     waitsUntilDue: waitsForDue(task),
     rolling: task.rolling ?? false,
+    repeatUntil: task.repeatUntil ? padDate(task.repeatUntil) : null,
     timeframeType: task.timeframeType,
     timekeeperId: task.timekeeperId,
     timerSeconds: task.timerAccumulatedSeconds,
@@ -370,7 +371,7 @@ export function registerTools(
     {
       title: 'Create a task',
       description:
-        'Add a new task. Only title, emoji and timeFrameMinutes are needed; it is due today unless you give a date. Estimate timeFrameMinutes if the user did not say.',
+        'Add a new task. Only title, emoji and timeFrameMinutes are needed; it is due today unless you give a date. Estimate timeFrameMinutes if the user did not say. A repeating task can stop on a date via repeatUntil ("every Monday until March 3").',
       inputSchema: z.object({
         title: z.string().min(1).describe('Short task title.'),
         emoji: z
@@ -412,6 +413,11 @@ export function registerTools(
           .describe('For "Custom": repeat every N units.'),
         repeatUnit: repeatUnitSchema.optional().describe('For "Custom".'),
         repeatWeekdays: weekdaysField.optional(),
+        repeatUntil: dateField
+          .optional()
+          .describe(
+            'For a repeating task: the last day an occurrence may fall on, YYYY-MM-DD, on or after the due date. Once the next occurrence would land after it, completing the task removes it like a one-off. Omit to repeat forever.',
+          ),
         tags: z.array(z.string()).optional(),
         subtasks: subtasksField.optional(),
         timeZone: timeZoneField,
@@ -441,6 +447,7 @@ export function registerTools(
               false,
               false,
             ],
+            repeatUntil: args.repeatUntil ?? null,
             timeFrame: args.timeFrameMinutes,
             subtasks: (args.subtasks ?? []).map((s) => ({
               title: s.title,
@@ -459,7 +466,7 @@ export function registerTools(
     {
       title: 'Update a task',
       description:
-        'Change fields of an existing task, such as its title, due date, time frame, repeat rule, tags or subtasks. Only the fields you pass change. tags and subtasks replace the whole list.',
+        'Change fields of an existing task, such as its title, due date, time frame, repeat rule (including repeatUntil, the date it stops repeating), tags or subtasks. Only the fields you pass change. tags and subtasks replace the whole list.',
       inputSchema: z.object({
         id: idField,
         title: z.string().min(1).optional(),
@@ -482,6 +489,12 @@ export function registerTools(
         repeatInterval: z.number().int().positive().optional(),
         repeatUnit: repeatUnitSchema.optional(),
         repeatWeekdays: weekdaysField.optional(),
+        repeatUntil: dateField
+          .nullable()
+          .optional()
+          .describe(
+            'Last day an occurrence may fall on, YYYY-MM-DD (on or after the due date), or null to repeat forever. Cleared when repeat is set to "No Repeat".',
+          ),
         tags: z.array(z.string()).optional(),
         subtasks: subtasksField.optional(),
       }),
@@ -533,7 +546,7 @@ export function registerTools(
     {
       title: 'Complete a task',
       description:
-        'Mark a task done and log it to history. A repeating task moves on to its next occurrence; a one-off task is removed from the list.',
+        'Mark a task done and log it to history. A repeating task moves on to its next occurrence; a one-off task — or a repeating task whose next occurrence would fall after its repeatUntil date — is removed from the list (nextOccurrence is then null).',
       inputSchema: z.object({ id: idField, timeZone: timeZoneField }),
       annotations: write(false),
     },

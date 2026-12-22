@@ -214,6 +214,7 @@ export function TaskRow({
     task.repeatUnit,
     task.repeatWeekdays,
     task.rolling ?? false,
+    task.repeatUntil ?? null,
   )
   const snoozeLabel = formatSnoozeCount(task.snoozeCount)
   // The timer's value, coarse ("1h05 spent"); '' for an untouched task.

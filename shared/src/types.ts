@@ -60,6 +60,10 @@ export type Task = {
   // Rolling (CONTEXT.md): the next occurrence counts from the day it's
   // finished. Optional: cached/legacy rows predate the column (→ false).
   rolling?: boolean
+  // Repeat until (CONTEXT.md): the last calendar day (YYYY-M-D, the user's
+  // day like `due`) an occurrence may fall on. Null = repeats forever.
+  // Optional: cached/legacy rows predate the column (→ null).
+  repeatUntil?: string | null
   // Per-task timer state. The current value is
   //   timerAccumulatedSeconds + (now - timerStartedAt) when running,
   //   timerAccumulatedSeconds                            when paused.

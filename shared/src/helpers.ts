@@ -125,29 +125,61 @@ export const nextDueDate = (task: Task): Date | undefined => {
 export const startOfDay = (now: Date): Date =>
   new Date(now.getFullYear(), now.getMonth(), now.getDate())
 
+// Repeat until (CONTEXT.md): true when `date` falls after the task's last
+// allowed occurrence day. Both sides are calendar days in the user's
+// timezone (`due` and `repeatUntil` are YYYY-M-D strings parsed to local
+// midnight), so an occurrence ON the until date still happens.
+export const isAfterRepeatUntil = (
+  task: Pick<Task, 'repeatUntil'>,
+  date: Date,
+): boolean =>
+  task.repeatUntil != null &&
+  startOfDay(date).getTime() > newSafeDate(task.repeatUntil).getTime()
+
+// Drops an occurrence the series no longer reaches.
+const withinSeries = (
+  task: Pick<Task, 'repeatUntil'>,
+  date: Date | undefined,
+): Date | undefined =>
+  date === undefined || isAfterRepeatUntil(task, date) ? undefined : date
+
 // "When does this task come back if it's finished on `today`?" — the one
 // question every completion path, ranking flag, and Daily Target walker
 // asks (ADR-0008). Anchored tasks step from their previous due date;
 // Rolling tasks apply the same repeat rule as if that due date were today,
 // so lateness is forgiven and finishing early shortens the cycle.
+// Undefined = it doesn't come back: not repeating, or the next occurrence
+// would fall after `repeatUntil` (the series ends, like a one-off).
 export const nextOccurrence = (task: Task, today: Date): Date | undefined =>
-  task.rolling
-    ? nextDueDate({ ...task, due: dateString(today) })
-    : nextDueDate(task)
+  withinSeries(
+    task,
+    task.rolling
+      ? nextDueDate({ ...task, due: dateString(today) })
+      : nextDueDate(task),
+  )
+
+// The anchored step after `task.due`, bounded by `repeatUntil` — for walks
+// that advance several occurrences at once (fixed catch-up).
+export const nextAnchoredOccurrence = (task: Task): Date | undefined =>
+  withinSeries(task, nextDueDate(task))
 
 // One step of a Daily Target projection: the occurrence after `due`,
 // assuming each is done on time. A Rolling task whose `due` is already past
 // is assumed done today, so its overdue debt collapses to that single
-// occurrence and the next one projects from today (ADR-0008).
+// occurrence and the next one projects from today (ADR-0008). Occurrences
+// after `repeatUntil` don't exist, so they never count.
 export const projectNextOccurrence = (
   task: Task,
   due: Date,
   today: Date,
 ): Date | undefined =>
-  nextDueDate({
-    ...task,
-    due: dateString(task.rolling && due < today ? today : due),
-  })
+  withinSeries(
+    task,
+    nextDueDate({
+      ...task,
+      due: dateString(task.rolling && due < today ? today : due),
+    }),
+  )
 
 // Average number of days between occurrences of a repeating task — e.g.
 // Weekdays is 7/5 (5 occurrences per 7 days), a Custom M/W/F week is 7/3.
