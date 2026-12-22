@@ -106,8 +106,9 @@ export async function pushRecentTx(
     .where(eq(userState.userId, userId))
 }
 
-// Take a task out of Jump Back In (snoozed, or completed and not a fixed
-// repeating task). No-op when it isn't there.
+// Take a task out of Jump Back In (completed and not a fixed repeating task).
+// Snoozing never removes: a snoozed task is only hidden at read time.
+// No-op when it isn't there.
 export async function dropRecentTx(
   conn: Conn,
   userId: string,
