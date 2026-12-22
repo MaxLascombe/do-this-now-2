@@ -23,13 +23,14 @@ import {
   setSelectionTx,
 } from './selection'
 import { listTopTasks } from './tasks'
-import { applyTimerAction } from './timer'
+import { applyTimerAction, applyTimerActionTx } from './timer'
 import {
   currentTimerSeconds,
   leaveToBetweenTx,
   loadTask,
   resolveTimerTarget,
 } from './timer-core'
+import type { Conn } from './timer-core'
 import type { Selection } from './selection'
 import type { AutoCompletion, StopTimerOpts } from './completion'
 import type { Task } from '@dtn/shared/schema'
@@ -37,17 +38,30 @@ import type { Task } from '@dtn/shared/schema'
 export { TaskNotFoundError }
 
 // Auto-flow (ADR-0005, moved server-side by ADR-0009): select the first Top
-// Task as ranked AFTER the action committed — so a repeating task that still
+// Task as ranked AFTER the action's writes — so a repeating task that still
 // ranks first is picked again — and start its timer, which also takes any
 // Between Time. Null when the list is empty (the clock stays Between Time).
-async function flowToNextTopTask(
+//
+// Runs inside the Done/Snooze transaction. Committing the flow separately
+// left a window in which the leaving task's clock was paused (its Keeper
+// banked, Between Time running) and nothing was selected — a poll landing
+// there showed the timer stopped until the flow committed. In one
+// transaction every reader sees the clock running, before or after.
+async function flowToNextTopTaskTx(
+  tx: Conn,
   userId: string,
   tzOffsetMin: number,
 ): Promise<string | null> {
-  const top = await listTopTasks(userId, tzOffsetMin)
+  const top = await listTopTasks(userId, tzOffsetMin, tx)
   const next = top.find((t) => !isSnoozed(t))
   if (!next) return null
-  await applyTimerAction(userId, next.id, { kind: 'start' }, { tzOffsetMin })
+  await applyTimerActionTx(
+    tx,
+    userId,
+    next.id,
+    { kind: 'start' },
+    { tzOffsetMin },
+  )
   return next.id
 }
 
@@ -69,12 +83,18 @@ export async function completeTask(
   // transaction, a double-tap on "Done" can race: two history rows for
   // the same completion, or insert succeeds and the follow-up update is
   // lost.
-  const completionResult = await db.transaction((tx) =>
-    completeTaskTx(tx, userId, id, new Date(), tzOffsetMin, {
+  // The flow commits with the completion (see flowToNextTopTaskTx).
+  const result = await db.transaction(async (tx) => {
+    const done = await completeTaskTx(tx, userId, id, new Date(), tzOffsetMin, {
       countMeasurement,
       keepSelection,
-    }),
-  )
+    })
+    const flowedToId =
+      flow && done.left && done.advanced
+        ? await flowToNextTopTaskTx(tx, userId, tzOffsetMin)
+        : null
+    return { advanced: done.advanced, historyId: done.historyId, flowedToId }
+  })
 
   // Persist tomorrow's streak/lives rollover now that `done` has changed.
   // Was previously done inside getProgressToday on every GET — moved here
@@ -88,17 +108,10 @@ export async function completeTask(
     console.error('finalizeTodayProgress failed after completeTask', err)
   }
 
-  // `deleted` is for the timer path's auto-complete; Done's callers refetch.
-  const { left, deleted: _deleted, ...rest } = completionResult
-  const flowedToId =
-    flow && left && rest.advanced
-      ? await flowToNextTopTask(userId, tzOffsetMin)
-      : null
-
   // Lib-level so both the web server-fns and the mobile REST routes
   // mirror the change onto the Lock Screen Timer.
   syncLockScreenSoon(userId)
-  return { ...rest, flowedToId }
+  return result
 }
 
 // Reverse a completion (the global undo stack's inverse of Done): restore
@@ -262,14 +275,15 @@ export async function snoozeTask(
     }
     const left = await settleLeaveTx(tx, userId, task.id, leave, now)
 
-    return { scope: transition.scope, flowRunning: left && leave.clockRunning }
+    // The flow commits with the snooze (see flowToNextTopTaskTx).
+    const flowedToId =
+      flow && left && leave.clockRunning
+        ? await flowToNextTopTaskTx(tx, userId, flow.tzOffsetMin)
+        : null
+    return { scope: transition.scope, flowedToId }
   })
-  const flowedToId =
-    flow && result.flowRunning
-      ? await flowToNextTopTask(userId, flow.tzOffsetMin)
-      : null
   syncLockScreenSoon(userId)
-  return { scope: result.scope, flowedToId }
+  return result
 }
 
 // Bring a snoozed task fully back to the active list: clear the top-level
