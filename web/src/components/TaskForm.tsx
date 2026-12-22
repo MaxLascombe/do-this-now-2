@@ -90,6 +90,7 @@ const TaskForm = ({
   timeframeType: initialTimeframeType,
   rolling: initialRolling,
   repeatExceptions: initialRepeatExceptions,
+  repeatUntil: initialRepeatUntil,
   subtasks: initialSubtasks,
   tags: initialTags,
   submitForm,
@@ -162,6 +163,20 @@ const TaskForm = ({
   const [repeatExceptions, setRepeatExceptions] = useState(
     initialRepeatExceptions ?? [...NEW_TASK_DEFAULTS.repeatExceptions],
   )
+  // Repeat until (CONTEXT.md): off by default; "No Repeat" clears it.
+  const [repeatUntil, setRepeatUntil] = useState<string | null>(
+    initialRepeatUntil ?? NEW_TASK_DEFAULTS.repeatUntil,
+  )
+  const chooseRepeat = (r: RepeatOption) => {
+    setRepeat(r)
+    if (r === 'No Repeat') setRepeatUntil(null)
+  }
+  // Turning the until date on starts a month after the due date.
+  const defaultRepeatUntil = () => {
+    const d = newSafeDate(due)
+    d.setMonth(d.getMonth() + 1)
+    return dateString(d)
+  }
 
   const nextSubtaskKey = useRef(0)
   const newKey = () => `s${++nextSubtaskKey.current}`
@@ -257,6 +272,7 @@ const TaskForm = ({
       timeframeType,
       rolling,
       repeatExceptions,
+      repeatUntil: repeat === 'No Repeat' ? null : repeatUntil,
       subtasks,
       tags,
     })
@@ -358,6 +374,7 @@ const TaskForm = ({
       timeframeType,
       rolling,
       repeatExceptions,
+      repeatUntil,
       subtasks: subtasks.map(({ _key, ...s }) => s),
       hasSubtasks,
       tags,
@@ -584,7 +601,7 @@ const TaskForm = ({
                   key={r}
                   label={r}
                   active={repeat === r}
-                  onClick={() => setRepeat(r)}
+                  onClick={() => chooseRepeat(r)}
                 />
               ))}
             </div>
@@ -646,6 +663,62 @@ const TaskForm = ({
                     </option>
                   ))}
                 </select>
+              </div>
+            )}
+            {repeat !== 'No Repeat' && (
+              <div className="mt-3">
+                <div className="flex items-center gap-3 font-mono">
+                  <Toggle
+                    label="Repeat until"
+                    on={repeatUntil !== null}
+                    onChange={(on) =>
+                      setRepeatUntil(on ? defaultRepeatUntil() : null)
+                    }
+                  />
+                  {repeatUntil === null ? (
+                    <span className="text-xs text-zinc-500">
+                      repeats forever
+                    </span>
+                  ) : (
+                    <>
+                      <input
+                        id="repeat-until"
+                        type="date"
+                        aria-label="Repeat until"
+                        value={toIso(repeatUntil)}
+                        min={toIso(due)}
+                        onChange={(e) => {
+                          if (!e.target.value) return setRepeatUntil(null)
+                          const [y, m, d] = e.target.value
+                            .split('-')
+                            .map((x) => parseInt(x))
+                          setRepeatUntil(`${y}-${m}-${d}`)
+                        }}
+                        className="flex-1 rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-2 text-sm text-zinc-100 outline-none tabular-nums [color-scheme:dark] focus:border-zinc-600"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setRepeatUntil(null)}
+                        aria-label="Clear repeat until"
+                        className="text-zinc-500 hover:text-zinc-100"
+                      >
+                        ✕
+                      </button>
+                    </>
+                  )}
+                </div>
+                {repeatUntil !== null && (
+                  <div className="mt-1.5 font-mono text-xs text-zinc-500">
+                    last one on or before{' '}
+                    {format(newSafeDate(repeatUntil), 'EEEE, LLL d')} — then it
+                    stops repeating
+                  </div>
+                )}
+                {errors.repeatUntil && (
+                  <div className="mt-2 font-mono text-xs text-rose-400">
+                    {errors.repeatUntil}
+                  </div>
+                )}
               </div>
             )}
           </Field>

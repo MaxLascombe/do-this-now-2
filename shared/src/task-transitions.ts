@@ -1,12 +1,12 @@
 import {
   dateString,
-  nextDueDate,
+  nextAnchoredOccurrence,
   nextOccurrence,
-  skipRepeatExceptions,
   startOfDay,
 } from './helpers'
 import { findNextActionableSubtask } from './task-sorting'
 import { HOUR_MS } from './time'
+import { currentTimerSeconds } from './timer-utils'
 import type { SubTask, Task } from './types'
 
 export type CompleteTransition =
@@ -246,10 +246,22 @@ export function applyFullCompletion(
   let advanced = task
   for (let i = 0; i < completions; i++) {
     const due =
-      i === 0
-        ? nextOccurrence(advanced, today)
-        : skipRepeatExceptions(advanced, nextDueDate(advanced))
-    if (!due) break
+      i === 0 ? nextOccurrence(advanced, today) : nextAnchoredOccurrence(advanced)
+    if (!due) {
+      // Repeat until: the series ran out after i + 1 occurrences (the
+      // current one plus i caught up). Credit only the occurrences that
+      // exist, and end the series like a one-off fixed task — the whole
+      // session is credited (spread over those rows), so no time is lost
+      // to a carryover with nowhere to go.
+      const done = i + 1
+      return {
+        completions: done,
+        snapshot: task,
+        actualSecondsPerRow: actualSeconds / done,
+        carryoverSeconds: 0,
+        nextTask: null,
+      }
+    }
     advanced = { ...advanced, due: dateString(due) }
   }
 
@@ -267,6 +279,22 @@ export function applyFullCompletion(
       updatedAt: now,
     },
   }
+}
+
+// Will a full completion of `task` right now remove its row — a one-off, or
+// a repeating task whose series ends (Repeat until)? False when the
+// completion would only tick off a subtask. Clients use it to mirror the
+// server's delete optimistically.
+export function completionEndsTask(
+  task: Task,
+  now: Date = new Date(),
+  today: Date = startOfDay(now),
+  actualSeconds: number = currentTimerSeconds(task, now),
+): boolean {
+  if (completeTaskTransition(task, now, today).kind === 'advance-subtask') {
+    return false
+  }
+  return applyFullCompletion({ task, actualSeconds, now, today }).nextTask === null
 }
 
 export type SnoozeTransition = {

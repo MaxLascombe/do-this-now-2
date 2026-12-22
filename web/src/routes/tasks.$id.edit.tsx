@@ -165,6 +165,7 @@ function EditTask() {
         timeframeType={seed.timeframeType}
         rolling={seed.rolling ?? false}
         repeatExceptions={seed.repeatExceptions ?? []}
+        repeatUntil={seed.repeatUntil ?? null}
         subtasks={seed.subtasks}
         tags={seed.tags}
         isEdit

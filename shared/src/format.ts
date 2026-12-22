@@ -25,6 +25,10 @@ export function formatRepeat(
   repeatWeekdays: readonly boolean[] | RepeatWeekdays,
   // Rolling (CONTEXT.md) appends " · rolling" to whatever label results.
   rolling: boolean = false,
+  // Repeat until (CONTEXT.md) appends " until Mar 3" (with the year when
+  // it isn't this year's).
+  repeatUntil: string | null = null,
+  today: Date = startOfToday(),
 ): string | null {
   const base = formatRepeatBase(
     repeat,
@@ -32,7 +36,23 @@ export function formatRepeat(
     repeatUnit,
     repeatWeekdays,
   )
-  return base !== null && rolling ? `${base} · rolling` : base
+  if (base === null) return null
+  const withRolling = rolling ? `${base} · rolling` : base
+  return repeatUntil
+    ? `${withRolling} until ${formatRepeatUntil(repeatUntil, today)}`
+    : withRolling
+}
+
+// "Mar 3", or "Mar 3, 2027" outside the current year.
+export function formatRepeatUntil(
+  repeatUntil: string,
+  today: Date = startOfToday(),
+): string {
+  const d = newSafeDate(repeatUntil)
+  return format(
+    d,
+    d.getFullYear() === today.getFullYear() ? 'LLL d' : 'LLL d, yyyy',
+  )
 }
 
 function formatRepeatBase(

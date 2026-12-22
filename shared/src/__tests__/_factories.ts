@@ -22,6 +22,7 @@ export const makeTask = (over: Partial<Task> = {}): Task => ({
   timeframeType: over.timeframeType ?? 'fixed',
   rolling: over.rolling ?? false,
   repeatExceptions: over.repeatExceptions ?? [],
+  repeatUntil: over.repeatUntil ?? null,
   timerStartedAt: over.timerStartedAt ?? null,
   timerAccumulatedSeconds: over.timerAccumulatedSeconds ?? 0,
   measurementCount: over.measurementCount ?? 0,

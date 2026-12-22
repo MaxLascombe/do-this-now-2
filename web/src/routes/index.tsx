@@ -654,6 +654,7 @@ function Hero({
       task.repeatUnit,
       task.repeatWeekdays,
       task.rolling ?? false,
+      task.repeatUntil ?? null,
     ),
     task.repeatExceptions,
   )

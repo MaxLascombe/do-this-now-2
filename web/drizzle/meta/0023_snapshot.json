@@ -1,5 +1,5 @@
 {
-  "id": "cfcea4de-83ab-4156-9ed2-531fe17eece2",
+  "id": "b979af07-ddc5-47ad-afbb-fdeb3177ea35",
   "prevId": "2bb360c9-1402-427a-904a-d7834aff4e1d",
   "version": "7",
   "dialect": "postgresql",
@@ -559,12 +559,11 @@
           "notNull": true,
           "default": false
         },
-        "repeat_exceptions": {
-          "name": "repeat_exceptions",
-          "type": "jsonb",
+        "repeat_until": {
+          "name": "repeat_until",
+          "type": "text",
           "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
+          "notNull": false
         },
         "timer_started_at": {
           "name": "timer_started_at",

@@ -156,6 +156,7 @@ function detailTask(task: Task) {
       start: padDate(r.start),
       end: padDate(r.end),
     })),
+    repeatUntil: task.repeatUntil ? padDate(task.repeatUntil) : null,
     timeframeType: task.timeframeType,
     timekeeperId: task.timekeeperId,
     timerSeconds: task.timerAccumulatedSeconds,
@@ -386,7 +387,7 @@ export function registerTools(
     {
       title: 'Create a task',
       description:
-        'Add a new task. Only title, emoji and timeFrameMinutes are needed; it is due today unless you give a date. Estimate timeFrameMinutes if the user did not say.',
+        'Add a new task. Only title, emoji and timeFrameMinutes are needed; it is due today unless you give a date. Estimate timeFrameMinutes if the user did not say. A repeating task can stop on a date via repeatUntil ("every Monday until March 3").',
       inputSchema: z.object({
         title: z.string().min(1).describe('Short task title.'),
         emoji: z
@@ -433,6 +434,11 @@ export function registerTools(
           .describe(
             'Repeating tasks only: date ranges (inclusive) when the task skips its occurrences, e.g. a vacation [{start:"2027-07-01",end:"2027-07-14"}]. Ignored on one-off tasks.',
           ),
+        repeatUntil: dateField
+          .optional()
+          .describe(
+            'For a repeating task: the last day an occurrence may fall on, YYYY-MM-DD, on or after the due date. Once the next occurrence would land after it, completing the task removes it like a one-off. Omit to repeat forever.',
+          ),
         tags: z.array(z.string()).optional(),
         subtasks: subtasksField.optional(),
         timeZone: timeZoneField,
@@ -462,6 +468,7 @@ export function registerTools(
               false,
               false,
             ],
+            repeatUntil: args.repeatUntil ?? null,
             timeFrame: args.timeFrameMinutes,
             repeatExceptions: args.repeatExceptions ?? [],
             subtasks: (args.subtasks ?? []).map((s) => ({
@@ -481,7 +488,7 @@ export function registerTools(
     {
       title: 'Update a task',
       description:
-        'Change fields of an existing task, such as its title, due date, time frame, repeat rule, skipped date ranges, tags or subtasks. Only the fields you pass change. tags, subtasks and repeatExceptions replace the whole list. To skip a repeating task while the user is away (e.g. "skip my workouts Jul 1–14"), pass addRepeatExceptions: [{start:"2027-07-01",end:"2027-07-14"}]; occurrences inside the range are skipped, and if the task is currently due inside it, its due date moves past the range.',
+        'Change fields of an existing task, such as its title, due date, time frame, repeat rule (including repeatUntil, the date it stops repeating), skipped date ranges, tags or subtasks. Only the fields you pass change. tags, subtasks and repeatExceptions replace the whole list. To skip a repeating task while the user is away (e.g. "skip my workouts Jul 1–14"), pass addRepeatExceptions: [{start:"2027-07-01",end:"2027-07-14"}]; occurrences inside the range are skipped, and if the task is currently due inside it, its due date moves past the range.',
       inputSchema: z.object({
         id: idField,
         title: z.string().min(1).optional(),
@@ -513,6 +520,12 @@ export function registerTools(
           .optional()
           .describe(
             'Repeating tasks only: date ranges (inclusive) to add to the existing skipped ranges, e.g. a vacation. A single day is start = end.',
+          ),
+        repeatUntil: dateField
+          .nullable()
+          .optional()
+          .describe(
+            'Last day an occurrence may fall on, YYYY-MM-DD (on or after the due date), or null to repeat forever. Cleared when repeat is set to "No Repeat".',
           ),
         tags: z.array(z.string()).optional(),
         subtasks: subtasksField.optional(),
@@ -575,7 +588,7 @@ export function registerTools(
     {
       title: 'Complete a task',
       description:
-        'Mark a task done and log it to history. A repeating task moves on to its next occurrence; a one-off task is removed from the list.',
+        'Mark a task done and log it to history. A repeating task moves on to its next occurrence; a one-off task — or a repeating task whose next occurrence would fall after its repeatUntil date — is removed from the list (nextOccurrence is then null).',
       inputSchema: z.object({ id: idField, timeZone: timeZoneField }),
       annotations: write(false),
     },

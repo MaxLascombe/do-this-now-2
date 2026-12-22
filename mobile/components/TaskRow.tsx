@@ -216,6 +216,7 @@ export function TaskRow({
       task.repeatUnit,
       task.repeatWeekdays,
       task.rolling ?? false,
+      task.repeatUntil ?? null,
     ),
     task.repeatExceptions,
   )

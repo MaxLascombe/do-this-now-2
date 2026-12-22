@@ -20,6 +20,7 @@ const INPUT_KEYS = [
   'timeframeType',
   'rolling',
   'repeatExceptions',
+  'repeatUntil',
   'subtasks',
   'tags',
 ]

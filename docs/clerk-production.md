@@ -68,7 +68,9 @@ These are the steps only you can do. Never commit a `sk_live_` key: the repo is 
   - `CLERK_SECRET_KEY` = `sk_live_...`
 - [ ] Keep the `pk_test_`/`sk_test_` keys for Preview and Development. A
       production instance only works on its own domain, so preview URLs must keep
-      using the dev instance.
+      using the dev instance. If previews get their own Neon branch, a copy of
+      production's data then shows no tasks there: see
+      [preview-databases.md](./preview-databases.md#clerk-on-previews).
 - [ ] Redeploy production. `VITE_` vars are inlined at build time, so a restart is not enough.
 - [ ] Optional, once sign-in works: set
       `CLERK_AUTHORIZED_PARTIES=https://dothisnow.maxlascombe.com` in Production,

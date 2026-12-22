@@ -64,6 +64,10 @@ export type Task = {
   // occurrences a repeating task skips. Optional: cached/legacy rows
   // predate the column (→ none).
   repeatExceptions?: Array<{ start: string; end: string }>
+  // Repeat until (CONTEXT.md): the last calendar day (YYYY-M-D, the user's
+  // day like `due`) an occurrence may fall on. Null = repeats forever.
+  // Optional: cached/legacy rows predate the column (→ null).
+  repeatUntil?: string | null
   // Per-task timer state. The current value is
   //   timerAccumulatedSeconds + (now - timerStartedAt) when running,
   //   timerAccumulatedSeconds                            when paused.

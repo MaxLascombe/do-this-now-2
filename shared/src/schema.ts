@@ -125,6 +125,11 @@ export const tasks = pgTable(
       .$type<Array<{ start: string; end: string }>>()
       .notNull()
       .default([]),
+    // Repeat until (CONTEXT.md): the last calendar day (YYYY-M-D, same
+    // encoding as `due`) an occurrence may fall on; once the next one would
+    // land after it, completing ends the series like a one-off. Null =
+    // repeats forever. Cleared on save for non-repeating tasks.
+    repeatUntil: text('repeat_until'),
     // Per-task timer. Null `timerStartedAt` ⇒ paused. The visible elapsed
     // value is `timerAccumulatedSeconds + (now - timerStartedAt)` while
     // running, otherwise just `timerAccumulatedSeconds`.
@@ -233,8 +238,9 @@ export const userState = pgTable('user_state', {
   }),
   // Jump Back In: most recently Selected task ids, newest first (the current
   // Selected Task included at the head). Kept deeper than the three shown so a
-  // task that drops out (snoozed, deleted, completed) is backfilled by the next
-  // one down. No FK — reads filter to rows that still exist.
+  // task that drops out (completed, deleted) or is hidden (snoozed) is
+  // backfilled by the next one down. No FK — reads filter to rows that still
+  // exist.
   recentTaskIds: jsonb('recent_task_ids')
     .$type<string[]>()
     .notNull()

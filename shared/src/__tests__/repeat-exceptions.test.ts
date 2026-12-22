@@ -436,3 +436,107 @@ describe('labels', () => {
     expect(sanitizeRepeatExceptions(null)).toEqual([])
   })
 })
+
+describe('"Except" ranges together with Repeat until', () => {
+  const now = new Date(2027, 5, 30, 18, 0)
+  const today = day('2027-6-30')
+
+  it('a range inside the series skips; the series still ends at until', () => {
+    const t = makeTask({
+      repeat: 'Daily',
+      due: '2027-6-30',
+      repeatUntil: '2027-7-20',
+      repeatExceptions: VACATION,
+    })
+    expect(key(nextOccurrence(t, today))).toBe('2027-7-15')
+    // Walk the projection: 6-30, skip 7-1..7-14, 7-15..7-20, then nothing.
+    const seen: string[] = []
+    let d: Date | undefined = day(t.due)
+    while (d) {
+      seen.push(dateString(d))
+      d = projectNextOccurrence(t, d, today)
+    }
+    expect(seen).toEqual([
+      '2027-6-30',
+      '2027-7-15',
+      '2027-7-16',
+      '2027-7-17',
+      '2027-7-18',
+      '2027-7-19',
+      '2027-7-20',
+    ])
+  })
+
+  it('a range that covers the until date ends the series', () => {
+    const t = makeTask({
+      repeat: 'Daily',
+      due: '2027-6-30',
+      repeatUntil: '2027-7-10',
+      repeatExceptions: VACATION,
+    })
+    expect(nextOccurrence(t, today)).toBeUndefined()
+    expect(completeTaskTransition(t, now, today).kind).toBe('finish-and-delete')
+  })
+
+  it('rolling: the day after the range past until ends the series', () => {
+    const t = makeTask({
+      repeat: 'Weekly',
+      due: '2027-6-28',
+      timeframeType: 'fluid',
+      timeFrame: 10,
+      rolling: true,
+      repeatUntil: '2027-7-14',
+      repeatExceptions: VACATION,
+    })
+    expect(nextOccurrence(t, day('2027-6-28'))).toBeUndefined()
+    expect(
+      key(nextOccurrence({ ...t, repeatUntil: '2027-7-15' }, day('2027-6-28'))),
+    ).toBe('2027-7-15')
+  })
+
+  it('fixed catch-up skips the range and stops at until', () => {
+    const t = makeTask({
+      repeat: 'Daily',
+      due: '2027-6-29',
+      timeframeType: 'fixed',
+      timeFrame: 10,
+      repeatExceptions: VACATION,
+    })
+    const run = (repeatUntil: string) =>
+      applyFullCompletion({
+        task: { ...t, repeatUntil },
+        actualSeconds: 3 * 600,
+        now,
+        today: day('2027-6-29'),
+      })
+    // 6-29 done → 6-30, (skip) 7-15, 7-16.
+    expect(run('2027-7-16').nextTask?.due).toBe('2027-7-16')
+    // Until 7-15: 6-30, 7-15, then the series is over → row removed.
+    const ended = run('2027-7-15')
+    expect(ended.nextTask).toBeNull()
+    expect(ended.completions).toBe(3)
+  })
+
+  it('save path: moves past the range only if that stays within until', () => {
+    const base = {
+      ...taskToInput(
+        makeTask({ repeat: 'Daily', due: '2027-7-3', timeFrame: 10, timeframeType: 'fluid' }),
+      ),
+      repeatExceptions: VACATION,
+    }
+    expect(normalizeRepeatExceptions({ ...base, repeatUntil: '2027-7-20' }).due).toBe(
+      '2027-7-15',
+    )
+    // The first occurrence after the range would be past until: the current
+    // one is the series' last, and a save can't end the series.
+    expect(normalizeRepeatExceptions({ ...base, repeatUntil: '2027-7-10' }).due).toBe(
+      '2027-7-3',
+    )
+  })
+
+  it('labels show both', () => {
+    expect(
+      withRepeatExceptionsLabel('daily until Jul 20', VACATION, day('2027-6-1')),
+    ).toBe('daily until Jul 20 · skips Jul 1–14')
+  })
+})

@@ -71,6 +71,7 @@ type Props = {
     timeframeType: TimeframeType
     rolling: boolean
     repeatExceptions: Array<{ start: string; end: string }>
+    repeatUntil: string | null
     subtasks: SubTask[]
     tags: string[]
   }>
@@ -142,6 +143,14 @@ export function TaskForm({
   const [repeatExceptions, setRepeatExceptions] = useState(
     initial.repeatExceptions ?? [...NEW_TASK_DEFAULTS.repeatExceptions],
   )
+  // Repeat until (CONTEXT.md): off by default; "No Repeat" clears it.
+  const [repeatUntil, setRepeatUntil] = useState<string | null>(
+    initial.repeatUntil ?? NEW_TASK_DEFAULTS.repeatUntil,
+  )
+  const chooseRepeat = (r: RepeatOption) => {
+    setRepeat(r)
+    if (r === 'No Repeat') setRepeatUntil(null)
+  }
   const nextSubtaskKey = useRef(0)
   const newKey = () => `s${++nextSubtaskKey.current}`
   const [subtasks, setSubtasks] = useState<Array<SubTask & { _key: string }>>(
@@ -161,7 +170,7 @@ export function TaskForm({
   const [errors, setErrors] = useState<Record<string, string>>({})
 
   const [openSheet, setOpenSheet] = useState<
-    null | 'date' | 'dueTime' | 'repeat' | 'keeper'
+    null | 'date' | 'dueTime' | 'repeat' | 'repeatUntil' | 'keeper'
   >(null)
 
   // Eligible timekeepers: this user's fixed-type tasks with a positive
@@ -244,6 +253,7 @@ export function TaskForm({
       timeframeType,
       rolling,
       repeatExceptions,
+      repeatUntil,
       subtasks: subtasks.map(({ _key, ...s }) => s),
       hasSubtasks,
       tags,
@@ -278,6 +288,18 @@ export function TaskForm({
         ? `every ${repeatInterval} ${repeatUnit}${repeatInterval === 1 ? '' : 's'}`
         : repeat.toLowerCase()
 
+  // The picker opens a month after the due date when no until date is set.
+  const repeatUntilAsDate = repeatUntil
+    ? newSafeDate(repeatUntil)
+    : new Date(
+        dueDate.getFullYear(),
+        dueDate.getMonth() + 1,
+        dueDate.getDate(),
+      )
+  const repeatUntilSummary = repeatUntil
+    ? format(newSafeDate(repeatUntil), 'EEEE, LLL d')
+    : 'repeats forever'
+
   const displayedMinutes = Math.ceil(timeFrame)
   const timeSummary =
     timeFrame === 0 ? '0 min (tracked elsewhere)' : `${displayedMinutes} min`
@@ -305,6 +327,7 @@ export function TaskForm({
       timeframeType,
       rolling,
       repeatExceptions,
+      repeatUntil: repeat === 'No Repeat' ? null : repeatUntil,
       subtasks,
       tags,
     })
@@ -614,7 +637,7 @@ export function TaskForm({
               return (
                 <Pressable
                   key={r}
-                  onPress={() => setRepeat(r)}
+                  onPress={() => chooseRepeat(r)}
                   style={{
                     borderWidth: 1,
                     borderColor: active ? '#f4f4f5' : '#27272a',
@@ -685,6 +708,22 @@ export function TaskForm({
                 sub="tap to change interval"
                 onPress={() => setOpenSheet('repeat')}
               />
+            </View>
+          )}
+          {repeat !== 'No Repeat' && (
+            <View style={{ marginTop: 12 }}>
+              <SettingRow
+                value={
+                  repeatUntil ? `until ${repeatUntilSummary}` : repeatUntilSummary
+                }
+                sub={
+                  repeatUntil
+                    ? `last one on or before ${repeatUntilSummary} — then it stops repeating`
+                    : 'repeat until — optional'
+                }
+                onPress={() => setOpenSheet('repeatUntil')}
+              />
+              {errors.repeatUntil && <FieldError msg={errors.repeatUntil} />}
             </View>
           )}
         </Field>
@@ -1169,6 +1208,51 @@ export function TaskForm({
                 }}
               >
                 Remove time
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      </Sheet>
+
+      <Sheet
+        open={openSheet === 'repeatUntil'}
+        onClose={() => setOpenSheet(null)}
+        title="Repeat until"
+      >
+        <View style={{ alignItems: 'center', gap: 16, paddingBottom: 24 }}>
+          <DateTimePicker
+            value={repeatUntilAsDate}
+            mode="date"
+            minimumDate={dueDate}
+            display={Platform.OS === 'ios' ? 'inline' : 'default'}
+            themeVariant="dark"
+            onChange={(_, selected) => {
+              if (Platform.OS !== 'ios') setOpenSheet(null)
+              if (selected) setRepeatUntil(dateString(selected))
+            }}
+          />
+          {repeatUntil !== null && (
+            <Pressable
+              onPress={() => {
+                setRepeatUntil(null)
+                setOpenSheet(null)
+              }}
+              style={{
+                paddingHorizontal: 16,
+                paddingVertical: 8,
+                borderRadius: 999,
+                borderWidth: 1,
+                borderColor: '#27272a',
+                backgroundColor: 'rgba(24,24,27,0.6)',
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: 'JetBrainsMono_400Regular',
+                  color: '#fafafa',
+                }}
+              >
+                Repeat forever
               </Text>
             </Pressable>
           )}

@@ -5,6 +5,7 @@ import { taskEvents, tasks } from '@dtn/shared/schema'
 import {
   normalizeRepeatExceptions,
   normalizeRepeatMode,
+  repeatUntilBeforeDue,
 } from '@dtn/shared/task-input'
 import { showsInTopTasks, sortTasks } from '@dtn/shared/task-sorting'
 import { getUserSettings } from './settings'
@@ -19,6 +20,7 @@ import {
 } from './timer'
 import type { TaskInput } from '@dtn/shared/task-input'
 import type { Task } from '@dtn/shared/schema'
+import type { Conn } from './timer-core'
 
 export {
   repeatOptionSchema,
@@ -71,16 +73,22 @@ async function countChildren(
   return rows.length
 }
 
-export async function listTasks(userId: string): Promise<Array<Task>> {
-  const rows = await db.select().from(tasks).where(eq(tasks.userId, userId))
+// `conn` lets a transaction read its own uncommitted writes (the auto-flow
+// ranks the Top Tasks inside the Done/Snooze transaction).
+export async function listTasks(
+  userId: string,
+  conn: Conn = db,
+): Promise<Array<Task>> {
+  const rows = await conn.select().from(tasks).where(eq(tasks.userId, userId))
   return rows.map(ceilTaskTime)
 }
 
 export async function listTopTasks(
   userId: string,
   tzOffsetMin: number,
+  conn: Conn = db,
 ): Promise<Array<Task>> {
-  const all = await listTasks(userId)
+  const all = await listTasks(userId, conn)
   const { todayDate } = getUserToday(tzOffsetMin)
   const { horizonDays } = await getUserSettings(userId)
   const visible = all.filter((t) => showsInTopTasks(t, todayDate, horizonDays))
@@ -100,7 +108,6 @@ export async function getTask(
   return rows[0] ? ceilTaskTime(rows[0]) : null
 }
 
-
 // Keep the Surface gate and its legacy canDoEarly shadow consistent no
 // matter which one the client sent (older clients send only canDoEarly).
 function normalizeSurface(input: TaskInput): TaskInput {
@@ -115,7 +122,13 @@ export async function createTask(
 ): Promise<Task> {
   // A brand-new task has no children, so it can't be a Keeper yet.
   const input = normalizeRepeatExceptions(
-    normalizeRepeatMode(normalizeSurface(rawInput), { isKeeper: false }),
+    normalizeRepeatMode(
+      {
+        ...normalizeSurface(rawInput),
+        repeatUntil: rawInput.repeatUntil ?? null,
+      },
+      { isKeeper: false },
+    ),
   )
   return db.transaction(async (tx) => {
     if (input.timekeeperId) {
@@ -127,6 +140,28 @@ export async function createTask(
       .returning()
     return ceilTaskTime(row)
   })
+}
+
+// A client that predates Repeat until sends no `repeatUntil`: keep the
+// stored one rather than wiping it — unless the edit moved the due date
+// past it, where it can no longer apply (the schema can't see the stored
+// value, so this is the only place that case is caught).
+async function resolveRepeatUntil(
+  conn: typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0],
+  userId: string,
+  id: string,
+  input: TaskInput,
+): Promise<TaskInput> {
+  if (input.repeatUntil !== undefined) return input
+  const row = (
+    await conn
+      .select({ repeatUntil: tasks.repeatUntil })
+      .from(tasks)
+      .where(and(eq(tasks.userId, userId), eq(tasks.id, id)))
+      .limit(1)
+  ).at(0)
+  const kept = { ...input, repeatUntil: row?.repeatUntil ?? null }
+  return repeatUntilBeforeDue(kept) ? { ...kept, repeatUntil: null } : kept
 }
 
 export async function updateTask(
@@ -151,7 +186,10 @@ export async function updateTask(
       []
     const input = normalizeRepeatExceptions(
       normalizeRepeatMode(
-        { ...surfaced, repeatExceptions },
+        await resolveRepeatUntil(tx, userId, id, {
+          ...surfaced,
+          repeatExceptions,
+        }),
         { isKeeper: childCount > 0 },
       ),
     )
