@@ -34,7 +34,8 @@
     "./jump-back": "./src/jump-back.ts",
     "./session-recovery": "./src/session-recovery.ts",
     "./token-cache": "./src/token-cache.ts",
-    "./boot": "./src/boot.ts"
+    "./boot": "./src/boot.ts",
+    "./use-task-edit": "./src/use-task-edit.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.1",

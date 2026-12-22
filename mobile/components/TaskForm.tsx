@@ -14,6 +14,7 @@ import {
   initialWaitsForDue,
   taskInputSchema,
 } from '@dtn/shared/task-input'
+import { useReportDirty } from '@dtn/shared/use-task-edit'
 import DateTimePicker from '@react-native-community/datetimepicker'
 import { format } from 'date-fns'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
@@ -77,6 +78,9 @@ type Props = {
   errorMessage?: string | null
   onSubmit: (input: TaskInput) => void
   onDelete?: () => void
+  // Edit mode: told whether the user has changed anything since the form
+  // mounted, so the screen knows if fresh server data may refill it.
+  onDirtyChange?: (dirty: boolean) => void
 }
 
 export function TaskForm({
@@ -86,6 +90,7 @@ export function TaskForm({
   errorMessage,
   onSubmit,
   onDelete,
+  onDirtyChange,
 }: Props) {
   const api = useApi()
   const [title, setTitle] = useState(initial.title ?? '')
@@ -214,6 +219,34 @@ export function TaskForm({
   }
   const [showCustomEmoji, setShowCustomEmoji] = useState(false)
   const [customEmoji, setCustomEmoji] = useState('')
+  useReportDirty(
+    {
+      title,
+      emoji,
+      customEmoji,
+      showCustomEmoji,
+      due: dateString(dueDate),
+      dueTime,
+      chosenStrictDeadline,
+      waitsForDue,
+      repeat,
+      repeatInterval,
+      repeatUnit,
+      repeatWeekdays,
+      timeFrame,
+      timekeeperId,
+      timeframeType,
+      rolling,
+      subtasks: subtasks.map(({ _key, ...s }) => s),
+      hasSubtasks,
+      tags,
+      tagDraft,
+      keeperQuery,
+      // An open picker sheet counts too: a refill must not yank it away.
+      openSheet,
+    },
+    onDirtyChange,
+  )
   const quickDue = (deltaDays: number) => {
     const d = new Date()
     d.setDate(d.getDate() + deltaDays)

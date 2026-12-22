@@ -1,8 +1,9 @@
 import { newSafeDate } from '@dtn/shared/helpers'
-import { useDeleteTask, useTask, useUpdateTask } from '@dtn/shared/queries'
+import { useDeleteTask, useUpdateTask } from '@dtn/shared/queries'
 import { useUndo } from '@dtn/shared/undo'
+import { useTaskEditSession } from '@dtn/shared/use-task-edit'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
-import { Alert, View } from 'react-native'
+import { Alert, Text, View } from 'react-native'
 
 import { ErrorState } from '../../../components/ErrorState'
 import { Skeleton } from '../../../components/Skeleton'
@@ -12,13 +13,16 @@ import { useToast } from '../../../components/ToastProvider'
 export default function EditTask() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const router = useRouter()
-  const taskQuery = useTask(id ?? '')
+  // Refetches on open; the form refills with fresh data until the user
+  // changes something, and a save merges over the latest server copy.
+  const edit = useTaskEditSession(id ?? '')
+  const taskQuery = edit.query
   const mutation = useUpdateTask()
   const deleteMutation = useDeleteTask()
   const undoStack = useUndo()
   const toast = useToast()
 
-  if (taskQuery.isPending || !taskQuery.data) {
+  if (taskQuery.isPending || !taskQuery.data || !edit.seed) {
     return (
       <View
         style={{
@@ -55,7 +59,8 @@ export default function EditTask() {
   }
 
   const task = taskQuery.data
-  const dueDate = newSafeDate(task.due)
+  const seed = edit.seed
+  const dueDate = newSafeDate(seed.due)
 
   const onDelete = () => {
     Alert.alert('Delete task', `Delete '${task.title}'?`, [
@@ -84,37 +89,56 @@ export default function EditTask() {
       <Stack.Screen
         options={{
           title: `Edit: ${task.title}`,
+          headerRight: edit.isRefreshing
+            ? () => (
+                <Text
+                  accessibilityRole="progressbar"
+                  accessibilityLabel="Syncing task"
+                  style={{
+                    fontFamily: 'JetBrainsMono_400Regular',
+                    fontSize: 11,
+                    letterSpacing: 3,
+                    color: '#71717a',
+                    textTransform: 'uppercase',
+                  }}
+                >
+                  syncing
+                </Text>
+              )
+            : undefined,
         }}
       />
       <TaskForm
+        key={edit.formKey}
         initial={{
-          title: task.title,
-          emoji: task.emoji,
+          title: seed.title,
+          emoji: seed.emoji,
           dueMonth: dueDate.getMonth() + 1,
           dueDay: dueDate.getDate(),
           dueYear: dueDate.getFullYear(),
-          dueTime: task.dueTime,
-          strictDeadline: task.strictDeadline,
-          canDoEarly: task.canDoEarly,
-          surface: task.surface,
-          repeat: task.repeat,
-          repeatInterval: task.repeatInterval,
-          repeatUnit: task.repeatUnit,
-          repeatWeekdays: task.repeatWeekdays,
-          timeFrame: task.timeFrame,
-          timekeeperId: task.timekeeperId,
-          timeframeType: task.timeframeType,
-          rolling: task.rolling ?? false,
-          subtasks: task.subtasks,
-          tags: task.tags,
+          dueTime: seed.dueTime,
+          strictDeadline: seed.strictDeadline,
+          canDoEarly: seed.canDoEarly,
+          surface: seed.surface,
+          repeat: seed.repeat,
+          repeatInterval: seed.repeatInterval,
+          repeatUnit: seed.repeatUnit,
+          repeatWeekdays: seed.repeatWeekdays,
+          timeFrame: seed.timeFrame,
+          timekeeperId: seed.timekeeperId,
+          timeframeType: seed.timeframeType,
+          rolling: seed.rolling ?? false,
+          subtasks: seed.subtasks,
+          tags: seed.tags,
         }}
         taskId={id}
         isSaving={mutation.isPending}
         errorMessage={mutation.error?.message ?? null}
         onDelete={onDelete}
+        onDirtyChange={edit.setDirty}
         onSubmit={(input) =>
           mutation.mutate(
-            { id: id ?? '', input },
+            { id: id ?? '', input: edit.resolveSubmit(input) },
             { onSuccess: () => router.back() },
           )
         }

@@ -8,6 +8,7 @@ import {
   initialWaitsForDue,
   taskInputSchema,
 } from '@dtn/shared/task-input'
+import { useReportDirty } from '@dtn/shared/use-task-edit'
 import { useNavigate } from '@tanstack/react-router'
 import { format } from 'date-fns'
 import {
@@ -95,6 +96,7 @@ const TaskForm = ({
   taskId,
   onDelete,
   onCancel,
+  onDirtyChange,
 }: Partial<TaskInput> & {
   errorMessage?: string | null
   submitForm: (input: TaskInput) => void
@@ -105,6 +107,9 @@ const TaskForm = ({
   taskId?: string
   onDelete?: () => void
   onCancel?: () => void
+  // Edit mode: told whether the user has changed anything since the form
+  // mounted, so the page knows if fresh server data may refill it.
+  onDirtyChange?: (dirty: boolean) => void
 }) => {
   const api = useApi()
   const navigate = useNavigate()
@@ -328,6 +333,32 @@ const TaskForm = ({
     )
     .sort((a, b) => a.title.localeCompare(b.title))
   const [keeperFilter, setKeeperFilter] = useState('')
+  useReportDirty(
+    {
+      title,
+      emoji,
+      customEmoji,
+      showCustomEmoji,
+      due,
+      dueTime,
+      chosenStrictDeadline,
+      waitsForDue,
+      repeat,
+      repeatInterval,
+      repeatUnit,
+      repeatWeekdays,
+      timeFrame,
+      timekeeperId,
+      timeframeType,
+      rolling,
+      subtasks: subtasks.map(({ _key, ...s }) => s),
+      hasSubtasks,
+      tags,
+      tagDraft,
+      keeperFilter,
+    },
+    onDirtyChange,
+  )
   const filteredKeepers = keeperFilter.trim()
     ? keeperCandidates.filter((t) =>
         t.title.toLowerCase().includes(keeperFilter.trim().toLowerCase()),
