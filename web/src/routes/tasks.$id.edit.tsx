@@ -1,4 +1,9 @@
-import { useDeleteTask, useTask, useUpdateTask } from '@dtn/shared/queries'
+import {
+  useDeleteTask,
+  useTaskForEdit,
+  useUpdateTask,
+} from '@dtn/shared/queries'
+import { useTaskEditSession } from '@dtn/shared/use-task-edit'
 import { useUndo } from '@dtn/shared/undo'
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -21,7 +26,10 @@ export const Route = createFileRoute('/tasks/$id/edit')({
 function EditTask() {
   const { id } = Route.useParams()
   const router = useRouter()
-  const taskQuery = useTask(id)
+  // Refetches on open; the form refills with fresh data until the user
+  // changes something, and a save merges over the latest server copy.
+  const edit = useTaskEditSession(id)
+  const taskQuery = edit.query
   const mutation = useUpdateTask()
   const deleteMutation = useDeleteTask()
   const undoStack = useUndo()
@@ -30,13 +38,14 @@ function EditTask() {
   const [sheetOpen, setSheetOpen] = useState(false)
 
   const task = taskQuery.data
+  const seed = edit.seed
   // If this is a 0-time-frame child, its timer state actually lives on
   // the keeper. Load the keeper so the widget displays + mutates the
   // right row. Plain tasks just use their own row.
-  const keeperQuery = useTask(task?.timekeeperId ?? '')
+  const keeperQuery = useTaskForEdit(task?.timekeeperId ?? '')
   const timerTask = task?.timekeeperId ? keeperQuery.data : task
 
-  if (taskQuery.isPending || !task) {
+  if (taskQuery.isPending || !task || !seed) {
     return (
       <div className="flex min-h-screen flex-col">
         <TopBar />
@@ -99,7 +108,21 @@ function EditTask() {
       />
 
       <div className="flex items-end justify-between px-5 pt-2 pb-6 md:px-10">
-        <PageHeading eyebrow="editing task">Edit task</PageHeading>
+        <PageHeading
+          eyebrow={
+            <>
+              editing task
+              {edit.isRefreshing && (
+                <span role="status" className="animate-pulse">
+                  {' '}
+                  · syncing
+                </span>
+              )}
+            </>
+          }
+        >
+          Edit task
+        </PageHeading>
         <button
           type="button"
           onClick={() => router.history.back()}
@@ -125,32 +148,34 @@ function EditTask() {
       )}
 
       <TaskForm
-        title={task.title}
-        emoji={task.emoji}
-        due={task.due}
-        dueTime={task.dueTime}
-        strictDeadline={task.strictDeadline}
-        canDoEarly={task.canDoEarly}
-        surface={task.surface}
-        repeat={task.repeat}
-        repeatInterval={task.repeatInterval}
-        repeatUnit={task.repeatUnit}
-        repeatWeekdays={task.repeatWeekdays}
-        timeFrame={task.timeFrame}
-        timekeeperId={task.timekeeperId}
-        timeframeType={task.timeframeType}
-        rolling={task.rolling ?? false}
-        subtasks={task.subtasks}
-        tags={task.tags}
+        key={edit.formKey}
+        title={seed.title}
+        emoji={seed.emoji}
+        due={seed.due}
+        dueTime={seed.dueTime}
+        strictDeadline={seed.strictDeadline}
+        canDoEarly={seed.canDoEarly}
+        surface={seed.surface}
+        repeat={seed.repeat}
+        repeatInterval={seed.repeatInterval}
+        repeatUnit={seed.repeatUnit}
+        repeatWeekdays={seed.repeatWeekdays}
+        timeFrame={seed.timeFrame}
+        timekeeperId={seed.timekeeperId}
+        timeframeType={seed.timeframeType}
+        rolling={seed.rolling ?? false}
+        subtasks={seed.subtasks}
+        tags={seed.tags}
         isEdit
         taskId={id}
         isSaving={mutation.isPending}
         errorMessage={mutation.error?.message ?? null}
         onCancel={() => router.history.back()}
         onDelete={onDelete}
+        onDirtyChange={edit.setDirty}
         submitForm={(input) =>
           mutation.mutate(
-            { id, input },
+            { id, input: edit.resolveSubmit(input) },
             { onSuccess: () => router.history.back() },
           )
         }

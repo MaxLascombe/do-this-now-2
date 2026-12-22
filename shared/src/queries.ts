@@ -685,6 +685,22 @@ export function useTask(id: string) {
   })
 }
 
+// The same task query, for the edit page. Opening a task to edit it always
+// pulls the row from the server, even when the cached copy (possibly one
+// rehydrated from the persister) is inside the default 5-min stale window:
+// it may predate an edit made on another device, by the MCP connector, or
+// a subtask the timer ticked off. The cached copy still renders at once.
+export function useTaskForEdit(id: string) {
+  const api = useApi()
+  return useQuery({
+    queryKey: taskKeys.one(id),
+    queryFn: () => api.tasks.get(id),
+    enabled: !!id,
+    refetchOnMount: 'always',
+    refetchInterval: (q) => oneSyncInterval(q.state.data),
+  })
+}
+
 export function useHistory(date: string) {
   const api = useApi()
   return useQuery({

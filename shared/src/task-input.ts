@@ -268,3 +268,163 @@ export function normalizeRepeatMode<
     input.timeFrame > 0
   return { ...input, timeframeType, rolling }
 }
+
+// ----------------------------------------------------------------------
+// Edit-form merge
+// ----------------------------------------------------------------------
+//
+// The edit form starts from a snapshot of the task (`base`). By the time
+// the user saves, the server may hold a newer version (`latest`), edited
+// on another device, by the MCP connector, or by a timer that checked off
+// a subtask. A plain save would write the snapshot's stale values over
+// those changes. This three-way merge keeps every field the user changed
+// in the form (`edited`) and takes the server's value for every field
+// they left alone.
+//
+// Fields that only make sense together (the repeat rule, the time frame
+// and its keeper, the due-date gate) move as one group, so the result
+// never mixes half of the user's choice with half of the server's and
+// trips the schema's cross-field rules. Subtasks and tags merge item by
+// item when both sides changed them.
+
+// Deep equality that treats null and undefined (and absent keys) alike:
+// the DB hands back `snooze: null` where the form schema says undefined.
+const same = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true
+  if (a == null || b == null) return a == null && b == null
+  if (typeof a !== 'object' || typeof b !== 'object') return false
+  if (Array.isArray(a) !== Array.isArray(b)) return false
+  if (Array.isArray(a)) {
+    const bb = b as unknown[]
+    return a.length === bb.length && a.every((v, i) => same(v, bb[i]))
+  }
+  const ao = a as Record<string, unknown>
+  const bo = b as Record<string, unknown>
+  const keys = new Set([...Object.keys(ao), ...Object.keys(bo)])
+  for (const k of keys) if (!same(ao[k], bo[k])) return false
+  return true
+}
+
+const sameDue = (a: string, b: string) =>
+  a === b || newSafeDate(a).getTime() === newSafeDate(b).getTime()
+
+type MergeGroup = {
+  keys: ReadonlyArray<keyof TaskInput>
+  equal?: (a: TaskInput, b: TaskInput) => boolean
+}
+
+const MERGE_GROUPS: ReadonlyArray<MergeGroup> = [
+  { keys: ['title'] },
+  { keys: ['emoji'] },
+  { keys: ['due'], equal: (a, b) => sameDue(a.due, b.due) },
+  { keys: ['dueTime'] },
+  { keys: ['strictDeadline'] },
+  // One switch in the form ("waits until due") writes both fields.
+  {
+    keys: ['canDoEarly', 'surface'],
+    equal: (a, b) =>
+      initialWaitsForDue(a.surface, a.canDoEarly) ===
+      initialWaitsForDue(b.surface, b.canDoEarly),
+  },
+  {
+    keys: ['repeat', 'repeatInterval', 'repeatUnit', 'repeatWeekdays', 'rolling'],
+  },
+  { keys: ['timeFrame', 'timekeeperId', 'timeframeType'] },
+]
+
+const groupEqual = (g: MergeGroup, a: TaskInput, b: TaskInput) =>
+  g.equal ? g.equal(a, b) : g.keys.every((k) => same(a[k], b[k]))
+
+const firstByTitle = (list: SubTask[], title: string) =>
+  list.find((s) => s.title === title)
+
+// Both sides changed the subtasks. Keep the user's list (order, titles,
+// additions, removals, ticks) and fold in what the server changed on the
+// items the user didn't touch: a done/snooze flip, a removal, an addition.
+// Subtasks have no ids, so items match by title.
+function mergeSubtasks(
+  base: SubTask[],
+  edited: SubTask[],
+  latest: SubTask[],
+): SubTask[] {
+  const out: SubTask[] = []
+  for (const mine of edited) {
+    const was = firstByTitle(base, mine.title)
+    const now = firstByTitle(latest, mine.title)
+    if (!was) {
+      out.push(mine) // the user added it
+    } else if (!now) {
+      // The server removed it; keep it only if the user changed it.
+      if (!same(mine, was)) out.push(mine)
+    } else {
+      out.push(same(mine, was) ? now : mine)
+    }
+  }
+  for (const theirs of latest) {
+    const known =
+      firstByTitle(base, theirs.title) || firstByTitle(edited, theirs.title)
+    if (!known) out.push(theirs) // the server added it
+  }
+  return out
+}
+
+// Both sides changed the tags: the user's set, plus the server's
+// additions, minus the server's removals (case-insensitive, like the
+// schema's dedupe).
+function mergeTags(base: string[], edited: string[], latest: string[]) {
+  const lower = (arr: string[]) => new Set(arr.map((t) => t.toLowerCase()))
+  const baseSet = lower(base)
+  const latestSet = lower(latest)
+  const out = edited.filter(
+    (t) => !(baseSet.has(t.toLowerCase()) && !latestSet.has(t.toLowerCase())),
+  )
+  const outSet = lower(out)
+  for (const t of latest) {
+    const k = t.toLowerCase()
+    if (!baseSet.has(k) && !outSet.has(k)) {
+      out.push(t)
+      outSet.add(k)
+    }
+  }
+  return out
+}
+
+export function mergeTaskEdits(
+  base: TaskInput,
+  edited: TaskInput,
+  latest: TaskInput,
+): TaskInput {
+  const out: TaskInput = { ...edited }
+  const put = <K extends keyof TaskInput>(k: K, from: TaskInput) => {
+    out[k] = from[k]
+  }
+  for (const g of MERGE_GROUPS) {
+    const userChanged = !groupEqual(g, edited, base)
+    if (!userChanged) for (const k of g.keys) put(k, latest)
+  }
+
+  const subsMine = !same(edited.subtasks, base.subtasks)
+  const subsTheirs = !same(latest.subtasks, base.subtasks)
+  if (!subsMine) out.subtasks = latest.subtasks
+  else if (subsTheirs)
+    out.subtasks = mergeSubtasks(base.subtasks, edited.subtasks, latest.subtasks)
+
+  const tagsMine = !same(edited.tags, base.tags)
+  const tagsTheirs = !same(latest.tags, base.tags)
+  if (!tagsMine) out.tags = latest.tags
+  else if (tagsTheirs) out.tags = mergeTags(base.tags, edited.tags, latest.tags)
+
+  return out
+}
+
+// True when two tasks would fill the edit form identically. Timer and
+// bookkeeping fields (timerStartedAt, snooze, updatedAt, ...) don't count.
+export function sameTaskInput(a: Task, b: Task): boolean {
+  const ai = taskToInput(a)
+  const bi = taskToInput(b)
+  return (
+    MERGE_GROUPS.every((g) => groupEqual(g, ai, bi)) &&
+    same(ai.subtasks, bi.subtasks) &&
+    same(ai.tags, bi.tags)
+  )
+}
