@@ -83,6 +83,13 @@ The HTTP variant `neon-http` does NOT support `db.transaction()` and will throw
 also refactoring `completeTask` + `snoozeTask` + `deleteTask` to drop their
 transactions. (See PR #4 — silently broke prod for weeks before the swap.)
 
+## Preview deployments
+
+Migrations run at build time (`web/scripts/migrate-on-build.sh`): always on
+production, and on previews only with `MIGRATE_ON_PREVIEW=1`. Set that only
+when previews get their own Neon branch, never while they share production's
+`DATABASE_URL`. See [docs/preview-databases.md](docs/preview-databases.md).
+
 ## Optimistic updates
 
 `shared/src/queries.ts` exports `useCompleteTask`, `useSnoozeTask`, `useDeleteTask`.
