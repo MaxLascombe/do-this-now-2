@@ -14,9 +14,14 @@ export type TokenCache = {
   clearToken(key: string): Promise<void>
 }
 
-// Persistent marker: the keys below were rewritten under the store's current
-// accessibility. Bump the suffix if the accessibility changes again.
+// Persistent per-key marker: that key was rewritten under the store's current
+// accessibility. Bump the version if the accessibility changes again.
 export const KEYCHAIN_MIGRATION_FLAG = '__dtn_keychain_after_first_unlock_v1'
+export const migrationFlagKey = (key: string) =>
+  `${KEYCHAIN_MIGRATION_FLAG}:${key}`
+// Copy of a key's value kept while its rewrite is in progress, so a process
+// killed between remove and add can't lose it.
+export const rewriteBackupKey = (key: string) => `${key}__dtn_rewrite_backup`
 
 // Clerk keeps its client JWT — the long-lived proof of the session — in this
 // cache and reads it before EVERY Frontend API request. Answering `null` when
@@ -31,38 +36,65 @@ export const KEYCHAIN_MIGRATION_FLAG = '__dtn_keychain_after_first_unlock_v1'
 //
 // Items written before the store's accessibility changed keep their old
 // accessibility (an iOS keychain update only replaces the data), so the first
-// successful read rewrites each item once — remove, then add — under the
-// store's current setting.
+// successful read of each key rewrites it once under the store's current
+// setting: back up to a fresh key, remove, add, drop the backup. If the
+// process dies mid-way, the next read restores from the backup.
 export function createResilientTokenCache(store: SecretStore): TokenCache {
   const memory = new Map<string, string>()
   // Keys whose stored copy the rewrite removed but couldn't put back: the
   // store's "nothing here" is our doing, not a sign-out.
   const lostInRewrite = new Set<string>()
-  let migrated: boolean | null = null
+  const migrated = new Set<string>()
 
-  const isMigrated = async (): Promise<boolean> => {
-    if (migrated !== null) return migrated
+  const isMigrated = async (key: string): Promise<boolean> => {
+    if (migrated.has(key)) return true
     try {
-      migrated = (await store.get(KEYCHAIN_MIGRATION_FLAG)) !== null
+      if ((await store.get(migrationFlagKey(key))) === null) return false
     } catch {
       return true // can't tell right now — skip, try again next launch
     }
-    return migrated
+    migrated.add(key)
+    return true
   }
 
   const migrate = async (key: string, value: string) => {
-    if (await isMigrated()) return
+    if (await isMigrated(key)) return
+    const backup = rewriteBackupKey(key)
     try {
+      await store.set(backup, value)
       await store.remove(key)
       lostInRewrite.add(key)
       await store.set(key, value)
       lostInRewrite.delete(key)
-      await store.set(KEYCHAIN_MIGRATION_FLAG, '1')
-      migrated = true
+      await store.set(migrationFlagKey(key), '1')
+      migrated.add(key)
+      await store.remove(backup)
     } catch {
-      // The in-memory copy still holds the token, and Clerk saves it again on
-      // its next response; the rewrite is retried on the next launch.
+      // The in-memory copy (and the backup, if written) still holds the
+      // token, and Clerk saves it again on its next response; the rewrite is
+      // retried on the next launch.
     }
+  }
+
+  // A previous process died mid-rewrite: put the backup back under its key.
+  const restoreFromBackup = async (key: string): Promise<string | null> => {
+    const backup = rewriteBackupKey(key)
+    let value: string | null
+    try {
+      value = await store.get(backup)
+    } catch {
+      return null
+    }
+    if (value === null) return null
+    try {
+      await store.set(key, value)
+      await store.set(migrationFlagKey(key), '1')
+      migrated.add(key)
+      await store.remove(backup)
+    } catch {
+      lostInRewrite.add(key) // keep serving it from memory meanwhile
+    }
+    return value
   }
 
   return {
@@ -74,7 +106,14 @@ export function createResilientTokenCache(store: SecretStore): TokenCache {
         return memory.get(key) ?? null
       }
       if (value === null) {
-        if (lostInRewrite.has(key)) return memory.get(key) ?? null
+        if (lostInRewrite.has(key) && memory.has(key)) {
+          return memory.get(key) ?? null
+        }
+        const restored = await restoreFromBackup(key)
+        if (restored !== null) {
+          memory.set(key, restored)
+          return restored
+        }
         memory.delete(key)
         return null
       }
@@ -96,6 +135,7 @@ export function createResilientTokenCache(store: SecretStore): TokenCache {
       lostInRewrite.delete(key)
       try {
         await store.remove(key)
+        await store.remove(rewriteBackupKey(key))
       } catch {
         // ignore
       }

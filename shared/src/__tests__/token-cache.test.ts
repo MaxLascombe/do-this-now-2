@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest'
 
 import {
   createResilientTokenCache,
-  KEYCHAIN_MIGRATION_FLAG,
+  migrationFlagKey,
+  rewriteBackupKey,
   type SecretStore,
 } from '../token-cache'
 
 const KEY = '__clerk_client_jwt'
+const FLAG = migrationFlagKey(KEY)
+const BACKUP = rewriteBackupKey(KEY)
 
 // A keychain that can be "locked": every call throws while locked, as iOS
 // does for a WHEN_UNLOCKED item (errSecInteractionNotAllowed).
@@ -37,7 +40,7 @@ function fakeStore(initial: Record<string, string> = {}) {
 
 describe('createResilientTokenCache', () => {
   it('returns the stored token', async () => {
-    const { store } = fakeStore({ [KEY]: 'jwt-1', [KEYCHAIN_MIGRATION_FLAG]: '1' })
+    const { store } = fakeStore({ [KEY]: 'jwt-1', [FLAG]: '1' })
     const cache = createResilientTokenCache(store)
     expect(await cache.getToken(KEY)).toBe('jwt-1')
   })
@@ -52,7 +55,7 @@ describe('createResilientTokenCache', () => {
   // request with no client token, got a brand-new empty client back, and the
   // app showed the sign-in screen while the session was still alive.
   it('keeps answering the last token while the keychain is locked', async () => {
-    const { store, state } = fakeStore({ [KEY]: 'jwt-1', [KEYCHAIN_MIGRATION_FLAG]: '1' })
+    const { store, state } = fakeStore({ [KEY]: 'jwt-1', [FLAG]: '1' })
     const cache = createResilientTokenCache(store)
     expect(await cache.getToken(KEY)).toBe('jwt-1')
     state.locked = true
@@ -60,7 +63,7 @@ describe('createResilientTokenCache', () => {
   })
 
   it('serves a token saved while locked, and persists it once unlocked', async () => {
-    const { store, state, data } = fakeStore({ [KEY]: 'jwt-1', [KEYCHAIN_MIGRATION_FLAG]: '1' })
+    const { store, state, data } = fakeStore({ [KEY]: 'jwt-1', [FLAG]: '1' })
     const cache = createResilientTokenCache(store)
     await cache.getToken(KEY)
     state.locked = true
@@ -84,12 +87,15 @@ describe('createResilientTokenCache', () => {
     expect(await cache.getToken(KEY)).toBe('jwt-1')
     expect(log).toEqual([
       `get ${KEY}`,
-      `get ${KEYCHAIN_MIGRATION_FLAG}`,
+      `get ${FLAG}`,
+      `set ${BACKUP}`,
       `remove ${KEY}`,
       `set ${KEY}`,
-      `set ${KEYCHAIN_MIGRATION_FLAG}`,
+      `set ${FLAG}`,
+      `remove ${BACKUP}`,
     ])
     expect(data.get(KEY)).toBe('jwt-1')
+    expect(data.has(BACKUP)).toBe(false)
 
     log.length = 0
     await cache.getToken(KEY)
@@ -99,15 +105,16 @@ describe('createResilientTokenCache', () => {
     const relaunch = createResilientTokenCache(store)
     log.length = 0
     await relaunch.getToken(KEY)
-    expect(log).toEqual([`get ${KEY}`, `get ${KEYCHAIN_MIGRATION_FLAG}`])
+    expect(log).toEqual([`get ${KEY}`, `get ${FLAG}`])
   })
 
   it('keeps the token in memory if the rewrite fails halfway', async () => {
     const { store, data } = fakeStore({ [KEY]: 'jwt-1' })
     const failingSet: SecretStore = {
       ...store,
-      set: async () => {
-        throw new Error('disk full')
+      set: async (k, v) => {
+        if (k === KEY) throw new Error('disk full')
+        return store.set(k, v)
       },
     }
     const cache = createResilientTokenCache(failingSet)
@@ -116,11 +123,47 @@ describe('createResilientTokenCache', () => {
     expect(await cache.getToken(KEY)).toBe('jwt-1')
   })
 
+  it('tracks the rewrite per key, so a second key is rewritten too', async () => {
+    const OTHER = '__clerk_db_jwt'
+    const { store, log } = fakeStore({ [KEY]: 'jwt-1', [OTHER]: 'db-1' })
+    const cache = createResilientTokenCache(store)
+    await cache.getToken(KEY)
+    log.length = 0
+    expect(await cache.getToken(OTHER)).toBe('db-1')
+    expect(log).toContain(`remove ${OTHER}`)
+    expect(log).toContain(`set ${OTHER}`)
+  })
+
+  // Review on #454: iOS can kill the app between remove and add, and the
+  // in-memory copy dies with it. The backup written first survives.
+  it('restores the token after a process killed mid-rewrite', async () => {
+    const { store, data } = fakeStore({ [KEY]: 'jwt-1' })
+    let sets = 0
+    const dying: SecretStore = {
+      ...store,
+      set: async (k, v) => {
+        // Let the backup through, then "die" on re-adding the key.
+        if (++sets === 2) throw new Error('process killed')
+        return store.set(k, v)
+      },
+    }
+    await createResilientTokenCache(dying).getToken(KEY)
+    expect(data.has(KEY)).toBe(false)
+    expect(data.get(BACKUP)).toBe('jwt-1')
+
+    const relaunch = createResilientTokenCache(store)
+    expect(await relaunch.getToken(KEY)).toBe('jwt-1')
+    expect(data.get(KEY)).toBe('jwt-1')
+    expect(data.has(BACKUP)).toBe(false)
+    expect(data.get(FLAG)).toBe('1')
+  })
+
   it('clearToken forgets the in-memory copy too', async () => {
-    const { store, state } = fakeStore({ [KEY]: 'jwt-1', [KEYCHAIN_MIGRATION_FLAG]: '1' })
+    const { store, state } = fakeStore({ [KEY]: 'jwt-1', [FLAG]: '1' })
     const cache = createResilientTokenCache(store)
     await cache.getToken(KEY)
     await cache.clearToken(KEY)
+    expect(await cache.getToken(KEY)).toBeNull()
     state.locked = true
     expect(await cache.getToken(KEY)).toBeNull()
   })
