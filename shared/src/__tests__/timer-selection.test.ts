@@ -2,11 +2,15 @@ import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 
 import {
+  bankTimerInCaches,
   registerTimerMutationDefaults,
   selectionKey,
+  taskKeys,
   timerMutationKey,
 } from '../queries'
+import { makeTask } from './_factories'
 import type { ApiClient } from '../api-client'
+import type { Task } from '../types'
 
 // Starting a timer selects the task. The pointer is written optimistically and
 // again once the server commits — these guard the ordering that broke the
@@ -107,5 +111,84 @@ describe('timer start ↔ selection pointer', () => {
       selectedTaskId: 'c',
       jumpBack: [it('c'), it('a'), it('b')],
     })
+  })
+
+  it('banks the timer it switches away from in every cache, per-task included', async () => {
+    // The left task's per-task cache has no observer once it isn't Selected,
+    // so nothing refetches it: left running there, its Jump Back In chip
+    // counted wall-clock hours.
+    const qc = new QueryClient()
+    const d = defaultsFor(qc)
+    const startedAt = new Date(Date.now() - 10 * 60_000)
+    const a = makeTask({ id: 'a', timeframeType: 'fluid', timerAccumulatedSeconds: 60, timerStartedAt: startedAt })
+    const b = makeTask({ id: 'b', timeframeType: 'fluid' })
+    qc.setQueryData(selectionKey, { selectedTaskId: 'a' })
+    qc.setQueryData(taskKeys.top, [a, b])
+    qc.setQueryData(taskKeys.list, [a, b])
+    qc.setQueryData(taskKeys.one('a'), a)
+
+    await d.onMutate({ id: 'b', action: { kind: 'start', at: new Date().toISOString() } })
+
+    for (const left of [
+      qc.getQueryData<Task>(taskKeys.one('a')),
+      qc.getQueryData<Task[]>(taskKeys.top)?.find((t) => t.id === 'a'),
+      qc.getQueryData<Task[]>(taskKeys.list)?.find((t) => t.id === 'a'),
+    ]) {
+      expect(left?.timerStartedAt).toBeNull()
+      expect(left?.timerAccumulatedSeconds).toBeGreaterThanOrEqual(660)
+      expect(left?.timerAccumulatedSeconds).toBeLessThan(670)
+    }
+  })
+
+  it('rolls the banked left timer back when the start fails', async () => {
+    const qc = new QueryClient()
+    registerTimerMutationDefaults(qc, fakeApi())
+    const dd = qc.getMutationDefaults([...timerMutationKey]) as unknown as {
+      onMutate: (v: unknown) => Promise<unknown>
+      onError: (e: unknown, v: unknown, c: unknown) => void
+    }
+    const a = makeTask({ id: 'a', timeframeType: 'fluid', timerStartedAt: new Date(Date.now() - 60_000) })
+    const b = makeTask({ id: 'b', timeframeType: 'fluid' })
+    qc.setQueryData(selectionKey, { selectedTaskId: 'a' })
+    qc.setQueryData(taskKeys.list, [a, b])
+    qc.setQueryData(taskKeys.one('a'), a)
+    const vars = { id: 'b', action: { kind: 'start' } }
+
+    const ctx = await dd.onMutate(vars)
+    dd.onError(new Error('offline'), vars, ctx)
+
+    expect(qc.getQueryData(taskKeys.one('a'))).toEqual(a)
+  })
+})
+
+
+describe('Return banks the left timer in every cache', () => {
+  it('pauses the task in the lists and its per-task cache', () => {
+    const qc = new QueryClient()
+    const at = new Date('2026-12-22T09:00:00Z')
+    const a = makeTask({
+      id: 'a',
+      timerAccumulatedSeconds: 60,
+      timerStartedAt: new Date(at.getTime() - 5 * 60_000),
+    })
+    const b = makeTask({ id: 'b' })
+    qc.setQueryData(taskKeys.top, [a, b])
+    qc.setQueryData(taskKeys.list, [a, b])
+    qc.setQueryData(taskKeys.one('a'), a)
+
+    const snap = bankTimerInCaches(qc, 'a', at)
+
+    for (const left of [
+      qc.getQueryData<Task>(taskKeys.one('a')),
+      qc.getQueryData<Task[]>(taskKeys.top)?.[0],
+      qc.getQueryData<Task[]>(taskKeys.list)?.[0],
+    ]) {
+      expect(left).toMatchObject({
+        timerStartedAt: null,
+        timerAccumulatedSeconds: 360,
+      })
+    }
+    expect(snap.prevOnes).toEqual([{ id: 'a', value: a }])
+    expect(snap.prevTop).toEqual([a, b])
   })
 })

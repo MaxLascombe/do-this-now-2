@@ -19,6 +19,9 @@ export type JumpBackItem = {
   // persisted before these fields existed lacks them (→ no chip).
   timerAccumulatedSeconds?: number
   timerStartedAt?: Date | null
+  // When the row was last written, so the chip can tell whether this read or
+  // a cached copy of the task is fresher. Optional for the same reason.
+  updatedAt?: Date | string
 }
 
 export function toJumpBackItem(t: Task): JumpBackItem {
@@ -28,20 +31,44 @@ export function toJumpBackItem(t: Task): JumpBackItem {
     title: t.title,
     timerAccumulatedSeconds: t.timerAccumulatedSeconds,
     timerStartedAt: t.timerStartedAt,
+    updatedAt: t.updatedAt,
   }
 }
 
-// The item's timer as the chip reads it, preferring the client's cached task
-// (kept current by timer mutations and live sync) over the selection read,
-// which only refreshes with the selection.
+type TimerCopy = Pick<Task, 'timerStartedAt' | 'timerAccumulatedSeconds'> & {
+  updatedAt?: Date | string
+}
+
+const writtenAt = (c: { updatedAt?: Date | string }): number =>
+  c.updatedAt ? new Date(c.updatedAt).getTime() || 0 : 0
+
+// The most recently written of several copies of one task (per-task cache,
+// list caches, ...). Ties keep the earliest copy passed. A copy can be hours
+// stale: the per-task cache of a task that is no longer Selected has no
+// observer, so nothing refetches it, and mobile persists it across launches.
+export function freshestCopy<T extends { updatedAt?: Date | string }>(
+  copies: ReadonlyArray<T | undefined>,
+): T | undefined {
+  let best: T | undefined
+  for (const c of copies) {
+    if (c && (!best || writtenAt(c) > writtenAt(best))) best = c
+  }
+  return best
+}
+
+// The item's timer as the chip reads it: the freshest of the client's cached
+// copies of the task (kept current by timer mutations and live sync) and the
+// selection read, by `updatedAt` — every server timer write bumps it. On a
+// tie a cached copy wins, since optimistic timer writes leave updatedAt alone.
 export function jumpBackTimer(
   item: JumpBackItem,
-  cached?: Pick<Task, 'timerStartedAt' | 'timerAccumulatedSeconds'>,
+  ...cached: ReadonlyArray<TimerCopy | undefined>
 ): Pick<Task, 'timerStartedAt' | 'timerAccumulatedSeconds'> {
-  if (cached) {
+  const copy = freshestCopy(cached)
+  if (copy && writtenAt(copy) >= writtenAt(item)) {
     return {
-      timerStartedAt: cached.timerStartedAt,
-      timerAccumulatedSeconds: cached.timerAccumulatedSeconds,
+      timerStartedAt: copy.timerStartedAt,
+      timerAccumulatedSeconds: copy.timerAccumulatedSeconds,
     }
   }
   return {
