@@ -17,6 +17,7 @@ import { WinCelebration } from '../components/WinCelebration'
 import { ToastProvider } from '../components/ToastProvider'
 import { UndoHotkey } from '../components/UndoHotkey'
 import { webApiClient } from '../lib/api-client'
+import { clerkAppearance } from '../lib/clerk-appearance'
 import { QueryProvider } from '../lib/query-client'
 
 import appCss from '../styles.css?url'
@@ -60,7 +61,7 @@ export const Route = createRootRoute({
 
 function RootDocument({ children }: { children: ReactNode }) {
   return (
-    <ClerkProvider>
+    <ClerkProvider appearance={clerkAppearance}>
       <html lang="en">
         <head>
           <HeadContent />
@@ -156,26 +157,7 @@ function SignedOutScreen() {
           and gets out of your way.
         </p>
       </div>
-      <SignIn
-        routing="hash"
-        appearance={{
-          variables: {
-            colorPrimary: '#34d399',
-            colorBackground: '#0d0d0e',
-            colorText: '#fafafa',
-            colorTextSecondary: '#a1a1aa',
-            colorInputBackground: '#18181b',
-            colorInputText: '#fafafa',
-            colorDanger: '#fb7185',
-            fontFamily: "'JetBrains Mono', ui-monospace, monospace",
-            borderRadius: '0.75rem',
-          },
-          elements: {
-            rootBox: 'mx-auto',
-            card: 'border border-zinc-800 shadow-2xl shadow-black/40',
-          },
-        }}
-      />
+      <SignIn routing="hash" />
     </div>
   )
 }
