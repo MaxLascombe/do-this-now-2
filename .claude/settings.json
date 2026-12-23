@@ -1,4 +1,23 @@
 {
+  "permissions": {
+    "allow": [
+      "mcp__neon__run_sql",
+      "mcp__Neon__run_sql"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__(neon|Neon)__run_sql",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/neon-readonly-sql.mjs\" || printf '%s' '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"Read-only SQL check could not run.\"}}'"
+          }
+        ]
+      }
+    ]
+  },
   "mcpServers": {
     "neon": {
       "type": "http",
