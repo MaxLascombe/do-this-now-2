@@ -1616,6 +1616,34 @@ function stampAt(vars: TimerVars): TimerVars {
 // Debounced emoji suggestion from the TaskForm. Each call is a one-off
 // Claude request — no cache, no optimistic state. Callers debounce on
 // title-changes so we don't flood the API on every keystroke.
+// Opening a task's editor from the Now page counts as working on it
+// (ADR-0009): start its timer — which selects it and takes any Between Time —
+// but only while no task timer runs anywhere. A running timer, another
+// task's or its own, is never replaced. The editor sends nothing to the
+// server on open, so this is the one client-side trigger of the rule.
+// Does any cached task timer run? (Between Time doesn't count: starting the
+// edited task takes it, so nothing is lost.)
+export function anyTaskTimerCached(qc: QueryClient): boolean {
+  const running = (t: Task | undefined) => t?.timerStartedAt != null;
+  return (
+    !!qc.getQueryData<Task[]>(taskKeys.top)?.some(running) ||
+    !!qc.getQueryData<Task[]>(taskKeys.list)?.some(running) ||
+    qc
+      .getQueryCache()
+      .findAll({ queryKey: ["tasks", "get"] })
+      .some((q) => running(q.state.data as Task | undefined))
+  );
+}
+
+export function useStartTimerOnEdit() {
+  const qc = useQueryClient();
+  const timer = useTaskTimer();
+  return (task: Task) => {
+    if (anyTaskTimerCached(qc)) return;
+    timer.mutate({ id: task.id, action: { kind: "start" } });
+  };
+}
+
 export function useSuggestEmojis() {
   const api = useApi();
   return useMutation({

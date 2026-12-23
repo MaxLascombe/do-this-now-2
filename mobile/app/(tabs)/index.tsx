@@ -15,6 +15,7 @@ import {
   useTaskTimer,
   useTopTasks,
   useUnselect,
+  useStartTimerOnEdit,
   useUpdateTask,
 } from '@dtn/shared/queries'
 import { taskToInput } from '@dtn/shared/task-input'
@@ -68,6 +69,13 @@ export default function Home() {
   const unselectMutation = useUnselect()
   const timer = useTaskTimer()
   const updateTask = useUpdateTask()
+  // Opening the editor counts as working on the task (ADR-0009): its timer
+  // starts unless a task timer is already running.
+  const startTimerOnEdit = useStartTimerOnEdit()
+  const goEdit = (t: Task) => {
+    startTimerOnEdit(t)
+    router.push(`/tasks/${t.id}/edit`)
+  }
 
   // The authoritative Selected Task turns Home into the single-task Focus
   // View — same as web. Selection is rank-independent, so the task may not be
@@ -337,7 +345,7 @@ export default function Home() {
                 onReturn={returnAction}
                 onComplete={() => completeFor(focusTask)}
                 onSnooze={() => snoozeFor(focusTask, false)}
-                onEdit={() => router.push(`/tasks/${focusTask.id}/edit`)}
+                onEdit={() => goEdit(focusTask)}
                 onDelete={() => deleteFor(focusTask)}
                 onToggleSubtask={toggleSubtask}
               />
@@ -400,8 +408,7 @@ export default function Home() {
                               },
                               {
                                 label: 'Edit',
-                                onPress: () =>
-                                  router.push(`/tasks/${t.id}/edit`),
+                                onPress: () => goEdit(t),
                               },
                               {
                                 label: 'Delete',
