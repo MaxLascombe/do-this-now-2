@@ -1,6 +1,18 @@
 import { z } from 'zod'
 
-import { dateString, newSafeDate, startOfDay } from './helpers'
+import {
+  dateString,
+  isAfterRepeatUntil,
+  newSafeDate,
+  skipRepeatExceptions,
+  startOfDay,
+} from './helpers'
+import {
+  findExceptionRange,
+  mergeRepeatExceptions,
+  repeatExceptionsSchema,
+  sanitizeRepeatExceptions,
+} from './repeat-exceptions'
 import type { Task } from './types'
 
 export const subTaskSchema = z.object({
@@ -94,6 +106,10 @@ export const taskInputSchema = z
     // Rolling (CONTEXT.md). Absent from older clients → false. The save
     // path forces it false where it can't apply — see normalizeRepeatMode.
     rolling: z.boolean().default(false),
+    // "Except" ranges (CONTEXT.md). Absent = keep the stored ranges (none
+    // on create). The save path clears them on one-offs — see
+    // normalizeRepeatExceptions.
+    repeatExceptions: repeatExceptionsSchema,
     // Repeat until (CONTEXT.md): last calendar day an occurrence may fall
     // on; null = forever. Optional so a client that predates it doesn't
     // wipe a stored value on edit — create treats absent as null, update
@@ -182,9 +198,15 @@ export const NEW_TASK_DEFAULTS = {
   canDoEarly: false,
   timeFrame: 15,
   repeatUntil: null,
+  repeatExceptions: [] as Array<{ start: string; end: string }>,
 } as const satisfies Pick<
   TaskInput,
-  'strictDeadline' | 'surface' | 'canDoEarly' | 'timeFrame' | 'repeatUntil'
+  | 'strictDeadline'
+  | 'surface'
+  | 'canDoEarly'
+  | 'timeFrame'
+  | 'repeatUntil'
+  | 'repeatExceptions'
 > & { strictDeadlineWhenRepeating: boolean }
 
 // A new task's strict default for its repeat rule (absent = one-off).
@@ -233,6 +255,9 @@ export function withNewTaskDefaults<T>(body: T): T {
   if (b.repeatUntil === undefined) {
     out.repeatUntil = NEW_TASK_DEFAULTS.repeatUntil
   }
+  if (b.repeatExceptions === undefined) {
+    out.repeatExceptions = [...NEW_TASK_DEFAULTS.repeatExceptions]
+  }
   return out as T
 }
 
@@ -264,6 +289,7 @@ export function taskToInput(task: Task): TaskInput {
     timekeeperId: task.timekeeperId,
     timeframeType: task.timeframeType,
     rolling: task.rolling ?? false,
+    repeatExceptions: task.repeatExceptions ?? [],
     repeatUntil: task.repeatUntil ?? null,
     subtasks: task.subtasks,
     tags: task.tags,
@@ -304,6 +330,44 @@ export function normalizeRepeatMode<
     input.timeFrame > 0
   const repeatUntil = repeating ? input.repeatUntil : null
   return { ...input, timeframeType, rolling, repeatUntil }
+}
+
+// "Except" ranges on save (CONTEXT.md): one-offs carry none; repeats store
+// a tidy list. If the current due date sits inside a range, it moves
+// forward now — to the first occurrence after the range (anchored) or the
+// first rule-valid day after it (Rolling) — so a vacation never starts
+// with an occurrence nagging from Top Tasks. Run after normalizeRepeatMode
+// so `rolling` is already final.
+export function normalizeRepeatExceptions<
+  T extends Pick<
+    TaskInput,
+    | 'due'
+    | 'repeat'
+    | 'repeatInterval'
+    | 'repeatUnit'
+    | 'repeatWeekdays'
+    | 'rolling'
+    | 'repeatUntil'
+    | 'repeatExceptions'
+  >,
+>(input: T): T {
+  if (input.repeat === 'No Repeat') return { ...input, repeatExceptions: [] }
+  const repeatExceptions = sanitizeRepeatExceptions(input.repeatExceptions)
+  const due = newSafeDate(input.due)
+  if (!findExceptionRange(due, repeatExceptions)) {
+    return { ...input, repeatExceptions }
+  }
+  const moved = skipRepeatExceptions(
+    { ...input, repeatExceptions } as unknown as Task,
+    due,
+  )
+  // Repeat until: if the first occurrence after the range would fall past
+  // the until date, the current one is the series' last. A save can't end
+  // the series (only completing does), so the due date stays where it is.
+  if (!moved || isAfterRepeatUntil(input, moved)) {
+    return { ...input, repeatExceptions }
+  }
+  return { ...input, repeatExceptions, due: dateString(moved) }
 }
 
 // ----------------------------------------------------------------------
@@ -381,6 +445,9 @@ const MERGE_GROUPS: ReadonlyArray<MergeGroup> = [
         : sameDue(a.repeatUntil, b.repeatUntil)),
   },
   { keys: ['timeFrame', 'timekeeperId', 'timeframeType'] },
+  // Merged as a set below when both sides changed them; listed here so
+  // sameTaskInput sees them.
+  { keys: ['repeatExceptions'] },
 ]
 
 const groupEqual = (g: MergeGroup, a: TaskInput, b: TaskInput) =>
@@ -453,6 +520,15 @@ export function mergeTaskEdits(
     const userChanged = !groupEqual(g, edited, base)
     if (!userChanged) for (const k of g.keys) put(k, latest)
   }
+
+  const exMine = !same(edited.repeatExceptions, base.repeatExceptions)
+  const exTheirs = !same(latest.repeatExceptions, base.repeatExceptions)
+  if (exMine && exTheirs)
+    out.repeatExceptions = mergeRepeatExceptions(
+      base.repeatExceptions ?? [],
+      edited.repeatExceptions ?? [],
+      latest.repeatExceptions ?? [],
+    )
 
   const subsMine = !same(edited.subtasks, base.subtasks)
   const subsTheirs = !same(latest.subtasks, base.subtasks)

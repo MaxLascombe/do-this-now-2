@@ -1,5 +1,5 @@
 {
-  "id": "d82e8939-aeba-488c-8dfd-786d93f602b3",
+  "id": "4128eb42-df37-4163-8280-9c7fbd447b01",
   "prevId": "b979af07-ddc5-47ad-afbb-fdeb3177ea35",
   "version": "7",
   "dialect": "postgresql",
@@ -559,6 +559,13 @@
           "notNull": true,
           "default": false
         },
+        "repeat_exceptions": {
+          "name": "repeat_exceptions",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
         "repeat_until": {
           "name": "repeat_until",
           "type": "text",
@@ -763,12 +770,6 @@
           "notNull": true,
           "default": 0
         },
-        "lent_task_id": {
-          "name": "lent_task_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp with time zone",
@@ -785,19 +786,6 @@
           "tableTo": "tasks",
           "columnsFrom": [
             "selected_task_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "user_state_lent_task_id_tasks_id_fk": {
-          "name": "user_state_lent_task_id_tasks_id_fk",
-          "tableFrom": "user_state",
-          "tableTo": "tasks",
-          "columnsFrom": [
-            "lent_task_id"
           ],
           "columnsTo": [
             "id"

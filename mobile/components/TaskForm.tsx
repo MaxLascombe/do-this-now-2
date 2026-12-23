@@ -2,6 +2,7 @@ import { useApi } from '@dtn/shared/api-client'
 import { formatDueDistance } from '@dtn/shared/format'
 import { dateString, newSafeDate, newSafeDateTime } from '@dtn/shared/helpers'
 import { useAllTasks } from '@dtn/shared/queries'
+import { sanitizeRepeatExceptions } from '@dtn/shared/repeat-exceptions'
 import {
   type RepeatOption,
   type RepeatUnit,
@@ -32,6 +33,8 @@ import {
   View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+
+import { RepeatExceptionsField } from './RepeatExceptionsField'
 
 const ACCENT = '#34d399'
 const OVERDUE = '#fb7185'
@@ -68,6 +71,7 @@ type Props = {
     timekeeperId: string | null
     timeframeType: TimeframeType
     rolling: boolean
+    repeatExceptions: Array<{ start: string; end: string }>
     repeatUntil: string | null
     subtasks: SubTask[]
     tags: string[]
@@ -137,6 +141,9 @@ export function TaskForm({
     initial.timeframeType ?? 'fluid',
   )
   const [rolling, setRolling] = useState(initial.rolling ?? false)
+  const [repeatExceptions, setRepeatExceptions] = useState(
+    initial.repeatExceptions ?? [...NEW_TASK_DEFAULTS.repeatExceptions],
+  )
   // Repeat until (CONTEXT.md): off by default; "No Repeat" clears it.
   const [repeatUntil, setRepeatUntil] = useState<string | null>(
     initial.repeatUntil ?? NEW_TASK_DEFAULTS.repeatUntil,
@@ -246,6 +253,7 @@ export function TaskForm({
       timekeeperId,
       timeframeType,
       rolling,
+      repeatExceptions,
       repeatUntil,
       subtasks: subtasks.map(({ _key, ...s }) => s),
       hasSubtasks,
@@ -319,6 +327,7 @@ export function TaskForm({
       timekeeperId,
       timeframeType,
       rolling,
+      repeatExceptions: sanitizeRepeatExceptions(repeatExceptions),
       repeatUntil: repeat === 'No Repeat' ? null : repeatUntil,
       subtasks,
       tags,
@@ -842,6 +851,15 @@ export function TaskForm({
               </View>
             </Field>
           )}
+
+        {repeat !== 'No Repeat' && (
+          <Field label="Except">
+            <RepeatExceptionsField
+              value={repeatExceptions}
+              onChange={setRepeatExceptions}
+            />
+          </Field>
+        )}
 
         <Field label="Strict deadline?">
           <View style={{ alignItems: 'flex-start', paddingVertical: 4 }}>

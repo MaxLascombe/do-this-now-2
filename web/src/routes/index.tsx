@@ -20,6 +20,7 @@ import {
   useUnselect,
   useUpdateTask,
 } from '@dtn/shared/queries'
+import { withRepeatExceptionsLabel } from '@dtn/shared/repeat-exceptions'
 import { useUndo } from '@dtn/shared/undo'
 import { taskToInput } from '@dtn/shared/task-input'
 import { findNextActionableSubtask, isSnoozed } from '@dtn/shared/task-sorting'
@@ -644,13 +645,16 @@ function Hero({
       : undefined
   const doneCount = task.subtasks.filter((s) => s.done).length
   const dueLabel = formatDueLabel(task.due, task.dueTime)
-  const repeatLabel = formatRepeat(
-    task.repeat,
-    task.repeatInterval,
-    task.repeatUnit,
-    task.repeatWeekdays,
-    task.rolling ?? false,
-    task.repeatUntil ?? null,
+  const repeatLabel = withRepeatExceptionsLabel(
+    formatRepeat(
+      task.repeat,
+      task.repeatInterval,
+      task.repeatUnit,
+      task.repeatWeekdays,
+      task.rolling ?? false,
+      task.repeatUntil ?? null,
+    ),
+    task.repeatExceptions,
   )
   const snoozeLabel = formatSnoozeCount(task.snoozeCount)
   const titleText = nextSub?.title ?? task.title

@@ -192,6 +192,46 @@ describe('write tools', () => {
     })
   })
 
+  it('update_task adds skipped date ranges to the existing ones', async () => {
+    const { deps, call } = setup([
+      makeTask({
+        repeat: 'Daily',
+        repeatExceptions: [{ start: '2027-5-1', end: '2027-5-2' }],
+      }),
+    ])
+    const res = await call('update_task', {
+      id: ID,
+      addRepeatExceptions: [{ start: '2027-07-01', end: '2027-07-14' }],
+    })
+    expect(res.isError).toBeFalsy()
+    expect(deps.updateTask.mock.calls[0][2].repeatExceptions).toEqual([
+      { start: '2027-5-1', end: '2027-5-2' },
+      { start: '2027-7-1', end: '2027-7-14' },
+    ])
+    // A plain rename leaves the stored ranges as they are.
+    await call('update_task', { id: ID, title: 'Renamed' })
+    expect(deps.updateTask.mock.calls[1][2].repeatExceptions).toEqual([
+      { start: '2027-5-1', end: '2027-5-2' },
+      { start: '2027-7-1', end: '2027-7-14' },
+    ])
+    await call('update_task', { id: ID, repeatExceptions: [] })
+    expect(deps.updateTask.mock.calls[2][2].repeatExceptions).toEqual([])
+  })
+
+  it('create_task accepts skipped date ranges', async () => {
+    const { deps, call } = setup()
+    await call('create_task', {
+      title: 'Workout',
+      emoji: '🏋️',
+      timeFrameMinutes: 30,
+      repeat: 'Daily',
+      repeatExceptions: [{ start: '2027-07-01', end: '2027-07-14' }],
+    })
+    expect(deps.createTask.mock.calls[0][1].repeatExceptions).toEqual([
+      { start: '2027-7-1', end: '2027-7-14' },
+    ])
+  })
+
   it('create_task reports validation errors instead of throwing', async () => {
     const { deps, call } = setup()
     const res = await call('create_task', {

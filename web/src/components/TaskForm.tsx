@@ -2,6 +2,7 @@ import { useApi } from '@dtn/shared/api-client'
 import { formatDueDistance } from '@dtn/shared/format'
 import { dateString, newSafeDate } from '@dtn/shared/helpers'
 import { useAllTasks } from '@dtn/shared/queries'
+import { sanitizeRepeatExceptions } from '@dtn/shared/repeat-exceptions'
 import {
   NEW_TASK_DEFAULTS,
   defaultStrictDeadline,
@@ -23,6 +24,7 @@ import { ZodError } from 'zod'
 
 import useKeyAction, { type KeyAction } from '../hooks/useKeyAction'
 import { useConfirm } from './ConfirmProvider'
+import RepeatExceptionsField from './RepeatExceptionsField'
 import type {
   RepeatOption,
   RepeatUnit,
@@ -88,6 +90,7 @@ const TaskForm = ({
   timekeeperId: initialTimekeeperId,
   timeframeType: initialTimeframeType,
   rolling: initialRolling,
+  repeatExceptions: initialRepeatExceptions,
   repeatUntil: initialRepeatUntil,
   subtasks: initialSubtasks,
   tags: initialTags,
@@ -158,6 +161,9 @@ const TaskForm = ({
     initialTimeframeType ?? 'fluid',
   )
   const [rolling, setRolling] = useState(initialRolling ?? false)
+  const [repeatExceptions, setRepeatExceptions] = useState(
+    initialRepeatExceptions ?? [...NEW_TASK_DEFAULTS.repeatExceptions],
+  )
   // Repeat until (CONTEXT.md): off by default; "No Repeat" clears it.
   const [repeatUntil, setRepeatUntil] = useState<string | null>(
     initialRepeatUntil ?? NEW_TASK_DEFAULTS.repeatUntil,
@@ -266,6 +272,7 @@ const TaskForm = ({
       timekeeperId,
       timeframeType,
       rolling,
+      repeatExceptions: sanitizeRepeatExceptions(repeatExceptions),
       repeatUntil: repeat === 'No Repeat' ? null : repeatUntil,
       subtasks,
       tags,
@@ -367,6 +374,7 @@ const TaskForm = ({
       timekeeperId,
       timeframeType,
       rolling,
+      repeatExceptions,
       repeatUntil,
       subtasks: subtasks.map(({ _key, ...s }) => s),
       hasSubtasks,
@@ -840,6 +848,15 @@ const TaskForm = ({
                 </div>
               </Field>
             )}
+
+          {repeat !== 'No Repeat' && (
+            <Field label="Except">
+              <RepeatExceptionsField
+                value={repeatExceptions}
+                onChange={setRepeatExceptions}
+              />
+            </Field>
+          )}
 
           <Field label="Strict deadline?">
             <div className="flex items-center gap-3 font-mono">

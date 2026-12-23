@@ -254,7 +254,8 @@ export async function snoozeTask(
         .update(tasks)
         .set({
           subtasks: transition.nextTask.subtasks,
-          snoozeCount: sql`${tasks.snoozeCount} + 1`,
+          // No snoozeCount bump: a subtask snooze (including the Focus View's
+          // "snooze this step and flow on") isn't a snooze of the task.
           updatedAt: transition.nextTask.updatedAt,
           ...timerFields,
         })
@@ -317,7 +318,10 @@ export async function unsnoozeTask(
         snooze: null,
         subtasks,
         updatedAt: new Date(),
-        ...(undo
+        // Only a whole-task snooze (top-level snooze set) was counted, so
+        // only undoing one takes the count back down; undoing a subtask
+        // snooze leaves it alone.
+        ...(undo && task.snooze
           ? { snoozeCount: sql`greatest(${tasks.snoozeCount} - 1, 0)` }
           : {}),
       })

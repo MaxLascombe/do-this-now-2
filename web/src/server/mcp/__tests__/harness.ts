@@ -63,6 +63,7 @@ export function makeTask(overrides: Partial<Task> = {}): Task {
     timekeeperId: null,
     timeframeType: 'fluid',
     rolling: false,
+    repeatExceptions: [],
     repeatUntil: null,
     timerStartedAt: null,
     timerAccumulatedSeconds: 0,

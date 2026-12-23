@@ -20,6 +20,7 @@
     "./day-index": "./src/day-index.ts",
     "./task-input": "./src/task-input.ts",
     "./format": "./src/format.ts",
+    "./repeat-exceptions": "./src/repeat-exceptions.ts",
     "./pacing": "./src/pacing.ts",
     "./progress-display": "./src/progress-display.ts",
     "./use-timed-minutes": "./src/use-timed-minutes.ts",
