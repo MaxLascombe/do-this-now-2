@@ -89,5 +89,5 @@ Surplus minutes banked by finishing past a won day's Daily Target. They extend t
 _Avoid_: hearts, cushion, credit
 
 **Subtask**:
-A step within a task. Seen and worked through in the Focus View — the Tasks list shows only a done/total count, never the subtasks themselves. There is no freeform notes field on a task; subtasks are the only sub-detail.
+A step within a task. Seen and worked through in the Focus View — the Tasks list shows only a done/total count, never the subtasks themselves. There is no freeform notes field on a task; subtasks are the only sub-detail. Snoozing a subtask puts off that one step, not the task: it never adds to the task's snooze count (the "Zz N" chip and "typical snoozes before done"), which counts only snoozes of the whole task.
 _Avoid_: step, checklist item, note
