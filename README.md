@@ -73,6 +73,11 @@ build runs `vite build`; production deploys additionally run
 `drizzle-kit migrate` first (gated by `VERCEL_ENV=production` so preview
 deploys never touch the DB).
 
+Preview deployments are **opt-in**: Vercel only builds `main` and branches
+named `preview/<name>`. To get a preview of your work, run
+`git push origin HEAD:preview/<name>`. Other branches and PRs get no Vercel
+deployment. See [docs/previews.md](docs/previews.md).
+
 Mobile is built with EAS (`mobile/eas.json`) for TestFlight / internal
 distribution.
 
