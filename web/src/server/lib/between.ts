@@ -51,22 +51,6 @@ async function writeBetweenTx(
     .where(eq(userState.userId, userId))
 }
 
-// Read Between Time without locking (the "before" half of settleClockTx).
-export async function readBetweenTx(
-  conn: Conn,
-  userId: string,
-): Promise<BetweenRow> {
-  const rows = await conn
-    .select({
-      betweenStartedAt: userState.betweenStartedAt,
-      betweenAccumulatedSeconds: userState.betweenAccumulatedSeconds,
-    })
-    .from(userState)
-    .where(eq(userState.userId, userId))
-    .limit(1)
-  return rows.at(0) ?? { betweenStartedAt: null, betweenAccumulatedSeconds: 0 }
-}
-
 // Add `seconds` to Between Time; `run` also starts it if paused. A clock
 // already running keeps its start time — the seconds go onto the bank, which
 // is exact without rebasing — so settling never restarts it.

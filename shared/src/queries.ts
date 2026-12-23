@@ -20,9 +20,7 @@ import { useApi } from "./api-client";
 import {
   EMPTY_BETWEEN,
   applyBetweenAction,
-  betweenRunning,
   betweenSeconds,
-  betweenShouldRun,
   type BetweenAction,
   type BetweenState,
 } from "./between";
@@ -244,21 +242,6 @@ function setSelectedInCache(qc: QueryClient, id: string | null) {
   });
 }
 
-// Is any clock running per the caches — a task timer or Between Time? Read
-// at the start of an optimistic task action, before it banks anything, for
-// settleClockInCache (the server reads the same with clockRunningTx).
-function cachedAnyClockRunning(qc: QueryClient): boolean {
-  if (betweenRunning(qc.getQueryData<SelectionResult>(selectionKey)?.between))
-    return true;
-  const running = (t: Task | undefined) => t?.timerStartedAt != null;
-  if (qc.getQueryData<Task[]>(taskKeys.top)?.some(running)) return true;
-  if (qc.getQueryData<Task[]>(taskKeys.list)?.some(running)) return true;
-  return qc
-    .getQueryCache()
-    .findAll({ queryKey: ["tasks", "get"] })
-    .some((q) => running(q.state.data as Task | undefined));
-}
-
 // What settleClockInCache changed, for rollback (rollbackClock).
 export type ClockSnap = {
   prevSelection?: SelectionResult;
@@ -267,18 +250,18 @@ export type ClockSnap = {
   prevOnes: PrevOne[];
 };
 
-// The optimistic twin of the server's settleClockTx: the clock-keeps-running
-// rule (betweenShouldRun, ADR-0009) applied to the caches after a task
-// action, so Home never shows "no timer" until the echo lands. `leaveIds`:
-// tasks the action takes out of the active list — if one is Selected the
-// pointer clears now, as the server clears it. `seconds` seeds Between Time
-// (a deleted Selected Task's banked time). With nothing Selected every
-// cached task timer banks (only the Selected Task may run). A running
-// Between Time is left exactly as it is. Call it after the action's own
-// optimistic writes (and after a flow's pointer prediction).
+// The optimistic twin of the server's settleClockTx (the clock-keeps-running
+// rule, ADR-0009), applied to the caches after a task action so Home never
+// shows "no timer" until the echo lands. `leaveIds`: tasks the action takes
+// out of the active list — if one is Selected the pointer clears now, as the
+// server clears it. A task Selected → its (Child→Keeper) timer runs, resumed
+// if paused, and every other cached timer banks. Nothing Selected → Between
+// Time runs (resuming a paused bank) and every cached task timer banks;
+// `seconds` seeds it (a deleted Selected Task's banked time). A clock already
+// running is left exactly as it is. Call it after the action's own optimistic writes (and
+// after a flow's pointer prediction).
 export function settleClockInCache(
   qc: QueryClient,
-  clockWasRunning: boolean,
   {
     leaveIds = [],
     seconds = 0,
@@ -293,28 +276,58 @@ export function settleClockInCache(
     // A poll in flight predates the action; don't let it restore the pointer.
     void qc.cancelQueries({ queryKey: selectionKey }, { revert: false });
   }
-  const selected = !!qc.getQueryData<SelectionResult>(selectionKey)
-    ?.selectedTaskId;
+  const selection = qc.getQueryData<SelectionResult>(selectionKey);
+  const selected = !!selection?.selectedTaskId;
   const between = prevSelection.between ?? EMPTY_BETWEEN;
-  const run = betweenShouldRun({ selected, clockWasRunning, between });
   const at = new Date();
-  // Start Between Time before banking the task timers, so no intermediate
-  // cache state shows every clock stopped.
-  if (run || seconds > 0) {
-    setBetweenInCache(qc, {
-      startedAt: between.startedAt ?? (run ? at : null),
-      accumulatedSeconds: Math.max(0, between.accumulatedSeconds + seconds),
-    });
-  }
   const prevTop = qc.getQueryData<Task[]>(taskKeys.top);
   const prevList = qc.getQueryData<Task[]>(taskKeys.list);
-  const prevOnes = selected
-    ? []
-    : patchTimersInCache(qc, (t) =>
-        t.timerStartedAt
-          ? applyClientTimerAction(t, { kind: "pause", at: at.toISOString() })
-          : t,
-      );
+  if (selected) {
+    // Start the Selected Task's timer before banking any other, so no
+    // intermediate cache state shows every clock stopped. Left alone when
+    // its row isn't cached: guessing could stop the one that should run.
+    const timer = cachedSelectedTimer(qc, selection);
+    if (!timer) return { prevSelection, prevTop, prevList, prevOnes: [] };
+    const iso = at.toISOString();
+    const started = timer.timerStartedAt
+      ? []
+      : patchTimersInCache(
+          qc,
+          (t) =>
+            t.id === timer.id && !t.timerStartedAt
+              ? applyClientTimerAction(t, { kind: "start", at: iso })
+              : t,
+          timer,
+        );
+    const banked = patchTimersInCache(qc, (t) =>
+      t.id !== timer.id && t.timerStartedAt
+        ? applyClientTimerAction(t, { kind: "pause", at: iso })
+        : t,
+    );
+    if (seconds > 0) {
+      setBetweenInCache(qc, {
+        startedAt: between.startedAt,
+        accumulatedSeconds: Math.max(0, between.accumulatedSeconds + seconds),
+      });
+    }
+    return {
+      prevSelection,
+      prevTop,
+      prevList,
+      prevOnes: [...started, ...banked],
+    };
+  }
+  // Start Between Time before banking the task timers, so no intermediate
+  // cache state shows every clock stopped.
+  setBetweenInCache(qc, {
+    startedAt: between.startedAt ?? at,
+    accumulatedSeconds: Math.max(0, between.accumulatedSeconds + seconds),
+  });
+  const prevOnes = patchTimersInCache(qc, (t) =>
+    t.timerStartedAt
+      ? applyClientTimerAction(t, { kind: "pause", at: at.toISOString() })
+      : t,
+  );
   return { prevSelection, prevTop, prevList, prevOnes };
 }
 
@@ -733,16 +746,15 @@ export async function optimisticUnselect(qc: QueryClient): Promise<UnselectCtx> 
   const timerTask = cachedSelectedTimer(qc, prev);
   const completes =
     !!timerTask && completesWhenStopped(timerTask, new Date());
-  const clockWasRunning = cachedAnyClockRunning(qc);
   setSelectedInCache(qc, null);
   // Return never stops a running clock (ADR-0009): it carries on as
-  // Between Time — which starts after leaving a paused task too, unless
-  // the user paused Between Time itself (betweenShouldRun). Banks the
+  // Between Time — which starts after leaving a paused task too
+  // (settleClockInCache). Banks the
   // left timer in every cache, the per-task one included: it loses its
   // observer with the Focus View, so the settle invalidation never
   // refetches it, and a copy left running there made the task's Jump
   // Back In chip count wall-clock hours.
-  const clock = settleClockInCache(qc, clockWasRunning);
+  const clock = settleClockInCache(qc);
   const completeSnap = completes
     ? await optimisticComplete(qc, timerTask.id)
     : undefined;
@@ -919,10 +931,9 @@ export function useUpdateTask() {
       api.tasks.update(id, input),
     onMutate: async ({ id, input }) => {
       const prevTask = findTaskInCaches(qc, id);
-      const clockWasRunning = cachedAnyClockRunning(qc);
       const snap = await optimisticUpdate(qc, id, input);
       // An edit is a task action: keep a clock running (ADR-0009).
-      const clock = settleClockInCache(qc, clockWasRunning);
+      const clock = settleClockInCache(qc);
       return { ...snap, prevTask, clock };
     },
     onError: (_e, _vars, ctx) => {
@@ -947,7 +958,6 @@ export function useUpdateTask() {
 // Delete's optimistic half (exported for tests).
 export async function optimisticDeleteTask(qc: QueryClient, id: string) {
   const prevTask = findTaskInCaches(qc, id);
-  const clockWasRunning = cachedAnyClockRunning(qc);
   // Deleting the Selected Task conserves its time (ADR-0009): its banked
   // seconds move into Between Time (a Child's are already on its Keeper).
   const selection = qc.getQueryData<SelectionResult>(selectionKey);
@@ -957,7 +967,7 @@ export async function optimisticDeleteTask(qc: QueryClient, id: string) {
       ? currentTimerSeconds(task, new Date())
       : 0;
   const snap = await optimisticRemove(qc, id);
-  const clock = settleClockInCache(qc, clockWasRunning, {
+  const clock = settleClockInCache(qc, {
     leaveIds: [id],
     seconds,
   });
@@ -1096,7 +1106,6 @@ export async function optimisticCompleteTask(
 ): Promise<CompleteCtx> {
   const { id, flow } = normalizeComplete(vars);
   const prevTask = findTaskInCaches(qc, id);
-  const clockWasRunning = cachedAnyClockRunning(qc);
   const prevSelection = flow
     ? qc.getQueryData<SelectionResult>(selectionKey)
     : undefined;
@@ -1111,7 +1120,7 @@ export async function optimisticCompleteTask(
   const snap = await optimisticComplete(qc, id);
   const prevOnes = flow ? flowSelectionInCache(qc, true) : undefined;
   // Nothing to flow to and no task running: Between Time (ADR-0009).
-  const clock = settleClockInCache(qc, clockWasRunning, {
+  const clock = settleClockInCache(qc, {
     leaveIds: leaves ? [id] : [],
   });
   return { ...snap, prevTask, prevSelection, prevOnes, clock };
@@ -1176,7 +1185,6 @@ export async function optimisticSnoozeTask(
   const prevTask = findTaskInCaches(qc, vars.id);
   // Read before the optimistic snooze banks it: only a running clock flows (ADR-0009).
   const wasRunning = cachedClockRunning(qc, vars.id);
-  const clockWasRunning = cachedAnyClockRunning(qc);
   const prevSelection = vars.flow
     ? qc.getQueryData<SelectionResult>(selectionKey)
     : undefined;
@@ -1190,7 +1198,7 @@ export async function optimisticSnoozeTask(
   const snap = await optimisticSnooze(qc, vars.id, vars.allSubtasks ?? false);
   const prevOnes = vars.flow ? flowSelectionInCache(qc, wasRunning) : undefined;
   // No flow (paused, or a row) or nothing to flow to: Between Time runs.
-  const clock = settleClockInCache(qc, clockWasRunning, {
+  const clock = settleClockInCache(qc, {
     leaveIds: leaves ? [vars.id] : [],
   });
   return { ...snap, prevTask, prevSelection, prevOnes, wasRunning, clock };
@@ -1248,10 +1256,9 @@ export function useUnsnoozeTask() {
     mutationFn: (id: string) => api.tasks.unsnooze(id),
     onMutate: async (id) => {
       const prevTask = findTaskInCaches(qc, id);
-      const clockWasRunning = cachedAnyClockRunning(qc);
       const snap = await optimisticUnsnooze(qc, id);
       // Wake is a task action: keep a clock running (ADR-0009).
-      const clock = settleClockInCache(qc, clockWasRunning);
+      const clock = settleClockInCache(qc);
       return { ...snap, prevTask, clock };
     },
     onError: (_e, _id, ctx) => {
@@ -1281,10 +1288,9 @@ export function useSnoozeManyTasks() {
     mutationKey: taskMutationKeys.snoozeMany,
     mutationFn: (ids: string[]) => api.tasks.snoozeMany(ids),
     onMutate: async (ids) => {
-      const clockWasRunning = cachedAnyClockRunning(qc);
       const snap = await optimisticSnoozeMany(qc, ids);
       // Snoozing unselects; the clock carries on as Between Time.
-      const clock = settleClockInCache(qc, clockWasRunning, { leaveIds: ids });
+      const clock = settleClockInCache(qc, { leaveIds: ids });
       return { ...snap, clock };
     },
     onError: (_e, _ids, ctx) => {

@@ -1,7 +1,6 @@
 import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 
-import { betweenShouldRun } from '../between'
 import {
   optimisticCompleteTask,
   optimisticDeleteTask,
@@ -18,56 +17,13 @@ import type { BetweenState } from '../between'
 import type { Task } from '../types'
 import { makeTask } from './_factories'
 
-// The clock-keeps-running rule (ADR-0009): after a task action, if no task
-// timer runs, Between Time does — predicted in the caches so Home never shows
+// The clock-keeps-running rule (ADR-0009): after a task action, if nothing is
+// Selected, Between Time runs — predicted in the caches so Home never shows
 // "no timer" before the server's echo. Mirrors the server's settleClockTx
 // (web/src/server/lib/__tests__/clock-keeps-running.test.ts).
 
 const IDLE: BetweenState = { startedAt: null, accumulatedSeconds: 0 }
 const startedAgo = (min: number) => new Date(Date.now() - min * 60_000)
-
-describe('betweenShouldRun', () => {
-  const base = { selected: false, clockWasRunning: false, between: IDLE }
-
-  it('starts from idle', () => {
-    expect(betweenShouldRun(base)).toBe(true)
-  })
-
-  it('never runs while a task is Selected (running or paused)', () => {
-    expect(betweenShouldRun({ ...base, selected: true })).toBe(false)
-    expect(
-      betweenShouldRun({ ...base, selected: true, clockWasRunning: true }),
-    ).toBe(false)
-  })
-
-  it('keeps an already-running Between Time', () => {
-    expect(
-      betweenShouldRun({
-        ...base,
-        between: { startedAt: startedAgo(2), accumulatedSeconds: 0 },
-      }),
-    ).toBe(true)
-  })
-
-  it('respects a Between Time the user paused (a paused bank)…', () => {
-    expect(
-      betweenShouldRun({
-        ...base,
-        between: { startedAt: null, accumulatedSeconds: 120 },
-      }),
-    ).toBe(false)
-  })
-
-  it('…unless a running clock is the one leaving: it carries on', () => {
-    expect(
-      betweenShouldRun({
-        ...base,
-        clockWasRunning: true,
-        between: { startedAt: null, accumulatedSeconds: 120 },
-      }),
-    ).toBe(true)
-  })
-})
 
 function seed(
   tasks: Task[],
@@ -125,34 +81,54 @@ const pausedWith = (t: Task, seconds: number) => ({
 describe('settleClockInCache', () => {
   it('idle → starts Between Time', () => {
     const qc = seed([a], null)
-    settleClockInCache(qc, false)
+    settleClockInCache(qc)
     expect(betweenOf(qc).startedAt).not.toBeNull()
   })
 
   it('Between Time already running → the very same start and bank', () => {
     const between = { startedAt: startedAgo(3), accumulatedSeconds: 40 }
     const qc = seed([a], null, between)
-    settleClockInCache(qc, true)
+    settleClockInCache(qc)
     expect(betweenOf(qc)).toEqual(between)
   })
 
-  it('paused Between Time (the user paused it) → left paused', () => {
-    const between = { startedAt: null, accumulatedSeconds: 120 }
-    const qc = seed([a], null, between)
-    settleClockInCache(qc, false)
-    expect(betweenOf(qc)).toEqual(between)
+  it('paused Between Time → a task action resumes it, keeping its bank', () => {
+    const qc = seed([a], null, { startedAt: null, accumulatedSeconds: 120 })
+    settleClockInCache(qc)
+    expect(betweenOf(qc).startedAt).not.toBeNull()
+    expect(betweenOf(qc).accumulatedSeconds).toBe(120)
   })
 
-  it('a paused Selected Task → nothing starts (its Pause stands)', () => {
+  it('a paused Selected Task → its timer restarts, time kept, no Between Time', () => {
     const qc = seed([pausedWith(a, 60)], 'a')
-    settleClockInCache(qc, false)
+    settleClockInCache(qc)
+    const row = qc.getQueryData<Task>(taskKeys.one('a'))
+    expect(row?.timerStartedAt).not.toBeNull()
+    expect(row?.timerAccumulatedSeconds).toBe(60)
+    expect(qc.getQueryData<Task[]>(taskKeys.top)?.[0].timerStartedAt).not.toBeNull()
     expect(betweenOf(qc).startedAt).toBeNull()
+  })
+
+  it("a paused Selected Child → its Keeper's timer restarts", () => {
+    const keeper = pausedWith(makeTask({ id: 'k', title: 'Read' }), 30)
+    const child = makeTask({ id: 'c', title: 'Ch. 1', timekeeperId: 'k' })
+    const qc = seed([child, keeper], 'c')
+    settleClockInCache(qc)
+    expect(qc.getQueryData<Task>(taskKeys.one('k'))?.timerStartedAt).not.toBeNull()
+    expect(qc.getQueryData<Task>(taskKeys.one('c'))?.timerStartedAt).toBeNull()
+  })
+
+  it('a running Selected Task → left exactly as it is', () => {
+    const r = running(a)
+    const qc = seed([r], 'a')
+    settleClockInCache(qc)
+    expect(qc.getQueryData<Task>(taskKeys.one('a'))).toEqual(r)
   })
 
   it('rolls back exactly', () => {
     const qc = seed([running(a)], 'a')
     const before = sel(qc)
-    const snap = settleClockInCache(qc, true, { leaveIds: ['a'] })
+    const snap = settleClockInCache(qc, { leaveIds: ['a'] })
     expect(sel(qc)?.selectedTaskId).toBeNull()
     expect(anyTaskRunning(qc)).toBe(false)
     rollbackClock(qc, snap)
@@ -198,7 +174,7 @@ describe('Now-page actions predict Between Time', () => {
     expect(betweenOf(qc).startedAt).not.toBeNull()
   })
 
-  it('a Subtask Done keeps the task Selected: nothing starts', async () => {
+  it('a Subtask Done keeps the task Selected and restarts its timer', async () => {
     const withSubs = pausedWith(
       makeTask({
         id: 'a',
@@ -212,6 +188,7 @@ describe('Now-page actions predict Between Time', () => {
     const qc = seed([withSubs], 'a')
     await optimisticCompleteTask(qc, { id: 'a' })
     expect(sel(qc)?.selectedTaskId).toBe('a')
+    expect(anyTaskRunning(qc)).toBe(true)
     expect(betweenOf(qc).startedAt).toBeNull()
   })
 
@@ -243,6 +220,13 @@ describe('Now-page actions predict Between Time', () => {
     await expectNoGap(qc, () => optimisticUnselect(qc))
     expect(anyTaskRunning(qc)).toBe(false)
     expect(qc.getQueryData<Task>(taskKeys.one('a'))?.timerStartedAt).toBeNull()
+  })
+
+  it('an action on another task restarts the paused Selected Task', async () => {
+    const qc = seed([pausedWith(a, 10), b], 'a')
+    await optimisticSnoozeTask(qc, { id: 'b', allSubtasks: true })
+    expect(sel(qc)?.selectedTaskId).toBe('a')
+    expect(qc.getQueryData<Task>(taskKeys.one('a'))?.timerStartedAt).not.toBeNull()
   })
 
   it('Between Time running → row Snooze keeps its start', async () => {

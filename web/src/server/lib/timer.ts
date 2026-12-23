@@ -25,7 +25,6 @@ export type TimerResult = Task & { autoCompleted?: AutoCompletion }
 
 export {
   clockRunningForTx,
-  clockRunningTx,
   currentTimerSeconds,
   settleClockTx,
   pauseOtherRunningTimers,

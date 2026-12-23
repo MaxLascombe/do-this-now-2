@@ -24,7 +24,6 @@ import {
 import { listTopTasks } from './tasks'
 import { applyTimerAction, applyTimerActionTx } from './timer'
 import {
-  clockRunningTx,
   currentTimerSeconds,
   loadTask,
   resolveTimerTarget,
@@ -85,7 +84,6 @@ export async function completeTask(
   // lost.
   // The flow commits with the completion (see flowToNextTopTaskTx).
   const result = await db.transaction(async (tx) => {
-    const clockWasRunning = await clockRunningTx(tx, userId)
     const done = await completeTaskTx(tx, userId, id, new Date(), tzOffsetMin, {
       countMeasurement,
       keepSelection,
@@ -97,7 +95,7 @@ export async function completeTask(
     // Nothing flowed to and no task running: the clock carries on as
     // Between Time. keepSelection is a pause-at-target, which stops it.
     if (!keepSelection) {
-      await settleClockTx(tx, userId, new Date(), clockWasRunning)
+      await settleClockTx(tx, userId, new Date())
     }
     return { advanced: done.advanced, historyId: done.historyId, flowedToId }
   })
@@ -135,7 +133,6 @@ export async function uncompleteTask(
   reselect: boolean = false,
 ): Promise<Task> {
   const restoredId = await db.transaction(async (tx) => {
-    const clockWasRunning = await clockRunningTx(tx, userId)
     const rows = await tx
       .select()
       .from(history)
@@ -191,7 +188,7 @@ export async function uncompleteTask(
       )
     // A plain undo is a task action like any other; a reselecting one
     // starts the task below, which takes Between Time anyway.
-    if (!reselect) await settleClockTx(tx, userId, now, clockWasRunning)
+    if (!reselect) await settleClockTx(tx, userId, now)
     return snap.id
   })
 
@@ -229,7 +226,6 @@ export async function snoozeTask(
   // baseline and clobber each other's subtask write. Same exposure that
   // motivated wrapping completeTask in a tx.
   const result = await db.transaction(async (tx) => {
-    const clockWasRunning = await clockRunningTx(tx, userId)
     const leave = await leaveCtxTx(tx, userId, id)
     const task = await loadTask(tx, userId, id)
     if (!task) throw new TaskNotFoundError('Task not found')
@@ -290,7 +286,7 @@ export async function snoozeTask(
       flow && left && leave.clockRunning
         ? await flowToNextTopTaskTx(tx, userId, flow.tzOffsetMin)
         : null
-    await settleClockTx(tx, userId, now, clockWasRunning)
+    await settleClockTx(tx, userId, now)
     return { scope: transition.scope, flowedToId }
   })
   syncLockScreenSoon(userId)
@@ -309,7 +305,6 @@ export async function unsnoozeTask(
   undo: boolean = false,
 ): Promise<Task> {
   const woken = await db.transaction(async (tx) => {
-    const clockWasRunning = await clockRunningTx(tx, userId)
     const task = await loadTask(tx, userId, id)
     if (!task) throw new TaskNotFoundError('Task not found')
 
@@ -330,7 +325,7 @@ export async function unsnoozeTask(
       .returning()
     // Wake is a task action; a reselecting undo starts the task below.
     if (!reselect) {
-      await settleClockTx(tx, userId, new Date(), clockWasRunning)
+      await settleClockTx(tx, userId, new Date())
     }
     return row
   })
@@ -358,7 +353,6 @@ export async function snoozeManyTasks(
   if (ids.length === 0) return { count: 0 }
   const result = await db.transaction(async (tx) => {
     const now = new Date()
-    const clockWasRunning = await clockRunningTx(tx, userId)
     const selected = await lockSelectedIdTx(tx, userId)
     const leave =
       selected && ids.includes(selected)
@@ -394,7 +388,7 @@ export async function snoozeManyTasks(
       count++
     }
     if (selected && leave) await settleLeaveTx(tx, userId, selected, leave, now)
-    await settleClockTx(tx, userId, now, clockWasRunning)
+    await settleClockTx(tx, userId, now)
     return { count }
   })
   syncLockScreenSoon(userId)
@@ -447,13 +441,11 @@ export async function unselect(
     const now = new Date()
     // Return never stops the clock (ADR-0009): a running timer is banked
     // on its task and the clock carries on as Between Time. Leaving a
-    // paused task starts it too, unless the user paused Between Time itself
-    // (settleClockTx / betweenShouldRun).
-    const clockWasRunning = await clockRunningTx(tx, userId)
+    // paused task starts it too (settleClockTx).
     const timer = await resolveTimerTarget(tx, userId, selectedTaskId)
     const done = await stopTimerTx(tx, userId, timer, now, stop)
     await setSelectionTx(tx, userId, null, now)
-    await settleClockTx(tx, userId, now, clockWasRunning)
+    await settleClockTx(tx, userId, now)
     return done
   })
   if (autoCompleted) await finalizeProgressSafely(userId, stop.tzOffsetMin)

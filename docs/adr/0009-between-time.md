@@ -22,12 +22,12 @@ Supersedes ADR-0005's "Snooze, delete, and Return still exit to the list".
 
 "Starts only from running time" left the user with no clock at all after several Now-page actions: snoozing, completing, deleting or Returning from a *paused* Selected Task, and any row action (Done, Snooze, Snooze from here, Wake, Delete, an edit, an Undo) while nothing ran. Time spent deciding after those was lost again — the problem this ADR set out to fix. The rule is now:
 
-- **After any action that changes task state, if nothing is Selected and no task Timer runs, Between Time runs.** Leaving a paused task starts it too: the action itself shows the user is back and deciding.
-- **A task Timer running, or anything Selected, means no Between Time.** A paused Selected Task stays paused — Pause still means "I stopped" while the user stays on that task.
+- **After any action that changes task state, a clock runs.** With a task Selected that is its (Child→Keeper) Timer, resumed if paused — editing it, ticking a subtask, Subtask Done, or acting on another task all restart it. With nothing Selected it is Between Time; leaving a paused task starts it too. The action itself shows the user is back.
+- **Between Time never runs while a task is Selected.**
 - **Already running → untouched.** Same start time and bank; settling never restarts it.
-- **Explicit stops stand.** Pausing a Timer (pause-at-target auto-complete included) or pausing Between Time never runs through the rule. A Between Time the user paused (a paused, non-zero bank) stays paused through unrelated actions; only a running clock leaving resumes it, as before. Clear empties the bank, so the next task action starts it again.
+- **A Pause holds until the next task action.** Pausing a Timer (pause-at-target auto-complete included) or pausing Between Time never runs through the rule itself, so the clock stays stopped while the user does nothing. The next task action resumes the clock — the Selected Task's Timer, or Between Time keeping any paused bank.
 
-One place on each side: `settleClockTx` (server, `timer-core.ts`), called last inside every task action's transaction — complete, snooze, snooze-many, unsnooze, delete, unselect, update, uncomplete — so web, mobile, REST and MCP all share it; and `settleClockInCache` (client, `queries.ts`) in the matching optimistic updates. Both decide with the pure `betweenShouldRun` (`shared/src/between.ts`). With nothing Selected, the server also banks any task Timer still running (only the Selected Task may run).
+One place on each side: `settleClockTx` (server, `timer-core.ts`), called last inside every task action's transaction — complete, snooze, snooze-many, unsnooze, delete, unselect, update, uncomplete — so web, mobile, REST and MCP all share it; and `settleClockInCache` (client, `queries.ts`) in the matching optimistic updates. Either way the server banks any other task Timer still running (only the Selected Task's may run).
 
 Not exceptions: this ADR never stopped Between Time outside the Workday window or after the Daily Target, and neither does the amendment — the 5-minute guard remains the only check on a long Between Time.
 

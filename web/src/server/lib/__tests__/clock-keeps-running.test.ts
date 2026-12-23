@@ -20,11 +20,10 @@ import { applyBetweenAction, applyTimerAction } from '../timer'
 // The clock-keeps-running rule (ADR-0009 "Every task action keeps a clock
 // running", settleClockTx) across every Now-page interaction, against a real
 // Postgres. Skipped without DATABASE_URL. After a task action:
-//   - a task timer running → no Between Time;
-//   - nothing Selected and no task timer → Between Time running, unless the
-//     user paused Between Time itself;
+//   - a task Selected → its timer runs (resumed if paused), no Between Time;
+//   - nothing Selected → Between Time running (a paused one resumes);
 //   - Between Time already running → untouched (same start, same bank).
-// Explicit pauses (task timer, Between Time) are never overridden.
+// Pausing (a task timer, Between Time) is never itself overridden.
 
 const TEST_USER = 'user_vitest_clock_rule'
 
@@ -294,7 +293,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       })
     })
 
-    describe('explicit pauses are never overridden', () => {
+    describe('a Pause holds until the next task action', () => {
       it('Pause keeps the task Selected and starts nothing', async () => {
         const a = await makeTask()
         await pausedOn(a.id)
@@ -304,7 +303,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
         expect(c.betweenRunning).toBe(false)
       })
 
-      it('a subtask tick / edit on the paused Selected Task starts nothing', async () => {
+      it('a subtask tick on the paused Selected Task restarts its timer', async () => {
         const a = await makeTask({
           subtasks: [
             { title: 'one', done: false },
@@ -322,11 +321,23 @@ describe.skipIf(!process.env.DATABASE_URL)(
         })
         const c = await clock()
         expect(c.selectedTaskId).toBe(a.id)
-        expect(c.running).toEqual([])
+        expect(c.running).toEqual([a.id])
         expect(c.betweenRunning).toBe(false)
       })
 
-      it('Subtask Done on the paused Selected Task starts nothing', async () => {
+      it('an edit of the paused Selected Task restarts its timer, keeping its time', async () => {
+        const a = await makeTask()
+        await pausedOn(a.id)
+        await applyTimerAction(TEST_USER, a.id, { kind: 'add', seconds: 90 })
+        await updateTask(TEST_USER, a.id, { ...taskToInput(a), title: 'A2' })
+        const c = await clock()
+        expect(c.running).toEqual([a.id])
+        expect(
+          (await taskRow(a.id)).timerAccumulatedSeconds,
+        ).toBeGreaterThanOrEqual(90)
+      })
+
+      it('Subtask Done on the paused Selected Task restarts its timer', async () => {
         const a = await makeTask({
           subtasks: [
             { title: 'one', done: false },
@@ -337,22 +348,48 @@ describe.skipIf(!process.env.DATABASE_URL)(
         await completeTask(TEST_USER, a.id, 0)
         const c = await clock()
         expect(c.selectedTaskId).toBe(a.id)
-        expect(c.running).toEqual([])
+        expect(c.running).toEqual([a.id])
+      })
+
+      it('an action on another task restarts the paused Selected Task', async () => {
+        const a = await makeTask()
+        const b = await makeTask({ title: 'B' })
+        await pausedOn(a.id)
+        await snoozeTask(TEST_USER, b.id, true)
+        const c = await clock()
+        expect(c.selectedTaskId).toBe(a.id)
+        expect(c.running).toEqual([a.id])
         expect(c.betweenRunning).toBe(false)
       })
 
-      it('a paused Between Time stays paused through task actions', async () => {
+      it("a paused Child's Keeper restarts, not the Child", async () => {
+        const keeper = await makeTask({
+          title: 'Read',
+          repeat: 'Daily',
+          timeframeType: 'fixed',
+        })
+        const child = await makeTask({
+          title: 'Ch. 1',
+          timeFrame: 0,
+          timekeeperId: keeper.id,
+        })
+        await pausedOn(child.id)
+        await updateTask(TEST_USER, child.id, {
+          ...taskToInput(child),
+          title: 'Ch. 1b',
+        })
+        const c = await clock()
+        expect(c.selectedTaskId).toBe(child.id)
+        expect(c.running).toEqual([keeper.id])
+      })
+
+      it('a paused Between Time resumes on the next task action, bank kept', async () => {
         const a = await makeTask()
         const b = await makeTask({ title: 'B' })
-        const c2 = await makeTask({ title: 'C' })
         const before = await betweenPausedVia(a.id)
         await snoozeTask(TEST_USER, b.id, true)
-        await expectUnchanged(before)
-        await completeTask(TEST_USER, c2.id, 0)
-        await expectUnchanged(before)
-        await updateTask(TEST_USER, a.id, { ...taskToInput(a), title: 'A2' })
-        const after = await expectUnchanged(before)
-        expect(after.betweenRunning).toBe(false)
+        const after = await expectBetweenRunning()
+        expect(after.betweenAccumulated).toBe(before.betweenAccumulated)
       })
 
       it('after Clear, the next task action starts it again', async () => {

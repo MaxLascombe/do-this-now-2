@@ -95,38 +95,3 @@ export function applyBetweenAction(
 
 export const EMPTY_BETWEEN: BetweenState = { startedAt: null, accumulatedSeconds: 0 }
 
-// The clock-keeps-running rule (ADR-0009, "Every task action keeps a clock
-// running"): after an action that changes task state — Done, Snooze, Wake,
-// Delete, Return, an edit, an undo — should Between Time be running?
-// Shared by the server (settleClockTx) and the optimistic client prediction
-// (settleClockInCache) so both reach the same answer.
-//
-// - Something Selected owns the clock: a running task timer is the clock, a
-//   paused one is the user's explicit Pause, and Between Time can't run
-//   while a task is Selected anyway. Never start it then.
-// - Already running: keep it, untouched (no restart, start time kept).
-// - A clock that was running before the action carries on (the original
-//   ADR-0009 rule), resuming any paused bank.
-// - Otherwise start it — unless it holds a paused bank: that is the user
-//   having paused Between Time itself, which an unrelated action must not
-//   override. (Clear empties the bank, so after a Clear the next action
-//   starts it again.)
-// Pause/resume of a task timer or of Between Time itself never goes
-// through this rule.
-export function betweenShouldRun({
-  selected,
-  clockWasRunning,
-  between,
-}: {
-  // A task is Selected after the action.
-  selected: boolean;
-  // Any clock (a task timer or Between Time) ran just before the action.
-  clockWasRunning: boolean;
-  // Between Time as it stood before the action.
-  between: BetweenState | null | undefined;
-}): boolean {
-  if (selected) return false;
-  if (betweenRunning(between)) return true;
-  if (clockWasRunning) return true;
-  return (between?.accumulatedSeconds ?? 0) <= 0;
-}

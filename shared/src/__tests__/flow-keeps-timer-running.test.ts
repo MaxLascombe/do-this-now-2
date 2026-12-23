@@ -120,15 +120,20 @@ describe("flowing Done keeps the clock running", () => {
     );
   });
 
-  it("a row (non-flowing) Done leaves every timer alone", async () => {
+  it("a row (non-flowing) Done doesn't flow: the Selected Task's clock runs", async () => {
     const qc = seed([childA, other, keeper], "o");
 
     await optimisticCompleteTask(qc, { id: "a" });
 
-    expect(qc.getQueryData<Task>(taskKeys.one("k"))?.timerStartedAt).toEqual(
-      started,
+    // No flow: the selection stays put. Any task action restarts the paused
+    // Selected Task's timer (ADR-0009) and banks every other one.
+    expect(qc.getQueryData<SelectionResult>(selectionKey)?.selectedTaskId).toBe(
+      "o",
     );
-    expect(qc.getQueryData<Task>(taskKeys.one("o"))?.timerStartedAt).toBeNull();
+    expect(
+      qc.getQueryData<Task>(taskKeys.one("o"))?.timerStartedAt,
+    ).not.toBeNull();
+    expect(qc.getQueryData<Task>(taskKeys.one("k"))?.timerStartedAt).toBeNull();
   });
 
   it("a failed request puts every timer back", async () => {

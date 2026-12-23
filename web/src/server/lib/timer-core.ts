@@ -1,8 +1,7 @@
 import { and, eq, isNotNull, ne } from 'drizzle-orm'
 
-import { betweenShouldRun } from '@dtn/shared/between'
 import { tasks, userState } from '@dtn/shared/schema'
-import { addToBetweenTx, readBetweenTx } from './between'
+import { addToBetweenTx } from './between'
 import type { db } from '../../db'
 import type { Task } from '@dtn/shared/schema'
 
@@ -138,33 +137,19 @@ export async function clockRunningForTx(
   return target?.timerStartedAt != null
 }
 
-// Did any clock run — a task timer or Between Time? Read at the start of a
-// task action, before it banks anything, for settleClockTx.
-export async function clockRunningTx(
-  conn: Conn,
-  userId: string,
-): Promise<boolean> {
-  const running = await conn
-    .select({ id: tasks.id })
-    .from(tasks)
-    .where(and(eq(tasks.userId, userId), isNotNull(tasks.timerStartedAt)))
-    .limit(1)
-  if (running.length > 0) return true
-  return (await readBetweenTx(conn, userId)).betweenStartedAt !== null
-}
-
-// The one place the clock-keeps-running rule lands on the server (ADR-0009;
-// betweenShouldRun has the rule itself). Every action that changes task
-// state calls it last, inside its transaction: with nothing Selected, any
-// task timer still running is banked (only the Selected Task may run) and
-// Between Time runs unless the rule says otherwise. `seconds` seeds it (a
-// deleted Selected Task's banked time). Never stops or restarts a running
-// Between Time. `clockWasRunning` comes from clockRunningTx before the action.
+// The one place the clock-keeps-running rule lands on the server (ADR-0009):
+// every action that changes task state calls it last, inside its
+// transaction. A task action shows the user is back, so a clock runs:
+// - a task Selected → its (Child→Keeper) timer runs, resumed if paused;
+// - nothing Selected → any task timer still running is banked (only the
+//   Selected Task may run) and Between Time runs, resuming a paused bank.
+// A clock already running is never restarted. `seconds` seeds Between Time
+// (a deleted Selected Task's banked time). Pausing a timer, or Between Time
+// itself, never comes through here, so a Pause holds until the next action.
 export async function settleClockTx(
   conn: Conn,
   userId: string,
   now: Date,
-  clockWasRunning: boolean,
   { seconds = 0 }: { seconds?: number } = {},
 ): Promise<void> {
   const state = await conn
@@ -172,16 +157,18 @@ export async function settleClockTx(
     .from(userState)
     .where(eq(userState.userId, userId))
     .for('update')
-  const selected = state.at(0)?.selectedTaskId != null
-  if (!selected) await pauseOtherRunningTimers(conn, userId, null, now)
-  const before = await readBetweenTx(conn, userId)
-  const run = betweenShouldRun({
-    selected,
-    clockWasRunning,
-    between: {
-      startedAt: before.betweenStartedAt,
-      accumulatedSeconds: before.betweenAccumulatedSeconds,
-    },
-  })
-  await addToBetweenTx(conn, userId, seconds, run, now)
+  const selectedId = state.at(0)?.selectedTaskId ?? null
+  if (selectedId) {
+    const timer = await resolveTimerTarget(conn, userId, selectedId)
+    if (!timer.timerStartedAt) {
+      await pauseOtherRunningTimers(conn, userId, timer.id, now)
+      await conn
+        .update(tasks)
+        .set({ timerStartedAt: now, updatedAt: now })
+        .where(and(eq(tasks.userId, userId), eq(tasks.id, timer.id)))
+    }
+  } else {
+    await pauseOtherRunningTimers(conn, userId, null, now)
+  }
+  await addToBetweenTx(conn, userId, seconds, !selectedId, now)
 }

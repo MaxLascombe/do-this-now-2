@@ -107,7 +107,8 @@ behavior:
   action's optimistic update ends with it, so Between Time is predicted
   running the moment nothing Selected is running — the twin of the server's
   `settleClockTx`, which every task action calls last in its transaction.
-  Both decide with `betweenShouldRun` (`@dtn/shared/between`).
+  The rule: a task Selected → its timer runs; nothing Selected → Between
+  Time runs. A clock already running is left untouched.
 
 Both helpers consult pure predicates in `@dtn/shared/task-sorting`
 (`willCompletingFinishTheTask`, `willSnoozingRemoveTask`) — unit tested
