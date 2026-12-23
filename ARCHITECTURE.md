@@ -103,6 +103,12 @@ behavior:
     - Whole-task (`allSubtasks` or no actionable subtasks): remove from list.
     - Subtask-only: snapshot for rollback, don't mutate cache, let refetch handle it.
 
+- `settleClockInCache` (the clock-keeps-running rule, ADR-0009): every task
+  action's optimistic update ends with it, so Between Time is predicted
+  running the moment nothing Selected is running — the twin of the server's
+  `settleClockTx`, which every task action calls last in its transaction.
+  Both decide with `betweenShouldRun` (`@dtn/shared/between`).
+
 Both helpers consult pure predicates in `@dtn/shared/task-sorting`
 (`willCompletingFinishTheTask`, `willSnoozingRemoveTask`) — unit tested
 without a DB.

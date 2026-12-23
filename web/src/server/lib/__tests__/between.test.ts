@@ -77,12 +77,14 @@ describe.skipIf(!process.env.DATABASE_URL)('Between Time (integration)', () => {
     expect(await betweenNow()).toEqual({ running: false, seconds: 0 })
   })
 
-  it('Return from a paused task starts nothing', async () => {
+  // Every task action keeps a clock running (ADR-0009, 2026-12-23): leaving
+  // a paused task starts Between Time too. (Was: "starts nothing".)
+  it('Return from a paused task starts Between Time', async () => {
     const a = await makeTask()
     await applyTimerAction(TEST_USER, a.id, { kind: 'start' })
     await applyTimerAction(TEST_USER, a.id, { kind: 'pause' })
     await unselect(TEST_USER)
-    expect(await betweenNow()).toEqual({ running: false, seconds: 0 })
+    expect((await betweenNow()).running).toBe(true)
   })
 
   it('paused Between Time keeps its bank and still goes to the next select', async () => {
@@ -168,7 +170,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Between Time (integration)', () => {
       expect((await taskRow(b.id)).timerStartedAt).not.toBeNull()
     })
 
-    it('exits to the list, clock stopped, when it was paused', async () => {
+    it('exits to the list without flowing when it was paused; Between Time starts', async () => {
       const a = await makeTask({ title: 'A' })
       await makeTask({ title: 'B' })
       await applyTimerAction(TEST_USER, a.id, { kind: 'start' })
@@ -176,7 +178,7 @@ describe.skipIf(!process.env.DATABASE_URL)('Between Time (integration)', () => {
       const res = await snoozeTask(TEST_USER, a.id, true, { tzOffsetMin: 0 })
       expect(res.flowedToId).toBeNull()
       expect(await getSelection(TEST_USER)).toMatchObject({ selectedTaskId: null })
-      expect(await betweenNow()).toEqual({ running: false, seconds: 0 })
+      expect((await betweenNow()).running).toBe(true)
     })
   })
 
@@ -193,14 +195,14 @@ describe.skipIf(!process.env.DATABASE_URL)('Between Time (integration)', () => {
       expect(b.seconds).toBeGreaterThanOrEqual(600)
     })
 
-    it("banks a paused Selected Task's time without starting the clock", async () => {
+    it("moves a paused Selected Task's time into Between Time, which starts", async () => {
       const a = await makeTask()
       await applyTimerAction(TEST_USER, a.id, { kind: 'start' })
       await bank(a.id, 300)
       await applyTimerAction(TEST_USER, a.id, { kind: 'pause' })
       await deleteTask(TEST_USER, a.id)
       const b = await betweenNow()
-      expect(b.running).toBe(false)
+      expect(b.running).toBe(true)
       expect(b.seconds).toBeGreaterThanOrEqual(300)
     })
 
