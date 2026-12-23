@@ -95,7 +95,7 @@ export async function completeTask(
     // Nothing flowed to and no task running: the clock carries on as
     // Between Time. keepSelection is a pause-at-target, which stops it.
     if (!keepSelection) {
-      await settleClockTx(tx, userId, new Date())
+      await settleClockTx(tx, userId, new Date(), { leaving: [id] })
     }
     return { advanced: done.advanced, historyId: done.historyId, flowedToId }
   })
@@ -286,7 +286,7 @@ export async function snoozeTask(
       flow && left && leave.clockRunning
         ? await flowToNextTopTaskTx(tx, userId, flow.tzOffsetMin)
         : null
-    await settleClockTx(tx, userId, now)
+    await settleClockTx(tx, userId, now, { leaving: [id] })
     return { scope: transition.scope, flowedToId }
   })
   syncLockScreenSoon(userId)
@@ -388,7 +388,7 @@ export async function snoozeManyTasks(
       count++
     }
     if (selected && leave) await settleLeaveTx(tx, userId, selected, leave, now)
-    await settleClockTx(tx, userId, now)
+    await settleClockTx(tx, userId, now, { leaving: ids })
     return { count }
   })
   syncLockScreenSoon(userId)

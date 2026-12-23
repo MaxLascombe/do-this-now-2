@@ -15,7 +15,6 @@ import {
   useSnoozeManyTasks,
   useSnoozeTask,
   useTask,
-  useStartTimerOnEdit,
   useTaskTimer,
   useTopTasks,
   useUnselect,
@@ -315,12 +314,9 @@ function Home() {
   }
   const deleteTaskAction = () => deleteTaskFor(selectedTask)
 
-  const startTimerOnEdit = useStartTimerOnEdit()
   const goEditFor = (task: Task | null | undefined) => {
     if (!task) return
     primeTaskCache(task)
-    // Opening the editor counts as working on the task (ADR-0009).
-    startTimerOnEdit(task)
     navigate({ to: '/tasks/$id/edit', params: { id: task.id } })
   }
   const goEdit = () => goEditFor(selectedTask)

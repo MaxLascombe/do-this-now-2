@@ -8,6 +8,7 @@ import {
 import { getProgressToday } from '../lib/progress'
 import { getSelection } from '../lib/selection'
 import { getStats } from '../lib/stats'
+import { withoutClock } from '../lib/timer'
 import {
   createTask,
   getTask,
@@ -21,11 +22,16 @@ export const serverDeps: McpDeps = {
   listTasks,
   listTopTasks,
   getTask,
-  createTask,
-  updateTask,
-  completeTask: (userId, id, tz) => completeTask(userId, id, tz),
-  snoozeTask: (userId, id, allSubtasks) => snoozeTask(userId, id, allSubtasks),
-  unsnoozeTask: (userId, id) => unsnoozeTask(userId, id),
+  // Writes from MCP / AI tools aren't the user using the app, so they start
+  // or resume no clock (ADR-0009, clock keeper); a running clock that loses
+  // its task still carries on as Between Time.
+  createTask: (...a) => withoutClock(() => createTask(...a)),
+  updateTask: (...a) => withoutClock(() => updateTask(...a)),
+  completeTask: (userId, id, tz) =>
+    withoutClock(() => completeTask(userId, id, tz)),
+  snoozeTask: (userId, id, allSubtasks) =>
+    withoutClock(() => snoozeTask(userId, id, allSubtasks)),
+  unsnoozeTask: (userId, id) => withoutClock(() => unsnoozeTask(userId, id)),
   getSelection,
   getStats,
   getHistory,

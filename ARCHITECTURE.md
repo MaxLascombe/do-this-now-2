@@ -109,6 +109,14 @@ behavior:
   `settleClockTx`, which every task action calls last in its transaction.
   The rule: a task Selected → its timer runs; nothing Selected → Between
   Time runs. A clock already running is left untouched.
+- The clock keeper (ADR-0009, "a clock runs while you use the app"): one
+  root-mounted `ClockKeeper` per platform (web `src/components`, mobile
+  `components`) wires every interaction to `useClockKeeper`
+  (`shared/src/use-clock-keeper.ts`). It decides with `planClock`
+  (`shared/src/clock.ts`), predicts with `keepClockInCache`, and calls
+  `keepClock` (`web/src/server/lib/clock.ts`), which applies the same plan
+  in one transaction. When the right clock is already running it sends
+  nothing. Screens never call "start timer" to keep a clock running.
 
 Both helpers consult pure predicates in `@dtn/shared/task-sorting`
 (`willCompletingFinishTheTask`, `willSnoozingRemoveTask`) — unit tested

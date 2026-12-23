@@ -1,0 +1,2 @@
+ALTER TABLE "user_state" ADD COLUMN "lent_task_id" uuid;--> statement-breakpoint
+ALTER TABLE "user_state" ADD CONSTRAINT "user_state_lent_task_id_tasks_id_fk" FOREIGN KEY ("lent_task_id") REFERENCES "public"."tasks"("id") ON DELETE set null ON UPDATE no action;

@@ -12,7 +12,11 @@ import { ceilTaskTime } from '@dtn/shared/timer-utils'
 import { db } from '../../db'
 import { syncLockScreenSoon } from './lockscreen'
 import { lockSelectedIdTx } from './selection'
-import { currentTimerSeconds, settleClockTx } from './timer'
+import {
+  clockRunningForTx,
+  currentTimerSeconds,
+  settleClockTx,
+} from './timer'
 import type { TaskInput } from '@dtn/shared/task-input'
 import type { Task } from '@dtn/shared/schema'
 import type { Conn } from './timer-core'
@@ -228,6 +232,8 @@ export async function deleteTask(userId: string, id: string): Promise<void> {
     const now = new Date()
     const wasSelected = (await lockSelectedIdTx(tx, userId)) === id
     let carry = 0
+    const carryOn =
+      wasSelected && (await clockRunningForTx(tx, userId, id))
     if (wasSelected) {
       const rows = await tx
         .select()
@@ -243,7 +249,7 @@ export async function deleteTask(userId: string, id: string): Promise<void> {
       .where(and(eq(tasks.userId, userId), eq(tasks.id, id)))
     // Then the clock-keeps-running rule: nothing Selected and no task
     // running → Between Time runs (unless the user paused it).
-    await settleClockTx(tx, userId, now, { seconds: carry })
+    await settleClockTx(tx, userId, now, { seconds: carry, carryOn })
   })
   // Deleting the Selected Task clears the pointer via the FK with no app
   // code running — this hook is the only thing that ends its activity.

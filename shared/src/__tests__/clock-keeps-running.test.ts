@@ -2,7 +2,6 @@ import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 
 import {
-  anyTaskTimerCached,
   optimisticCompleteTask,
   optimisticDeleteTask,
   optimisticSnoozeTask,
@@ -243,32 +242,5 @@ describe('Now-page actions predict Between Time', () => {
     const ctx = await optimisticCompleteTask(qc, { id: 'a', flow: true })
     rollbackCompleteTask(qc, ctx)
     expect(sel(qc)).toEqual(before)
-  })
-})
-
-// Opening the editor from the Now page starts the edited task's timer only
-// while no task timer runs: a running one is never replaced.
-describe('opening the editor (anyTaskTimerCached)', () => {
-  it('idle → the edited task may start', () => {
-    expect(anyTaskTimerCached(seed([a, b], null))).toBe(false)
-  })
-
-  it('Between Time running → may start (it takes Between Time)', () => {
-    const qc = seed([a], null, { startedAt: startedAgo(1), accumulatedSeconds: 0 })
-    expect(anyTaskTimerCached(qc)).toBe(false)
-  })
-
-  it('a paused Selected Task → may start', () => {
-    expect(anyTaskTimerCached(seed([pausedWith(a, 30), b], 'a'))).toBe(false)
-  })
-
-  it('another task running → blocked, its timer stays', () => {
-    expect(anyTaskTimerCached(seed([running(a), b], 'a'))).toBe(true)
-  })
-
-  it("a Keeper running only in its per-task cache → blocked", () => {
-    const qc = seed([b], null)
-    qc.setQueryData(taskKeys.one('k'), running(makeTask({ id: 'k' })))
-    expect(anyTaskTimerCached(qc)).toBe(true)
   })
 })

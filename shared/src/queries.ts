@@ -40,6 +40,8 @@ import {
 } from "./task-transitions";
 import { completesWhenStopped, currentTimerSeconds } from "./timer-utils";
 import { HOUR_MS } from "./time";
+import { planClock, planIsNoop } from "./clock";
+import type { ClockPlan } from "./clock";
 import { taskToInput } from "./task-input";
 import { undoRef, useUndo } from "./undo";
 import type { TaskInput } from "./task-input";
@@ -168,16 +170,16 @@ function pushAutoCompleteUndo(
   });
 }
 
-// The Selected Task's timer row (Child→Keeper), as the cache has it.
+// The clock owner's timer row (Child→Keeper), as the cache has it: the task
+// the clock is lent to (its editor is open), else the Selected Task.
 function cachedSelectedTimer(
   qc: QueryClient,
   selection: SelectionResult | undefined,
 ): Task | undefined {
   const get = (id: string) =>
     qc.getQueryData<Task>(taskKeys.one(id)) ?? findTaskInCaches(qc, id);
-  const selected = selection?.selectedTaskId
-    ? get(selection.selectedTaskId)
-    : undefined;
+  const ownerId = selection?.lentTaskId ?? selection?.selectedTaskId;
+  const selected = ownerId ? get(ownerId) : undefined;
   return selected?.timekeeperId ? get(selected.timekeeperId) : selected;
 }
 
@@ -276,8 +278,15 @@ export function settleClockInCache(
     // A poll in flight predates the action; don't let it restore the pointer.
     void qc.cancelQueries({ queryKey: selectionKey }, { revert: false });
   }
+  const lentId = prevSelection.lentTaskId;
+  if (lentId && leaveIds.includes(lentId)) {
+    // A clock lent to a task that just left goes back (as on the server).
+    qc.setQueryData<SelectionResult>(selectionKey, (p) =>
+      p ? { ...p, lentTaskId: null } : p,
+    );
+  }
   const selection = qc.getQueryData<SelectionResult>(selectionKey);
-  const selected = !!selection?.selectedTaskId;
+  const selected = !!(selection?.lentTaskId ?? selection?.selectedTaskId);
   const between = prevSelection.between ?? EMPTY_BETWEEN;
   const at = new Date();
   const prevTop = qc.getQueryData<Task[]>(taskKeys.top);
@@ -740,12 +749,13 @@ export function bankTimerInCaches(
 
 // Return's optimistic half (exported for tests): drop the pointer, settle the
 // clock, mirror a server-side auto-complete.
-export async function optimisticUnselect(qc: QueryClient): Promise<UnselectCtx> {
+export async function optimisticUnselect(
+  qc: QueryClient,
+): Promise<UnselectCtx> {
   await qc.cancelQueries({ queryKey: selectionKey });
   const prev = qc.getQueryData<SelectionResult>(selectionKey);
   const timerTask = cachedSelectedTimer(qc, prev);
-  const completes =
-    !!timerTask && completesWhenStopped(timerTask, new Date());
+  const completes = !!timerTask && completesWhenStopped(timerTask, new Date());
   setSelectedInCache(qc, null);
   // Return never stops a running clock (ADR-0009): it carries on as
   // Between Time — which starts after leaving a paused task too
@@ -1616,31 +1626,147 @@ function stampAt(vars: TimerVars): TimerVars {
 // Debounced emoji suggestion from the TaskForm. Each call is a one-off
 // Claude request — no cache, no optimistic state. Callers debounce on
 // title-changes so we don't flood the API on every keystroke.
-// Opening a task's editor from the Now page counts as working on it
-// (ADR-0009): start its timer — which selects it and takes any Between Time —
-// but only while no task timer runs anywhere. A running timer, another
-// task's or its own, is never replaced. The editor sends nothing to the
-// server on open, so this is the one client-side trigger of the rule.
-// Does any cached task timer run? (Between Time doesn't count: starting the
-// edited task takes it, so nothing is lost.)
-export function anyTaskTimerCached(qc: QueryClient): boolean {
-  const running = (t: Task | undefined) => t?.timerStartedAt != null;
-  return (
-    !!qc.getQueryData<Task[]>(taskKeys.top)?.some(running) ||
-    !!qc.getQueryData<Task[]>(taskKeys.list)?.some(running) ||
-    qc
-      .getQueryCache()
-      .findAll({ queryKey: ["tasks", "get"] })
-      .some((q) => running(q.state.data as Task | undefined))
-  );
+// The clock keeper (ADR-0009, "a clock runs while you use the app") --------
+// One root-mounted hook per platform pokes it on any interaction (pointer,
+// key, touch, foreground) and whenever the open editor changes; no screen
+// calls "start timer" itself. `planClock` (shared with the server's
+// keepClock) decides which clock; this predicts it in the caches so the UI
+// never shows "no clock", then the server applies the same plan.
+
+function cachedTask(qc: QueryClient, id: string): Task | undefined {
+  return qc.getQueryData<Task>(taskKeys.one(id)) ?? findTaskInCaches(qc, id);
 }
 
-export function useStartTimerOnEdit() {
+// Every timer row the caches show running (lists and per-task caches).
+function cachedRunningTimerIds(qc: QueryClient): string[] {
+  const ids = new Set<string>();
+  const add = (t: Task | undefined) => {
+    if (t?.timerStartedAt) ids.add(t.id);
+  };
+  qc.getQueryData<Task[]>(taskKeys.top)?.forEach(add);
+  qc.getQueryData<Task[]>(taskKeys.list)?.forEach(add);
+  for (const q of qc.getQueryCache().findAll({ queryKey: ["tasks", "get"] })) {
+    add(q.state.data as Task | undefined);
+  }
+  return [...ids];
+}
+
+// The plan the caches imply, or null when the selection isn't loaded yet
+// (nothing to decide against — the keeper waits for the first poll).
+export function planClockFromCache(
+  qc: QueryClient,
+  editingTaskId: string | null,
+): ClockPlan | null {
+  const selection = qc.getQueryData<SelectionResult>(selectionKey);
+  if (!selection) return null;
+  return planClock({
+    selectedTaskId: selection.selectedTaskId,
+    lentTaskId: selection.lentTaskId ?? null,
+    editingTaskId,
+    betweenRunning: !!selection.between?.startedAt,
+    runningTimerIds: cachedRunningTimerIds(qc),
+    timerIdOf: (id) => cachedTask(qc, id)?.timekeeperId ?? id,
+  });
+}
+
+// Apply a plan to the caches, ordered so no intermediate state shows every
+// clock stopped. Mirrors keepClock on the server.
+export function keepClockInCache(qc: QueryClient, plan: ClockPlan): ClockSnap {
+  const prevSelection = qc.getQueryData<SelectionResult>(selectionKey);
+  if (!prevSelection) return { prevOnes: [] };
+  const prevTop = qc.getQueryData<Task[]>(taskKeys.top);
+  const prevList = qc.getQueryData<Task[]>(taskKeys.list);
+  const prevOnes: PrevOne[] = [];
+  const iso = new Date().toISOString();
+  const lentId = prevSelection.lentTaskId ?? null;
+  const lentTimer = lentId
+    ? (cachedTask(qc, lentId)?.timekeeperId ?? lentId)
+    : null;
+  const setLent = (id: string | null) =>
+    qc.setQueryData<SelectionResult>(selectionKey, (p) =>
+      p ? { ...p, lentTaskId: id } : p,
+    );
+  const pauseLent = () => {
+    if (!lentTimer) return;
+    prevOnes.push(
+      ...patchTimersInCache(qc, (t) =>
+        t.id === lentTimer && t.timerStartedAt
+          ? applyClientTimerAction(t, { kind: "pause", at: iso })
+          : t,
+      ),
+    );
+  };
+  const then = plan.then;
+  if (then.kind === "lend") {
+    const task = cachedTask(qc, then.taskId);
+    const timer = task?.timekeeperId ? cachedTask(qc, task.timekeeperId) : task;
+    if (timer) {
+      // Start the edited task (taking all of Between Time) before stopping
+      // anything else.
+      const between = prevSelection.between ?? EMPTY_BETWEEN;
+      const taken = betweenSeconds(between, new Date());
+      prevOnes.push(
+        ...patchTimersInCache(
+          qc,
+          (t) =>
+            t.id === timer.id
+              ? {
+                  ...t,
+                  timerStartedAt: t.timerStartedAt ?? new Date(iso),
+                  timerAccumulatedSeconds: t.timerAccumulatedSeconds + taken,
+                }
+              : t,
+          timer,
+        ),
+      );
+      if (plan.returnLent && lentTimer !== timer.id) pauseLent();
+      setLent(then.taskId);
+      setBetweenInCache(qc, EMPTY_BETWEEN);
+    }
+  } else {
+    if (plan.returnLent) setLent(null);
+    if (then.kind === "none") {
+      if (plan.returnLent) pauseLent();
+    } else {
+      // resume / between: the same prediction as after a task action.
+      const snap = settleClockInCache(qc);
+      prevOnes.push(...snap.prevOnes);
+    }
+  }
+  return { prevSelection, prevTop, prevList, prevOnes };
+}
+
+export const keepClockMutationKey = ["selection", "keepClock"] as const;
+
+// Returns `keep(editingTaskId)`: run the clock keeper now. Cheap to call on
+// every interaction: it sends nothing when the caches already show the right
+// clock running, or while a keep is in flight.
+export function useKeepClock() {
   const qc = useQueryClient();
-  const timer = useTaskTimer();
-  return (task: Task) => {
-    if (anyTaskTimerCached(qc)) return;
-    timer.mutate({ id: task.id, action: { kind: "start" } });
+  const api = useApi();
+  const mutation = useMutation<
+    SelectionResult,
+    Error,
+    { editingTaskId: string | null },
+    ClockSnap
+  >({
+    mutationKey: [...keepClockMutationKey],
+    // One at a time, in order: leaving an editor while its loan is still in
+    // flight must return the clock after the loan lands.
+    scope: { id: "keepClock" },
+    mutationFn: ({ editingTaskId }) => api.selection.keepClock(editingTaskId),
+    onMutate: async ({ editingTaskId }) => {
+      await qc.cancelQueries({ queryKey: selectionKey }, { revert: false });
+      const plan = planClockFromCache(qc, editingTaskId);
+      return plan ? keepClockInCache(qc, plan) : { prevOnes: [] };
+    },
+    onError: (_e, _v, snap) => rollbackClock(qc, snap),
+    onSettled: () => invalidateTaskAndSelection(qc),
+  });
+  return (editingTaskId: string | null) => {
+    const plan = planClockFromCache(qc, editingTaskId);
+    if (!plan || planIsNoop(plan)) return;
+    mutation.mutate({ editingTaskId });
   };
 }
 

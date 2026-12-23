@@ -55,7 +55,10 @@ async function loadTask(userId: string, id: string): Promise<Task | null> {
 export async function buildLockScreenState(
   userId: string,
 ): Promise<LockScreenState | null> {
-  const { selectedTaskId, between } = await getSelection(userId)
+  const { selectedTaskId: pointer, between, lentTaskId } =
+    await getSelection(userId)
+  // While an editor holds the clock, the face is that task's (clock keeper).
+  const selectedTaskId = lentTaskId ?? pointer
   if (!selectedTaskId) {
     if (!betweenActive(between)) return null
     const startedAt = between.startedAt ? new Date(between.startedAt) : null

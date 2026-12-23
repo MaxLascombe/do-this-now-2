@@ -11,8 +11,10 @@ import { getUserToday } from '@dtn/shared/helpers'
 import { completesWhenStopped } from '@dtn/shared/timer-utils'
 import { finalizeTodayProgress } from './progress'
 import { clearSelectionIfTx, dropRecentTx, lockSelectedIdTx } from './selection'
+import { addToBetweenTx } from './between'
 import {
   clockRunningForTx,
+  clockSuppressed,
   currentTimerSeconds,
   loadTask,
   pauseOtherRunningTimers,
@@ -56,7 +58,12 @@ export async function settleLeaveTx(
 ): Promise<boolean> {
   if (!ctx.wasSelected) return false
   if ((await lockSelectedIdTx(conn, userId)) === taskId) return false
-  if (ctx.clockRunning) await pauseOtherRunningTimers(conn, userId, null, now)
+  if (ctx.clockRunning) {
+    await pauseOtherRunningTimers(conn, userId, null, now)
+    // Outside the app (withoutClock) settleClockTx starts nothing, but a
+    // running clock still carries on as Between Time (ADR-0009).
+    if (clockSuppressed()) await addToBetweenTx(conn, userId, 0, true, now)
+  }
   return true
 }
 

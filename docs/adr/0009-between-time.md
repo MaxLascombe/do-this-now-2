@@ -23,7 +23,6 @@ Supersedes ADR-0005's "Snooze, delete, and Return still exit to the list".
 "Starts only from running time" left the user with no clock at all after several Now-page actions: snoozing, completing, deleting or Returning from a *paused* Selected Task, and any row action (Done, Snooze, Snooze from here, Wake, Delete, an edit, an Undo) while nothing ran. Time spent deciding after those was lost again — the problem this ADR set out to fix. The rule is now:
 
 - **After any action that changes task state, a clock runs.** With a task Selected that is its (Child→Keeper) Timer, resumed if paused — editing it, ticking a subtask, Subtask Done, or acting on another task all restart it. With nothing Selected it is Between Time; leaving a paused task starts it too. The action itself shows the user is back.
-- **Opening the editor counts too.** Edit from the Now page starts the edited task's Timer (selecting it, taking any Between Time), only while no task Timer runs — a running Timer, another task's or its own, is never replaced. The editor sends nothing on open, so this one trigger lives client-side (`useStartTimerOnEdit`).
 - **Between Time never runs while a task is Selected.**
 - **Already running → untouched.** Same start time and bank; settling never restarts it.
 - **A Pause holds until the next task action.** Pausing a Timer (pause-at-target auto-complete included) or pausing Between Time never runs through the rule itself, so the clock stays stopped while the user does nothing. The next task action resumes the clock — the Selected Task's Timer, or Between Time keeping any paused bank.
@@ -33,3 +32,19 @@ One place on each side: `settleClockTx` (server, `timer-core.ts`), called last i
 Not exceptions: this ADR never stopped Between Time outside the Workday window or after the Daily Target, and neither does the amendment — the 5-minute guard remains the only check on a long Between Time.
 
 Supersedes "Starts only from running time" above.
+
+## Amendment 2026-12-23 (later): a clock runs while you use the app
+
+Task actions were only part of it: opening the app, coming back to it, navigating, opening an editor or creating a task left no clock after a Pause or a Clear, and calling "start" from more and more buttons didn't scale. The principle is now **a clock runs whenever the user is using the app**, the Selected Task's Timer or Between Time, and **a running task Timer is never switched to another task** except by an explicit Start.
+
+- **One clock keeper per app, mounted at the root** (web `ClockKeeper` on `pointerdown`/`keydown` in the capture phase plus the tab becoming visible; mobile `ClockKeeper` on any touch-down plus the app coming to the foreground; both also on open and whenever the open editor changes). No screen calls "start" itself. With a clock already running it does nothing and sends nothing.
+- **One decision, `planClock`** (`shared/src/clock.ts`), shared by the client's prediction and the server's `keepClock` (`POST /api/selection/clock`, server fn `keepClock`). In order:
+  1. A clock lent to an editor that is no longer open goes back: that Timer pauses, keeping the editing time (a plain pause, which never auto-completes).
+  2. A task Timer running → nothing changes.
+  3. In a task's editor → that task borrows the clock (`user_state.lent_task_id`): its Timer runs **without it being Selected**, taking all of Between Time, the same as a Start would. This applies even when another task is Selected but paused. Editing the Selected Task just resumes it.
+  4. Otherwise the Selected Task's Timer resumes, or, with nothing Selected, Between Time runs (a paused bank kept).
+- **Leaving the editor gives the clock back**: Between Time starts again from 0, or the paused Selected Task resumes. Done or Snooze of the lent task returns it too. An explicit Start ends the loan, selecting the task as usual.
+- **The lent task owns the clock while lent.** `settleClockTx` treats it as the owner ahead of the Selected Task. The Lock Screen Timer shows it, and its control pauses or resumes it.
+- **Pause holds until the next interaction**, not the next task action. The tap on Pause itself finds the clock running (the keeper acts on touch-down, before the control fires), so it pauses. Any later tap, key press or return to the app restarts the clock. A Snooze pressed while paused therefore finds the clock running and flows.
+- **Writes from MCP / AI tools start no clock** (`withoutClock`). They aren't the user using the app. A running clock that loses its task still carries on as Between Time, and nothing paused is resumed. The lock-screen control and the user's other devices still count.
+- `settleClockTx` stays the safety net for task actions, from any device or entry point.
