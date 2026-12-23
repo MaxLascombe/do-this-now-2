@@ -12,7 +12,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/neon-readonly-sql.mjs\""
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/neon-readonly-sql.mjs\" || printf '%s' '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"Read-only SQL check could not run.\"}}'"
           }
         ]
       }

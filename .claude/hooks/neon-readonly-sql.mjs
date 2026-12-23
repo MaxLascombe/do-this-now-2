@@ -23,6 +23,8 @@ const ask = (reason) => {
   process.exit(0)
 }
 
+process.on('uncaughtException', () => ask('the check itself failed'))
+
 let sql
 try {
   sql = JSON.parse(readFileSync(0, 'utf8'))?.tool_input?.sql
@@ -46,6 +48,9 @@ const stripped = sql
   .toLowerCase()
 
 if (stripped.includes(';')) ask('more than one statement')
+// A quoted identifier called as a function ("nextval"(...), pg_catalog."x"(...))
+// was blanked above, so the function check below can't see its name.
+if (/""\s*\(/.test(stripped)) ask('calls a quoted function name')
 if (/['"]/.test(stripped.replace(/''|""/g, ''))) ask('unbalanced quotes')
 
 if (!/^(select|with|explain|show|values|table)\b/.test(stripped)) {
