@@ -225,3 +225,38 @@ export function mergeRepeatExceptions(
   for (const r of latest) if (!baseSet.has(k(r))) out.push(r)
   return sanitizeRepeatExceptions(out)
 }
+
+// Row editing for the TaskForm's "Except" control (web and mobile). Each
+// range is an editable From/To row that is part of form state from the
+// moment it exists, so there is no separate "Add" step to forget.
+
+// The range a new row starts as: today–today for the first row, else the
+// single day right after the previous (last) row's end.
+export function nextExceptionRow(
+  rows: ReadonlyArray<RepeatException>,
+  today: Date = new Date(),
+): RepeatException {
+  const last = rows.at(-1)
+  if (!last) {
+    const key = toKey(today)
+    return { start: key, end: key }
+  }
+  const end = keyToDate(last.end)
+  const key = toKey(new Date(end.getFullYear(), end.getMonth(), end.getDate() + 1))
+  return { start: key, end: key }
+}
+
+// Set one end of a row, keeping end ≥ start: a start past the end drags the
+// end along; an end before the start clamps to the start.
+export function setExceptionRowStart(
+  row: RepeatException,
+  start: string,
+): RepeatException {
+  return keyOrd(row.end) < keyOrd(start) ? { start, end: start } : { ...row, start }
+}
+export function setExceptionRowEnd(
+  row: RepeatException,
+  end: string,
+): RepeatException {
+  return { ...row, end: keyOrd(end) < keyOrd(row.start) ? row.start : end }
+}

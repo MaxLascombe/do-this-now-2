@@ -2,6 +2,7 @@ import { useApi } from '@dtn/shared/api-client'
 import { formatDueDistance } from '@dtn/shared/format'
 import { dateString, newSafeDate } from '@dtn/shared/helpers'
 import { useAllTasks } from '@dtn/shared/queries'
+import { sanitizeRepeatExceptions } from '@dtn/shared/repeat-exceptions'
 import {
   NEW_TASK_DEFAULTS,
   defaultStrictDeadline,
@@ -271,7 +272,7 @@ const TaskForm = ({
       timekeeperId,
       timeframeType,
       rolling,
-      repeatExceptions,
+      repeatExceptions: sanitizeRepeatExceptions(repeatExceptions),
       repeatUntil: repeat === 'No Repeat' ? null : repeatUntil,
       subtasks,
       tags,

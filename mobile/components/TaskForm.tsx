@@ -2,6 +2,7 @@ import { useApi } from '@dtn/shared/api-client'
 import { formatDueDistance } from '@dtn/shared/format'
 import { dateString, newSafeDate, newSafeDateTime } from '@dtn/shared/helpers'
 import { useAllTasks } from '@dtn/shared/queries'
+import { sanitizeRepeatExceptions } from '@dtn/shared/repeat-exceptions'
 import {
   type RepeatOption,
   type RepeatUnit,
@@ -326,7 +327,7 @@ export function TaskForm({
       timekeeperId,
       timeframeType,
       rolling,
-      repeatExceptions,
+      repeatExceptions: sanitizeRepeatExceptions(repeatExceptions),
       repeatUntil: repeat === 'No Repeat' ? null : repeatUntil,
       subtasks,
       tags,

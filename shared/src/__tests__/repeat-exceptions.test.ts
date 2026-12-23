@@ -12,7 +12,10 @@ import {
   formatExceptionRange,
   formatRepeatExceptions,
   mergeRepeatExceptions,
+  nextExceptionRow,
   sanitizeRepeatExceptions,
+  setExceptionRowEnd,
+  setExceptionRowStart,
   withRepeatExceptionsLabel,
 } from '../repeat-exceptions'
 import {
@@ -538,5 +541,38 @@ describe('"Except" ranges together with Repeat until', () => {
     expect(
       withRepeatExceptionsLabel('daily until Jul 20', VACATION, day('2027-6-1')),
     ).toBe('daily until Jul 20 · skips Jul 1–14')
+  })
+})
+
+describe('"Except" row editing', () => {
+  it('a first row is today–today', () => {
+    expect(nextExceptionRow([], new Date(2026, 11, 23))).toEqual({
+      start: '2026-12-23',
+      end: '2026-12-23',
+    })
+  })
+  it('a further row starts the day after the previous row ends', () => {
+    expect(
+      nextExceptionRow([
+        { start: '2026-1-1', end: '2026-1-2' },
+        { start: '2026-12-20', end: '2026-12-31' },
+      ]),
+    ).toEqual({ start: '2027-1-1', end: '2027-1-1' })
+  })
+  it('a start past the end drags the end along', () => {
+    expect(
+      setExceptionRowStart({ start: '2026-7-1', end: '2026-7-3' }, '2026-7-9'),
+    ).toEqual({ start: '2026-7-9', end: '2026-7-9' })
+    expect(
+      setExceptionRowStart({ start: '2026-7-1', end: '2026-7-14' }, '2026-7-2'),
+    ).toEqual({ start: '2026-7-2', end: '2026-7-14' })
+  })
+  it('an end before the start clamps to the start', () => {
+    expect(
+      setExceptionRowEnd({ start: '2026-7-5', end: '2026-7-9' }, '2026-7-1'),
+    ).toEqual({ start: '2026-7-5', end: '2026-7-5' })
+    expect(
+      setExceptionRowEnd({ start: '2026-7-5', end: '2026-7-9' }, '2026-7-14'),
+    ).toEqual({ start: '2026-7-5', end: '2026-7-14' })
   })
 })
