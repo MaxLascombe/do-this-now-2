@@ -234,8 +234,9 @@ describe("snoozeTaskTransition", () => {
     expect(r.nextTask.snoozeCount).toBe(3);
   });
 
-  it("counts a lone subtask snooze too", () => {
+  it("doesn't count a subtask snooze", () => {
     const t = makeTask({
+      snoozeCount: 2,
       subtasks: [
         { title: "a", done: false },
         { title: "b", done: false },
@@ -243,7 +244,31 @@ describe("snoozeTaskTransition", () => {
     });
     const r = snoozeTaskTransition(t, false, now);
     expect(r.scope).toBe("subtask");
+    expect(r.nextTask.snoozeCount).toBe(2);
+  });
+
+  it("doesn't count snoozing the last actionable subtask", () => {
+    // The task drops out of the list, but only one step was put off.
+    const t = makeTask({
+      snoozeCount: 1,
+      subtasks: [
+        { title: "a", done: true },
+        { title: "b", done: false },
+      ],
+    });
+    const r = snoozeTaskTransition(t, false, now);
+    expect(r.scope).toBe("subtask");
     expect(r.nextTask.snoozeCount).toBe(1);
+  });
+
+  it("counts a whole-task snooze of a task with subtasks", () => {
+    const t = makeTask({
+      snoozeCount: 1,
+      subtasks: [{ title: "a", done: false }],
+    });
+    const r = snoozeTaskTransition(t, true, now);
+    expect(r.scope).toBe("task");
+    expect(r.nextTask.snoozeCount).toBe(2);
   });
 
   it("starts a legacy row with no counter from zero", () => {

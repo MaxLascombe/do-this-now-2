@@ -308,9 +308,6 @@ export function snoozeTaskTransition(
   now: Date = new Date(),
 ): SnoozeTransition {
   const newSnooze = new Date(now.getTime() + HOUR_MS).toISOString()
-  // Every press counts, a lone subtask snooze included.
-  const snoozeCount = (task.snoozeCount ?? 0) + 1
-
   const next = allSubtasks
     ? undefined
     : findNextActionableSubtask(task.subtasks, now)
@@ -321,12 +318,19 @@ export function snoozeTaskTransition(
     )
     return {
       scope: 'subtask',
-      nextTask: { ...task, subtasks: newSubtasks, snoozeCount, updatedAt: now },
+      // A subtask snooze defers one step, not the task: it leaves the
+      // task's snoozeCount alone. Only a whole-task snooze counts below.
+      nextTask: { ...task, subtasks: newSubtasks, updatedAt: now },
     }
   }
 
   return {
     scope: 'task',
-    nextTask: { ...task, snooze: newSnooze, snoozeCount, updatedAt: now },
+    nextTask: {
+      ...task,
+      snooze: newSnooze,
+      snoozeCount: (task.snoozeCount ?? 0) + 1,
+      updatedAt: now,
+    },
   }
 }

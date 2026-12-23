@@ -15,6 +15,7 @@ import {
   snoozeManyTasks,
   snoozeTask,
   uncompleteTask,
+  unsnoozeTask,
 } from '../actions'
 import { applyTimerAction } from '../timer'
 
@@ -443,6 +444,129 @@ describe.skipIf(!process.env.DATABASE_URL)('actions (integration)', () => {
         .where(eq(tasks.id, task.id))
       expect(updated.timerStartedAt).not.toBeNull()
       expect(updated.timerAccumulatedSeconds).toBe(0)
+    })
+  })
+
+  // snoozeCount counts snoozes of the whole task only; a subtask snooze
+  // (even one that flows on from the Focus View) leaves it alone.
+  describe('snoozeTask: snoozeCount', () => {
+    const countOf = async (id: string) =>
+      (await db.select().from(tasks).where(eq(tasks.id, id)))[0].snoozeCount
+
+    it('a whole-task snooze increments it', async () => {
+      const task = await makeTask()
+      await snoozeTask(TEST_USER, task.id, false)
+      expect(await countOf(task.id)).toBe(1)
+    })
+
+    it('a whole-task snooze of a task with subtasks increments it', async () => {
+      const task = await makeTask({
+        subtasks: [
+          { title: 's1', done: false },
+          { title: 's2', done: false },
+        ],
+      })
+      await snoozeTask(TEST_USER, task.id, true)
+      expect(await countOf(task.id)).toBe(1)
+    })
+
+    it('a subtask snooze does not', async () => {
+      const task = await makeTask({
+        subtasks: [
+          { title: 's1', done: false },
+          { title: 's2', done: false },
+          { title: 's3', done: false },
+        ],
+      })
+      await snoozeTask(TEST_USER, task.id, false)
+      await snoozeTask(TEST_USER, task.id, false)
+      expect(await countOf(task.id)).toBe(0)
+      // Still logged as a snooze event.
+      const events = await db
+        .select()
+        .from(taskEvents)
+        .where(eq(taskEvents.userId, TEST_USER))
+      expect(events).toHaveLength(2)
+    })
+
+    it('snoozing the last actionable subtask does not', async () => {
+      const task = await makeTask({
+        subtasks: [
+          { title: 's1', done: true },
+          { title: 's2', done: false },
+        ],
+      })
+      const result = await snoozeTask(TEST_USER, task.id, false)
+      expect(result.scope).toBe('subtask')
+      expect(await countOf(task.id)).toBe(0)
+    })
+
+    it('a running subtask snooze that auto-flows to the next task does not', async () => {
+      const task = await makeTask({
+        title: 'Morning routine',
+        subtasks: [
+          { title: 's1', done: true },
+          { title: 's2', done: false },
+        ],
+      })
+      const next = await makeTask({ title: 'Next', due: '2026-5-13' })
+      await applyTimerAction(
+        TEST_USER,
+        task.id,
+        { kind: 'start' },
+        { tzOffsetMin: 0 },
+      )
+
+      const result = await snoozeTask(TEST_USER, task.id, false, {
+        tzOffsetMin: 0,
+      })
+
+      expect(result).toEqual({ scope: 'subtask', flowedToId: next.id })
+      expect(await countOf(task.id)).toBe(0)
+      expect(await countOf(next.id)).toBe(0)
+    })
+
+    it('a running whole-task snooze that auto-flows increments it', async () => {
+      const task = await makeTask({
+        subtasks: [{ title: 's1', done: false }],
+      })
+      const next = await makeTask({ title: 'Next', due: '2026-5-13' })
+      await applyTimerAction(
+        TEST_USER,
+        task.id,
+        { kind: 'start' },
+        { tzOffsetMin: 0 },
+      )
+
+      const result = await snoozeTask(TEST_USER, task.id, true, {
+        tzOffsetMin: 0,
+      })
+
+      expect(result).toEqual({ scope: 'task', flowedToId: next.id })
+      expect(await countOf(task.id)).toBe(1)
+    })
+
+    it('undo takes a whole-task snooze back off the count', async () => {
+      const task = await makeTask()
+      await snoozeTask(TEST_USER, task.id, false)
+      await unsnoozeTask(TEST_USER, task.id, false, true)
+      expect(await countOf(task.id)).toBe(0)
+    })
+
+    it('undo of a subtask snooze leaves an earlier whole-task count alone', async () => {
+      const task = await makeTask({
+        subtasks: [
+          { title: 's1', done: false },
+          { title: 's2', done: false },
+        ],
+      })
+      await db
+        .update(tasks)
+        .set({ snoozeCount: 3 })
+        .where(eq(tasks.id, task.id))
+      await snoozeTask(TEST_USER, task.id, false)
+      await unsnoozeTask(TEST_USER, task.id, false, true)
+      expect(await countOf(task.id)).toBe(3)
     })
   })
 
