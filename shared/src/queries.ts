@@ -26,6 +26,7 @@ import {
 } from "./between";
 import {
   filterJumpBackItems,
+  freshestCopy,
   jumpBackTimer,
   pushRecentItem,
   toJumpBackItem,
@@ -588,8 +589,14 @@ export function useJumpBack(onPageIds: readonly string[] = []) {
   const horizonDays =
     qc.getQueryData<ProgressTodayResult>(progressTodayKey)?.horizonDays ??
     Infinity;
-  const lookup = (id: string) =>
-    qc.getQueryData<Task>(taskKeys.one(id)) ?? findTaskInCaches(qc, id);
+  // Every cached copy of a task: the per-task one can be hours stale (no
+  // observer once the task isn't Selected), so read the freshest.
+  const copies = (id: string) => [
+    qc.getQueryData<Task>(taskKeys.one(id)),
+    qc.getQueryData<Task[]>(taskKeys.list)?.find((t) => t.id === id),
+    qc.getQueryData<Task[]>(taskKeys.top)?.find((t) => t.id === id),
+  ];
+  const lookup = (id: string) => freshestCopy(copies(id));
   const items = filterJumpBackItems(
     selection.data?.jumpBack,
     lookup,
@@ -598,7 +605,7 @@ export function useJumpBack(onPageIds: readonly string[] = []) {
   );
   // Freshest timer per item for the "spent" chip (cached task wins).
   return visibleJumpBack(items, selection.data?.selectedTaskId, onPageIds).map(
-    (i) => ({ ...i, ...jumpBackTimer(i, lookup(i.id)) }),
+    (i) => ({ ...i, ...jumpBackTimer(i, ...copies(i.id)) }),
   );
 }
 
@@ -606,7 +613,28 @@ type UnselectCtx = {
   prev?: SelectionResult;
   // Rolls back the optimistic auto-complete if the unselect itself fails.
   completeSnap?: OptimisticSnapshot;
+  // The left timer banked in the list and per-task caches.
+  banked?: OptimisticSnapshot;
+  prevOnes?: PrevOne[];
 };
+
+// Pause one task's timer in every cache it sits in — the top and full lists
+// and its per-task cache — banking the elapsed time as of `at`. Returns what
+// was there before, for rollback.
+export function bankTimerInCaches(
+  qc: QueryClient,
+  id: string,
+  at: Date,
+): OptimisticSnapshot & { prevOnes: PrevOne[] } {
+  const prevTop = qc.getQueryData<Task[]>(taskKeys.top);
+  const prevList = qc.getQueryData<Task[]>(taskKeys.list);
+  const prevOnes = patchTimersInCache(qc, (t) =>
+    t.id === id && t.timerStartedAt
+      ? applyClientTimerAction(t, { kind: "pause", at: at.toISOString() })
+      : t,
+  );
+  return { prevTop, prevList, prevOnes };
+}
 
 // Return: pause the Selected Task's timer and clear the pointer. Optimistically
 // empties selection so the UI drops out of the Focus View immediately.
@@ -638,10 +666,26 @@ export function useUnselect() {
       const completeSnap = completes
         ? await optimisticComplete(qc, timerTask.id)
         : undefined;
+      // Bank the left timer in every cache, the per-task one included: it
+      // loses its observer with the Focus View, so the settle invalidation
+      // never refetches it, and a copy left running there made the task's
+      // Jump Back In chip count wall-clock hours.
+      if (timerTask?.timerStartedAt && !completes) {
+        const { prevOnes, ...banked } = bankTimerInCaches(
+          qc,
+          timerTask.id,
+          new Date(),
+        );
+        return { prev, completeSnap, banked, prevOnes };
+      }
       return { prev, completeSnap };
     },
     onError: (_e, _v, ctx) => {
       if (ctx?.prev) qc.setQueryData(selectionKey, ctx.prev);
+      for (const one of [...(ctx?.prevOnes ?? [])].reverse()) {
+        qc.setQueryData(taskKeys.one(one.id), one.value);
+      }
+      if (ctx?.banked) rollback(qc, ctx.banked);
       if (ctx?.completeSnap) rollback(qc, ctx.completeSnap);
     },
     onSuccess: (res) => pushAutoCompleteUndo(qc, api, res.autoCompleted),
@@ -1204,6 +1248,8 @@ type TimerCtx = {
   prevSelection?: SelectionResult;
   // Rolls back the optimistic auto-complete of the timer this action stops.
   completeSnap?: OptimisticSnapshot;
+  // Per-task caches a start banked (the timer it switched away from).
+  prevOnes?: PrevOne[];
 };
 
 // Call once after the QueryClient and ApiClient exist (web: at client
@@ -1287,12 +1333,29 @@ export function registerTimerMutationDefaults(qc: QueryClient, api: ApiClient) {
         qc.setQueryData<Task[]>(taskKeys.top, patch);
         qc.setQueryData<Task[]>(taskKeys.list, patch);
       }
+      // Mirror the server's one-timer rule: a start banks every other running
+      // timer — in the per-task caches too. The left task's per-task cache has
+      // no observer once it isn't Selected, so the settle refetch never
+      // reaches it; left running there, its Jump Back In chip kept counting
+      // wall-clock time (hours) on a paused task.
+      const prevOnes =
+        vars.action.kind === "start"
+          ? patchTimersInCache(qc, (t) =>
+              t.id !== targetId && t.timerStartedAt
+                ? applyClientTimerAction(t, {
+                    kind: "pause",
+                    at: actedAt.toISOString(),
+                  })
+                : t,
+            )
+          : undefined;
       return {
         prevOne,
         prevTop,
         prevList,
         prevSelection,
         completeSnap,
+        prevOnes,
       };
     },
     onSuccess: async (
@@ -1359,6 +1422,10 @@ export function registerTimerMutationDefaults(qc: QueryClient, api: ApiClient) {
     },
     onError: (_e: unknown, _vars: TimerVars, ctx: TimerCtx | undefined) => {
       if (!ctx) return;
+      // Newest first, so a cache written twice ends on its oldest value.
+      for (const one of [...(ctx.prevOnes ?? [])].reverse()) {
+        qc.setQueryData(taskKeys.one(one.id), one.value);
+      }
       if (ctx.prevOne) {
         qc.setQueryData<Task | undefined>(
           taskKeys.one(ctx.prevOne.id),

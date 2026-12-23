@@ -93,3 +93,55 @@ describe('Jump Back In timer fields', () => {
     expect(taskTimeSpentLabel(jumpBackTimer(legacy), NOW)).toBe('')
   })
 })
+
+// Bug: Jump Back In chips read hours too high ("Do morning routine 7h04
+// spent"). The task left by a switch kept a *running* copy in its per-task
+// cache (taskKeys.one) — nothing observes or refetches that query once the
+// task is no longer Selected, and mobile persists it — while the list caches
+// and the selection read held the banked, paused row. The chip preferred the
+// stale copy and added now − startedAt from hours ago.
+describe('Jump Back In chip picks the freshest timer copy', () => {
+  const H = 3_600_000
+  const staleRunning = makeTask({
+    id: 'a',
+    timerAccumulatedSeconds: 240,
+    timerStartedAt: ago(7 * H),
+    updatedAt: ago(7 * H),
+  })
+  const pausedRow = makeTask({
+    id: 'a',
+    timerAccumulatedSeconds: 240 + 10 * 60,
+    timerStartedAt: null,
+    updatedAt: ago(7 * H - 10 * 60_000),
+  })
+
+  it('a newer list copy beats a stale per-task copy', () => {
+    const item = toJumpBackItem(pausedRow)
+    expect(
+      taskTimeSpentLabel(jumpBackTimer(item, staleRunning, pausedRow), NOW),
+    ).toBe('14m spent')
+  })
+
+  it('the server read beats every cached copy older than it', () => {
+    const item = toJumpBackItem(pausedRow)
+    expect(taskTimeSpentLabel(jumpBackTimer(item, staleRunning), NOW)).toBe(
+      '14m spent',
+    )
+  })
+
+  it('on a tie the cached copy wins (optimistic writes keep updatedAt)', () => {
+    const item = toJumpBackItem(pausedRow)
+    const optimistic = { ...pausedRow, timerAccumulatedSeconds: 3600 }
+    expect(taskTimeSpentLabel(jumpBackTimer(item, optimistic), NOW)).toBe(
+      '1h spent',
+    )
+  })
+
+  it('reads updatedAt rehydrated as an ISO string', () => {
+    const item = toJumpBackItem(pausedRow)
+    const rehydrated = JSON.parse(JSON.stringify(staleRunning))
+    expect(taskTimeSpentLabel(jumpBackTimer(item, rehydrated), NOW)).toBe(
+      '14m spent',
+    )
+  })
+})
