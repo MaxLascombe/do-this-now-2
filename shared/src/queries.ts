@@ -446,6 +446,7 @@ function makeOptimisticTask(input: TaskInput, userId: string): Task {
     timekeeperId: input.timekeeperId ?? null,
     timeframeType: input.timeframeType ?? "fluid",
     rolling: input.rolling ?? false,
+    repeatExceptions: input.repeatExceptions ?? [],
     timerStartedAt: null,
     timerAccumulatedSeconds: 0,
     measurementCount: 0,

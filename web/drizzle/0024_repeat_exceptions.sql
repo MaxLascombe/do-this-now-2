@@ -1,0 +1,1 @@
+ALTER TABLE "tasks" ADD COLUMN "repeat_exceptions" jsonb DEFAULT '[]'::jsonb NOT NULL;

@@ -60,6 +60,10 @@ export type Task = {
   // Rolling (CONTEXT.md): the next occurrence counts from the day it's
   // finished. Optional: cached/legacy rows predate the column (→ false).
   rolling?: boolean
+  // "Except" ranges (CONTEXT.md): inclusive YYYY-M-D day ranges whose
+  // occurrences a repeating task skips. Optional: cached/legacy rows
+  // predate the column (→ none).
+  repeatExceptions?: Array<{ start: string; end: string }>
   // Repeat until (CONTEXT.md): the last calendar day (YYYY-M-D, the user's
   // day like `due`) an occurrence may fall on. Null = repeats forever.
   // Optional: cached/legacy rows predate the column (→ null).

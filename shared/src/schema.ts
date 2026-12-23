@@ -119,6 +119,12 @@ export const tasks = pgTable(
     // fluid, repeating, non-child tasks — the save path forces it false
     // everywhere else.
     rolling: boolean('rolling').notNull().default(false),
+    // "Except" ranges (CONTEXT.md): inclusive YYYY-M-D day ranges during
+    // which a repeating task skips its occurrences. Always [] on one-offs.
+    repeatExceptions: jsonb('repeat_exceptions')
+      .$type<Array<{ start: string; end: string }>>()
+      .notNull()
+      .default([]),
     // Repeat until (CONTEXT.md): the last calendar day (YYYY-M-D, same
     // encoding as `due`) an occurrence may fall on; once the next one would
     // land after it, completing ends the series like a one-off. Null =

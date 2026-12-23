@@ -4,6 +4,7 @@ import {
   formatSnoozeCount,
 } from '@dtn/shared/format'
 import { newSafeDate } from '@dtn/shared/helpers'
+import { withRepeatExceptionsLabel } from '@dtn/shared/repeat-exceptions'
 import { minutesToHours } from '@dtn/shared/time'
 import { useTimeSpentLabel } from '@dtn/shared/use-time-spent'
 import { memo, useEffect, useRef, useState } from 'react'
@@ -160,13 +161,16 @@ const TaskRowBase = ({
   const subtaskCount = task.subtasks.length
   const doneCount = task.subtasks.filter((s) => s.done).length
   const dueLabel = formatDueLabel(task.due, task.dueTime)
-  const repeatLabel = formatRepeat(
-    task.repeat,
-    task.repeatInterval,
-    task.repeatUnit,
-    task.repeatWeekdays,
-    task.rolling ?? false,
-    task.repeatUntil ?? null,
+  const repeatLabel = withRepeatExceptionsLabel(
+    formatRepeat(
+      task.repeat,
+      task.repeatInterval,
+      task.repeatUnit,
+      task.repeatWeekdays,
+      task.rolling ?? false,
+      task.repeatUntil ?? null,
+    ),
+    task.repeatExceptions,
   )
   const snoozeLabel = formatSnoozeCount(task.snoozeCount)
   // The timer's value, coarse ("1h05 spent"); '' for an untouched task.

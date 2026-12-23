@@ -169,6 +169,13 @@
       "when": 1797941121625,
       "tag": "0023_repeat_until",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797970422231,
+      "tag": "0024_repeat_exceptions",
+      "breakpoints": true
     }
   ]
 }

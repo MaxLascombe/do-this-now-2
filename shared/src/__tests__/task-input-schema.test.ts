@@ -114,6 +114,7 @@ describe('new-task defaults', () => {
       surface: 'due',
       canDoEarly: false,
       timeFrame: 15,
+      repeatExceptions: [],
       repeatUntil: null,
     })
     expect(NEW_TASK_DEFAULTS.canDoEarly).toBe(

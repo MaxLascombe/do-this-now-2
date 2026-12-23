@@ -115,6 +115,7 @@ describe('useTaskEditSession', () => {
       timekeeperId: null,
       timeframeType: 'fluid',
       rolling: false,
+      repeatExceptions: [],
       subtasks: [{ title: 'a', done: false }],
       tags: [],
     })

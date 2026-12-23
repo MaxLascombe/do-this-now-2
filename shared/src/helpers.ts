@@ -1,3 +1,4 @@
+import { skipExceptionDates } from './repeat-exceptions'
 import type { Task } from './types'
 
 export const newSafeDate = (str: string): Date => {
@@ -143,6 +144,40 @@ const withinSeries = (
 ): Date | undefined =>
   date === undefined || isAfterRepeatUntil(task, date) ? undefined : date
 
+// Whether the repeat rule allows an occurrence on `date` at all — only
+// weekday patterns (Weekdays, Custom weeks with days picked) rule days out.
+export const fitsRepeatRule = (task: Task, date: Date): boolean => {
+  const dow = date.getDay()
+  if (task.repeat === 'Weekdays') return dow !== 0 && dow !== 6
+  if (
+    task.repeat === 'Custom' &&
+    task.repeatUnit === 'week' &&
+    task.repeatWeekdays?.some((x) => x)
+  )
+    return task.repeatWeekdays[dow]
+  return true
+}
+
+// Move an occurrence out of the task's "Except" ranges (CONTEXT.md). An
+// anchored task drops the occurrences inside a range and carries on with
+// its schedule; a Rolling task resumes on the first rule-valid day after
+// the range. `date` comes back untouched when it's outside every range.
+export const skipRepeatExceptions = (
+  task: Task,
+  date: Date | undefined,
+): Date | undefined =>
+  skipExceptionDates(date, task.repeatExceptions, {
+    rolling: task.rolling ?? false,
+    step: (from) => nextDueDate({ ...task, due: dateString(from) }),
+    fitsRule: (d) => fitsRepeatRule(task, d),
+  })
+
+// A raw next occurrence, as the series actually has it: stepped past any
+// "Except" range first, then dropped if that lands after `repeatUntil` — a
+// range that covers the until date ends the series there.
+const inSeries = (task: Task, date: Date | undefined): Date | undefined =>
+  withinSeries(task, skipRepeatExceptions(task, date))
+
 // "When does this task come back if it's finished on `today`?" — the one
 // question every completion path, ranking flag, and Daily Target walker
 // asks (ADR-0008). Anchored tasks step from their previous due date;
@@ -151,29 +186,31 @@ const withinSeries = (
 // Undefined = it doesn't come back: not repeating, or the next occurrence
 // would fall after `repeatUntil` (the series ends, like a one-off).
 export const nextOccurrence = (task: Task, today: Date): Date | undefined =>
-  withinSeries(
+  inSeries(
     task,
     task.rolling
       ? nextDueDate({ ...task, due: dateString(today) })
       : nextDueDate(task),
   )
 
-// The anchored step after `task.due`, bounded by `repeatUntil` — for walks
-// that advance several occurrences at once (fixed catch-up).
+// The anchored step after `task.due`, past any "Except" range and bounded
+// by `repeatUntil` — for walks that advance several occurrences at once
+// (fixed catch-up).
 export const nextAnchoredOccurrence = (task: Task): Date | undefined =>
-  withinSeries(task, nextDueDate(task))
+  inSeries(task, nextDueDate(task))
 
 // One step of a Daily Target projection: the occurrence after `due`,
 // assuming each is done on time. A Rolling task whose `due` is already past
 // is assumed done today, so its overdue debt collapses to that single
 // occurrence and the next one projects from today (ADR-0008). Occurrences
-// after `repeatUntil` don't exist, so they never count.
+// inside an "Except" range or after `repeatUntil` don't exist, so they
+// never count.
 export const projectNextOccurrence = (
   task: Task,
   due: Date,
   today: Date,
 ): Date | undefined =>
-  withinSeries(
+  inSeries(
     task,
     nextDueDate({
       ...task,
