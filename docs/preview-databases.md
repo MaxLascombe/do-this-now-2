@@ -2,6 +2,9 @@
 
 This is optional. With nothing configured, previews behave exactly as before.
 
+Previews are only built for `main` and `preview/<name>` branches (see
+[previews.md](./previews.md)), so this applies to those.
+
 ## Why
 
 Vercel preview deployments share production's `DATABASE_URL`: one env var
