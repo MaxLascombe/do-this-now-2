@@ -220,11 +220,7 @@ type OptimisticSnapshot = {
   prevOne?: { id: string; value: Task | undefined };
 };
 
-// The freshest cached copy of a task from the active lists. The all-tasks
-// list is only observed on the Tasks page (or when the Top Tasks run dry), so
-// on Home it can hold a copy from long ago — snoozed, or with a snoozeCount an
-// Undo has since taken back. Prefer whichever list was written last, so an
-// optimistic update never starts from (and shows) that old copy.
+// The all-tasks list is often unobserved on Home and can be stale; prefer the most recently written cache.
 function findTaskInCaches(qc: QueryClient, id: string): Task | undefined {
   const inList = qc
     .getQueryData<Task[]>(taskKeys.list)
