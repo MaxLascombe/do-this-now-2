@@ -51,8 +51,9 @@ async function writeBetweenTx(
     .where(eq(userState.userId, userId))
 }
 
-// Add `seconds` to Between Time; `run` also starts it if paused. A running
-// clock is rebased to `now` so the stored bank stays exact.
+// Add `seconds` to Between Time; `run` also starts it if paused. A clock
+// already running keeps its start time — the seconds go onto the bank, which
+// is exact without rebasing — so settling never restarts it.
 export async function addToBetweenTx(
   conn: Conn,
   userId: string,
@@ -60,11 +61,15 @@ export async function addToBetweenTx(
   run: boolean,
   now: Date,
 ): Promise<void> {
+  if (seconds <= 0 && !run) return
   const row = await lockBetweenTx(conn, userId, now)
-  const running = run || row.betweenStartedAt !== null
+  if (seconds <= 0 && row.betweenStartedAt) return
   await writeBetweenTx(conn, userId, {
-    betweenAccumulatedSeconds: Math.max(0, betweenSeconds(row, now) + seconds),
-    betweenStartedAt: running ? now : null,
+    betweenAccumulatedSeconds: Math.max(
+      0,
+      row.betweenAccumulatedSeconds + seconds,
+    ),
+    betweenStartedAt: row.betweenStartedAt ?? (run ? now : null),
   })
 }
 

@@ -27,6 +27,17 @@ import { applyTimerAction } from '../timer'
 // same DB.
 
 const TEST_USER = 'user_vitest_integration'
+
+// Point the Selected Task at `id` without touching any timer.
+async function selectDirectly(id: string) {
+  await db
+    .insert(userState)
+    .values({ userId: TEST_USER, selectedTaskId: id })
+    .onConflictDoUpdate({
+      target: userState.userId,
+      set: { selectedTaskId: id },
+    })
+}
 const BOGUS_UUID = '00000000-0000-4000-8000-000000000000'
 
 async function cleanupTestUser() {
@@ -285,6 +296,8 @@ describe.skipIf(!process.env.DATABASE_URL)('actions (integration)', () => {
           timerAccumulatedSeconds: 0,
         })
         .where(eq(tasks.id, task.id))
+      // A running timer is always the Selected Task's (CONTEXT.md "Timer").
+      await selectDirectly(task.id)
 
       const result = await completeTask(TEST_USER, task.id, 300)
       expect(result).toEqual({ advanced: false, historyId: null, flowedToId: null })
@@ -360,7 +373,8 @@ describe.skipIf(!process.env.DATABASE_URL)('actions (integration)', () => {
     })
 
     // Helper: start a running timer 60s in the past so the pause should
-    // bank ~60s.
+    // bank ~60s. A running timer is always the Selected Task's (CONTEXT.md
+    // "Timer") — with nothing Selected, a task action banks it.
     async function startTimerSixtySecondsAgo(id: string) {
       await db
         .update(tasks)
@@ -369,6 +383,7 @@ describe.skipIf(!process.env.DATABASE_URL)('actions (integration)', () => {
           timerAccumulatedSeconds: 0,
         })
         .where(eq(tasks.id, id))
+      await selectDirectly(id)
     }
 
     it('pauses a running timer when the whole task is snoozed', async () => {

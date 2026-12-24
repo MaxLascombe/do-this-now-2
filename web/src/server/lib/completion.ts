@@ -11,11 +11,13 @@ import { getUserToday } from '@dtn/shared/helpers'
 import { completesWhenStopped } from '@dtn/shared/timer-utils'
 import { finalizeTodayProgress } from './progress'
 import { clearSelectionIfTx, dropRecentTx, lockSelectedIdTx } from './selection'
+import { addToBetweenTx } from './between'
 import {
   clockRunningForTx,
+  clockSuppressed,
   currentTimerSeconds,
-  leaveToBetweenTx,
   loadTask,
+  pauseOtherRunningTimers,
   pauseTimerTx,
 } from './timer-core'
 import type { Conn } from './timer-core'
@@ -43,8 +45,10 @@ export async function leaveCtxTx(
   }
 }
 
-// After the action: if it took the selection away from a running clock, the
-// clock carries on as Between Time. True when the task lost its selection.
+// After the action: if it took the selection away from a running clock, bank
+// that clock (a Child's Keeper included) so the auto-flow's start can't
+// auto-complete it. Whether Between Time then runs is settleClockTx's call,
+// made last by the action. True when the task lost its selection.
 export async function settleLeaveTx(
   conn: Conn,
   userId: string,
@@ -54,7 +58,12 @@ export async function settleLeaveTx(
 ): Promise<boolean> {
   if (!ctx.wasSelected) return false
   if ((await lockSelectedIdTx(conn, userId)) === taskId) return false
-  if (ctx.clockRunning) await leaveToBetweenTx(conn, userId, now)
+  if (ctx.clockRunning) {
+    await pauseOtherRunningTimers(conn, userId, null, now)
+    // Outside the app (withoutClock) settleClockTx starts nothing, but a
+    // running clock still carries on as Between Time (ADR-0009).
+    if (clockSuppressed()) await addToBetweenTx(conn, userId, 0, true, now)
+  }
   return true
 }
 
@@ -171,8 +180,8 @@ export async function completeTaskTx(
     await clearSelectionIfTx(tx, userId, task.id, now)
   }
   // The pause-at-target path (keepSelection) is a pause: the clock stops,
-  // even when a one-off's delete clears the pointer. Otherwise a Done that
-  // unselects a running clock carries it on as Between Time.
+  // even when a one-off's delete clears the pointer — its callers never
+  // settle the clock. Otherwise the caller settles it (settleClockTx).
   const left = keepSelection
     ? false
     : await settleLeaveTx(tx, userId, task.id, leave, now)

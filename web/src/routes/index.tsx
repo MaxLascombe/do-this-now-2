@@ -9,7 +9,6 @@ import {
   useAllTasks,
   useCompleteTask,
   useDeleteTask,
-  useExitFocus,
   usePrefetchTask,
   usePrimeTaskCache,
   useSelection,
@@ -204,7 +203,6 @@ function Home() {
   const selectedTask = focusTask
 
   const doneMutation = useCompleteTask()
-  const exitFocus = useExitFocus()
   const deleteMutation = useDeleteTask()
   const snoozeMutation = useSnoozeTask()
   const snoozeManyMutation = useSnoozeManyTasks()
@@ -304,8 +302,8 @@ function Home() {
     if (!ok) return
     const title = task.title
     // Deleting the Selected Task exits to the list; its time moves into
-    // Between Time server-side (ADR-0009) rather than flowing anywhere.
-    if (isFocusTask(task)) exitFocus()
+    // Between Time (ADR-0009) rather than flowing anywhere. useDeleteTask
+    // clears the pointer and predicts Between Time in one step.
     deleteMutation.mutate(task.id, {
       onSuccess: () =>
         toast({

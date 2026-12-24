@@ -253,6 +253,13 @@ export const userState = pgTable('user_state', {
   betweenAccumulatedSeconds: doublePrecision('between_accumulated_seconds')
     .notNull()
     .default(0),
+  // The task the clock is lent to while its editor is open (ADR-0009, clock
+  // keeper): its timer runs without it being Selected. Cleared when the
+  // editor closes (the clock goes back) or on an explicit Start. SET NULL so
+  // deleting the task returns nothing to a ghost.
+  lentTaskId: uuid('lent_task_id').references(() => tasks.id, {
+    onDelete: 'set null',
+  }),
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .notNull()
     .defaultNow(),

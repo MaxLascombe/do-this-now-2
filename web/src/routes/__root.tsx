@@ -9,6 +9,7 @@ import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
 
 import { UndoProvider } from '@dtn/shared/undo'
 
+import { ClockKeeper } from '../components/ClockKeeper'
 import { ConfirmProvider } from '../components/ConfirmProvider'
 import { ErrorState } from '../components/ErrorState'
 import { LiveSync } from '../components/LiveSync'
@@ -84,6 +85,7 @@ function RootDocument({ children }: { children: ReactNode }) {
                       <WinCelebration />
                       <UndoHotkey />
                       <LiveSync />
+                      <ClockKeeper />
                       {children}
                     </ToastProvider>
                   </ConfirmProvider>

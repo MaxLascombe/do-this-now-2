@@ -15,6 +15,8 @@ export type Selection = {
   jumpBack: Array<JumpBackItem>
   // Between Time (ADR-0009) rides the selection poll so every device sees it.
   between: BetweenState
+  // The task the clock is lent to while its editor is open (clock keeper).
+  lentTaskId: string | null
 }
 
 // `tzOffsetMin` resolves the user's "today" for Jump Back In's visibility
@@ -30,6 +32,7 @@ export async function getSelection(
       recentTaskIds: userState.recentTaskIds,
       betweenStartedAt: userState.betweenStartedAt,
       betweenAccumulatedSeconds: userState.betweenAccumulatedSeconds,
+      lentTaskId: userState.lentTaskId,
     })
     .from(userState)
     .where(eq(userState.userId, userId))
@@ -44,6 +47,7 @@ export async function getSelection(
       startedAt: row?.betweenStartedAt ?? null,
       accumulatedSeconds: row?.betweenAccumulatedSeconds ?? 0,
     },
+    lentTaskId: row?.lentTaskId ?? null,
   }
 }
 

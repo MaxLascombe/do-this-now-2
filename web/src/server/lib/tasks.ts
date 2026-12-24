@@ -16,7 +16,7 @@ import { lockSelectedIdTx } from './selection'
 import {
   clockRunningForTx,
   currentTimerSeconds,
-  leaveToBetweenTx,
+  settleClockTx,
 } from './timer'
 import type { TaskInput } from '@dtn/shared/task-input'
 import type { Task } from '@dtn/shared/schema'
@@ -223,6 +223,9 @@ export async function updateTask(
         .where(and(eq(tasks.userId, userId), eq(tasks.id, id)))
         .returning()
     ).at(0)
+    // An edit (a subtask tick included) is a task action: keep a clock
+    // running (ADR-0009, settleClockTx).
+    if (row) await settleClockTx(tx, userId, new Date())
     return row ? ceilTaskTime(row) : null
   })
   // Edits to the Selected Task's title/emoji/target refresh its
@@ -250,7 +253,9 @@ export async function deleteTask(userId: string, id: string): Promise<void> {
     // the clock carries on. Read before the DELETE: the FK nulls the pointer.
     const now = new Date()
     const wasSelected = (await lockSelectedIdTx(tx, userId)) === id
-    let carry: { seconds: number; run: boolean } | null = null
+    let carry = 0
+    const carryOn =
+      wasSelected && (await clockRunningForTx(tx, userId, id))
     if (wasSelected) {
       const rows = await tx
         .select()
@@ -258,18 +263,15 @@ export async function deleteTask(userId: string, id: string): Promise<void> {
         .where(and(eq(tasks.userId, userId), eq(tasks.id, id)))
         .limit(1)
       const task = rows.at(0)
-      if (task) {
-        carry = {
-          seconds: task.timekeeperId ? 0 : currentTimerSeconds(task, now),
-          run: await clockRunningForTx(tx, userId, id),
-        }
-      }
+      if (task && !task.timekeeperId) carry = currentTimerSeconds(task, now)
     }
     await tx.insert(taskEvents).values({ userId, taskId: id, kind: 'deleted' })
     await tx
       .delete(tasks)
       .where(and(eq(tasks.userId, userId), eq(tasks.id, id)))
-    if (carry) await leaveToBetweenTx(tx, userId, now, carry)
+    // Then the clock-keeps-running rule: nothing Selected and no task
+    // running → Between Time runs (unless the user paused it).
+    await settleClockTx(tx, userId, now, { seconds: carry, carryOn })
   })
   // Deleting the Selected Task clears the pointer via the FK with no app
   // code running — this hook is the only thing that ends its activity.

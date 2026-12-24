@@ -94,3 +94,4 @@ export function applyBetweenAction(
 }
 
 export const EMPTY_BETWEEN: BetweenState = { startedAt: null, accumulatedSeconds: 0 }
+

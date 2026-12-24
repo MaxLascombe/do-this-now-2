@@ -76,6 +76,10 @@ export const webApiClient: ApiClient = {
         data: { tzOffsetMin: getTzOffsetMin(), autoComplete: true },
       }),
     between: (action) => actionFns.betweenTimer({ data: { action } }),
+    keepClock: (editingTaskId) =>
+      selectionFns.keepClock({
+        data: { editingTaskId, tzOffsetMin: getTzOffsetMin() },
+      }),
   },
   history: {
     forDate: (date) =>

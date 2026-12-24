@@ -25,9 +25,9 @@ import { listTopTasks } from './tasks'
 import { applyTimerAction, applyTimerActionTx } from './timer'
 import {
   currentTimerSeconds,
-  leaveToBetweenTx,
   loadTask,
   resolveTimerTarget,
+  settleClockTx,
 } from './timer-core'
 import type { Conn } from './timer-core'
 import type { Selection } from './selection'
@@ -92,6 +92,11 @@ export async function completeTask(
       flow && done.left && done.advanced
         ? await flowToNextTopTaskTx(tx, userId, tzOffsetMin)
         : null
+    // Nothing flowed to and no task running: the clock carries on as
+    // Between Time. keepSelection is a pause-at-target, which stops it.
+    if (!keepSelection) {
+      await settleClockTx(tx, userId, new Date(), { leaving: [id] })
+    }
     return { advanced: done.advanced, historyId: done.historyId, flowedToId }
   })
 
@@ -181,6 +186,9 @@ export async function uncompleteTask(
           eq(history.completedAt, row.completedAt),
         ),
       )
+    // A plain undo is a task action like any other; a reselecting one
+    // starts the task below, which takes Between Time anyway.
+    if (!reselect) await settleClockTx(tx, userId, now)
     return snap.id
   })
 
@@ -279,6 +287,7 @@ export async function snoozeTask(
       flow && left && leave.clockRunning
         ? await flowToNextTopTaskTx(tx, userId, flow.tzOffsetMin)
         : null
+    await settleClockTx(tx, userId, now, { leaving: [id] })
     return { scope: transition.scope, flowedToId }
   })
   syncLockScreenSoon(userId)
@@ -318,9 +327,16 @@ export async function unsnoozeTask(
       })
       .where(and(eq(tasks.userId, userId), eq(tasks.id, task.id)))
       .returning()
+    // Wake is a task action; a reselecting undo starts the task below.
+    if (!reselect) {
+      await settleClockTx(tx, userId, new Date())
+    }
     return row
   })
-  if (!reselect) return woken
+  if (!reselect) {
+    syncLockScreenSoon(userId)
+    return woken
+  }
   // Undo puts things back; pausing the flowed-to task must not complete it.
   await applyTimerAction(
     userId,
@@ -376,6 +392,7 @@ export async function snoozeManyTasks(
       count++
     }
     if (selected && leave) await settleLeaveTx(tx, userId, selected, leave, now)
+    await settleClockTx(tx, userId, now, { leaving: ids })
     return { count }
   })
   syncLockScreenSoon(userId)
@@ -428,12 +445,11 @@ export async function unselect(
     const now = new Date()
     // Return never stops the clock (ADR-0009): a running timer is banked
     // on its task and the clock carries on as Between Time. Leaving a
-    // paused task starts nothing.
+    // paused task starts it too (settleClockTx).
     const timer = await resolveTimerTarget(tx, userId, selectedTaskId)
-    const running = timer.timerStartedAt != null
     const done = await stopTimerTx(tx, userId, timer, now, stop)
     await setSelectionTx(tx, userId, null, now)
-    if (running) await leaveToBetweenTx(tx, userId, now)
+    await settleClockTx(tx, userId, now)
     return done
   })
   if (autoCompleted) await finalizeProgressSafely(userId, stop.tzOffsetMin)

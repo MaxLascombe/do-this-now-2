@@ -26,7 +26,8 @@ export type TimerResult = Task & { autoCompleted?: AutoCompletion }
 export {
   clockRunningForTx,
   currentTimerSeconds,
-  leaveToBetweenTx,
+  settleClockTx,
+  withoutClock,
   pauseOtherRunningTimers,
   pauseTimerTx,
 } from './timer-core'
@@ -141,6 +142,11 @@ export async function applyTimerActionTx(
       // acted on (a child, not the resolved keeper) so the Focus View
       // shows what they picked. Committed with the timer in one tx.
       await setSelectionTx(tx, userId, id, now)
+      // An explicit Start ends any loan to an open editor (clock keeper).
+      await tx
+        .update(userState)
+        .set({ lentTaskId: null })
+        .where(eq(userState.userId, userId))
       if (isSnoozed(target)) {
         wakeFields = {
           snooze: null,

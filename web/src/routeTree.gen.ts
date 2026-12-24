@@ -32,6 +32,7 @@ import { Route as ApiLockscreenTimerRouteImport } from './routes/api/lockscreen.
 import { Route as ApiProgressRecapRouteImport } from './routes/api/progress.recap'
 import { Route as ApiProgressTodayRouteImport } from './routes/api/progress.today'
 import { Route as ApiSelectionBetweenRouteImport } from './routes/api/selection.between'
+import { Route as ApiSelectionClockRouteImport } from './routes/api/selection.clock'
 import { Route as ApiTasksIdRouteImport } from './routes/api/tasks.$id'
 import { Route as ApiTasksSnoozeManyRouteImport } from './routes/api/tasks.snooze-many'
 import { Route as ApiTasksSuggestEmojisRouteImport } from './routes/api/tasks.suggest-emojis'
@@ -160,6 +161,11 @@ const ApiSelectionBetweenRoute = ApiSelectionBetweenRouteImport.update({
   path: '/between',
   getParentRoute: () => ApiSelectionRoute,
 } as any)
+const ApiSelectionClockRoute = ApiSelectionClockRouteImport.update({
+  id: '/clock',
+  path: '/clock',
+  getParentRoute: () => ApiSelectionRoute,
+} as any)
 const ApiTasksIdRoute = ApiTasksIdRouteImport.update({
   id: '/$id',
   path: '/$id',
@@ -241,6 +247,7 @@ export interface FileRoutesByFullPath {
   '/api/progress/recap': typeof ApiProgressRecapRoute
   '/api/progress/today': typeof ApiProgressTodayRoute
   '/api/selection/between': typeof ApiSelectionBetweenRoute
+  '/api/selection/clock': typeof ApiSelectionClockRoute
   '/api/tasks/$id': typeof ApiTasksIdRouteWithChildren
   '/api/tasks/snooze-many': typeof ApiTasksSnoozeManyRoute
   '/api/tasks/suggest-emojis': typeof ApiTasksSuggestEmojisRoute
@@ -276,6 +283,7 @@ export interface FileRoutesByTo {
   '/api/progress/recap': typeof ApiProgressRecapRoute
   '/api/progress/today': typeof ApiProgressTodayRoute
   '/api/selection/between': typeof ApiSelectionBetweenRoute
+  '/api/selection/clock': typeof ApiSelectionClockRoute
   '/api/tasks/$id': typeof ApiTasksIdRouteWithChildren
   '/api/tasks/snooze-many': typeof ApiTasksSnoozeManyRoute
   '/api/tasks/suggest-emojis': typeof ApiTasksSuggestEmojisRoute
@@ -313,6 +321,7 @@ export interface FileRoutesById {
   '/api/progress/recap': typeof ApiProgressRecapRoute
   '/api/progress/today': typeof ApiProgressTodayRoute
   '/api/selection/between': typeof ApiSelectionBetweenRoute
+  '/api/selection/clock': typeof ApiSelectionClockRoute
   '/api/tasks/$id': typeof ApiTasksIdRouteWithChildren
   '/api/tasks/snooze-many': typeof ApiTasksSnoozeManyRoute
   '/api/tasks/suggest-emojis': typeof ApiTasksSuggestEmojisRoute
@@ -351,6 +360,7 @@ export interface FileRouteTypes {
     | '/api/progress/recap'
     | '/api/progress/today'
     | '/api/selection/between'
+    | '/api/selection/clock'
     | '/api/tasks/$id'
     | '/api/tasks/snooze-many'
     | '/api/tasks/suggest-emojis'
@@ -386,6 +396,7 @@ export interface FileRouteTypes {
     | '/api/progress/recap'
     | '/api/progress/today'
     | '/api/selection/between'
+    | '/api/selection/clock'
     | '/api/tasks/$id'
     | '/api/tasks/snooze-many'
     | '/api/tasks/suggest-emojis'
@@ -422,6 +433,7 @@ export interface FileRouteTypes {
     | '/api/progress/recap'
     | '/api/progress/today'
     | '/api/selection/between'
+    | '/api/selection/clock'
     | '/api/tasks/$id'
     | '/api/tasks/snooze-many'
     | '/api/tasks/suggest-emojis'
@@ -625,6 +637,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSelectionBetweenRouteImport
       parentRoute: typeof ApiSelectionRoute
     }
+    '/api/selection/clock': {
+      id: '/api/selection/clock'
+      path: '/clock'
+      fullPath: '/api/selection/clock'
+      preLoaderRoute: typeof ApiSelectionClockRouteImport
+      parentRoute: typeof ApiSelectionRoute
+    }
     '/api/tasks/$id': {
       id: '/api/tasks/$id'
       path: '/$id'
@@ -707,10 +726,12 @@ declare module '@tanstack/react-router' {
 
 interface ApiSelectionRouteChildren {
   ApiSelectionBetweenRoute: typeof ApiSelectionBetweenRoute
+  ApiSelectionClockRoute: typeof ApiSelectionClockRoute
 }
 
 const ApiSelectionRouteChildren: ApiSelectionRouteChildren = {
   ApiSelectionBetweenRoute: ApiSelectionBetweenRoute,
+  ApiSelectionClockRoute: ApiSelectionClockRoute,
 }
 
 const ApiSelectionRouteWithChildren = ApiSelectionRoute._addFileChildren(

@@ -4,6 +4,7 @@ import { tasks } from '@dtn/shared/schema'
 import { db } from '../../db'
 import { buildLockScreenState } from './lockscreen'
 import { getSelection } from './selection'
+import { keepClock } from './clock'
 import { applyBetweenAction, applyTimerAction } from './timer'
 import type { LockScreenState } from './lockscreen'
 import type { Task } from '@dtn/shared/schema'
@@ -33,12 +34,18 @@ export async function applyLockScreenTimerAction(
   { action, at }: LockScreenTimerAction,
   tzOffsetMin: number,
 ): Promise<LockScreenState | null> {
-  const { selectedTaskId } = await getSelection(userId)
+  const { selectedTaskId: pointer, lentTaskId } = await getSelection(userId)
+  // The control drives whichever task the face shows: a lent one first.
+  const selectedTaskId = lentTaskId ?? pointer
   const selected = selectedTaskId
     ? await loadTask(userId, selectedTaskId)
     : null
 
-  if (selected) {
+  if (lentTaskId && action === 'resume') {
+    // Resuming a lent clock keeps the loan (no Select): same path the app's
+    // keeper takes with that editor open.
+    await keepClock(userId, lentTaskId, tzOffsetMin)
+  } else if (selected) {
     await applyTimerAction(
       userId,
       selected.id,

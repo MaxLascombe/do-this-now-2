@@ -90,6 +90,9 @@ export type SelectionResult = {
   selectedTaskId: string | null
   jumpBack?: JumpBackItem[]
   between?: BetweenState
+  // The task the clock is lent to while its editor is open (ADR-0009, clock
+  // keeper): its timer runs without it being Selected.
+  lentTaskId?: string | null
   // Only on an unselect that auto-completed the task it left.
   autoCompleted?: AutoCompletion
 }
@@ -174,6 +177,10 @@ export interface ApiClient {
     unselect(): Promise<SelectionResult>
     // Between Time's own controls: pause/resume, ± adjust, Clear (reset).
     between(action: BetweenAction): Promise<BetweenState>
+    // The clock keeper (ADR-0009): make sure a clock runs, given the task
+    // whose editor is open on this device (null for none). The server's
+    // planClock decides which clock; returns the fresh selection.
+    keepClock(editingTaskId: string | null): Promise<SelectionResult>
   }
   history: {
     forDate(date: string): Promise<HistoryEntry[]>

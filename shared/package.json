@@ -32,6 +32,8 @@
     "./timer-utils": "./src/timer-utils.ts",
     "./use-time-spent": "./src/use-time-spent.ts",
     "./between": "./src/between.ts",
+    "./clock": "./src/clock.ts",
+    "./use-clock-keeper": "./src/use-clock-keeper.ts",
     "./jump-back": "./src/jump-back.ts",
     "./session-recovery": "./src/session-recovery.ts",
     "./token-cache": "./src/token-cache.ts",

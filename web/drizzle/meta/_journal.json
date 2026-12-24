@@ -176,6 +176,13 @@
       "when": 1797970422231,
       "tag": "0024_repeat_exceptions",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798031775657,
+      "tag": "0025_clock_lent_task",
+      "breakpoints": true
     }
   ]
 }

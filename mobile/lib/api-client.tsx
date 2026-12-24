@@ -153,6 +153,11 @@ function createMobileApi(getToken: () => Promise<string | null>): ApiClient {
           method: 'POST',
           body: action,
         }),
+      keepClock: (editingTaskId) =>
+        call<SelectionResult>('/api/selection/clock', {
+          method: 'POST',
+          body: { editingTaskId },
+        }),
     },
     history: {
       forDate: (date) => call<HistoryEntry[]>(`/api/history/${date}`),

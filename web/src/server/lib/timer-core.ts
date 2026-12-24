@@ -1,6 +1,8 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+
 import { and, eq, isNotNull, ne } from 'drizzle-orm'
 
-import { tasks } from '@dtn/shared/schema'
+import { tasks, userState } from '@dtn/shared/schema'
 import { addToBetweenTx } from './between'
 import type { db } from '../../db'
 import type { Task } from '@dtn/shared/schema'
@@ -137,17 +139,74 @@ export async function clockRunningForTx(
   return target?.timerStartedAt != null
 }
 
-// The Selected Task just lost its selection: bank any task timer still
-// running (a Child's Keeper, say) and carry the clock on as Between Time,
-// optionally seeding it with `seconds` (a deleted task's banked time).
-// `run` false only banks — leaving a paused task starts nothing.
-export async function leaveToBetweenTx(
+// Actions from outside the app (MCP / AI tools) must not start a clock: they
+// aren't the user using the app (ADR-0009). Run them inside withoutClock();
+// settleClockTx then only keeps the books — a running clock that loses its
+// task still carries on as Between Time, but nothing paused is resumed.
+const clockSuppression = new AsyncLocalStorage<true>()
+export const withoutClock = <T>(fn: () => Promise<T>): Promise<T> =>
+  clockSuppression.run(true, fn)
+export const clockSuppressed = (): boolean =>
+  clockSuppression.getStore() === true
+
+// The one place the clock-keeps-running rule lands on the server (ADR-0009):
+// every action that changes task state calls it last, inside its
+// transaction. A task action shows the user is back, so a clock runs:
+// - the clock's owner — the lent task (its editor is open) or else the
+//   Selected Task — has its (Child→Keeper) timer run, resumed if paused;
+// - no owner → any task timer still running is banked (only the owner's may
+//   run) and Between Time runs, resuming a paused bank.
+// A clock already running is never restarted. `seconds` seeds Between Time
+// (a deleted Selected Task's banked time). Pausing a timer, or Between Time
+// itself, never comes through here, so a Pause holds until the next action.
+// Under withoutClock nothing is resumed or started, except that `carryOn`
+// (a running clock just lost its task) keeps Between Time going.
+export async function settleClockTx(
   conn: Conn,
   userId: string,
   now: Date,
-  { seconds = 0, run = true }: { seconds?: number; run?: boolean } = {},
+  {
+    seconds = 0,
+    carryOn = false,
+    leaving = [],
+  }: {
+    seconds?: number
+    carryOn?: boolean
+    // Tasks the action took out of the active list (Done, Snooze): a clock
+    // lent to one of them goes back.
+    leaving?: ReadonlyArray<string>
+  } = {},
 ): Promise<void> {
-  await pauseOtherRunningTimers(conn, userId, null, now)
-  if (!run && seconds <= 0) return
-  await addToBetweenTx(conn, userId, seconds, run, now)
+  const state = await conn
+    .select({
+      selectedTaskId: userState.selectedTaskId,
+      lentTaskId: userState.lentTaskId,
+    })
+    .from(userState)
+    .where(eq(userState.userId, userId))
+    .for('update')
+  let lentId = state.at(0)?.lentTaskId ?? null
+  if (lentId && leaving.includes(lentId)) {
+    await conn
+      .update(userState)
+      .set({ lentTaskId: null })
+      .where(eq(userState.userId, userId))
+    lentId = null
+  }
+  const ownerId = lentId ?? state.at(0)?.selectedTaskId ?? null
+  const suppressed = clockSuppressed()
+  if (ownerId) {
+    const timer = await resolveTimerTarget(conn, userId, ownerId)
+    await pauseOtherRunningTimers(conn, userId, timer.id, now)
+    if (!timer.timerStartedAt && !suppressed) {
+      await conn
+        .update(tasks)
+        .set({ timerStartedAt: now, updatedAt: now })
+        .where(and(eq(tasks.userId, userId), eq(tasks.id, timer.id)))
+    }
+  } else {
+    await pauseOtherRunningTimers(conn, userId, null, now)
+  }
+  const runBetween = !ownerId && (!suppressed || carryOn)
+  await addToBetweenTx(conn, userId, seconds, runBetween, now)
 }

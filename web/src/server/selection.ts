@@ -3,6 +3,7 @@ import { z } from 'zod'
 
 import { requireUserId } from './auth'
 import { unselect as unselectLib } from './lib/actions'
+import { keepClock as keepClockLib } from './lib/clock'
 import { getSelection as getSelectionLib } from './lib/selection'
 import { v, validate } from './lib/validate'
 
@@ -33,4 +34,23 @@ export const unselect = createServerFn({ method: 'POST' })
       tzOffsetMin: data?.tzOffsetMin ?? 0,
       autoComplete: data?.autoComplete ?? false,
     }),
+  )
+
+// The clock keeper (ADR-0009): the app calls this on any interaction with no
+// clock running, and when the open editor changes.
+export const keepClock = createServerFn({ method: 'POST' })
+  .inputValidator(
+    validate(
+      z.object({
+        editingTaskId: z.string().uuid().nullable(),
+        tzOffsetMin: v.tzOffsetMin.optional(),
+      }),
+    ),
+  )
+  .handler(async ({ data }) =>
+    keepClockLib(
+      await requireUserId(),
+      data.editingTaskId,
+      data.tzOffsetMin ?? 0,
+    ),
   )
