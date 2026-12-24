@@ -220,11 +220,20 @@ type OptimisticSnapshot = {
   prevOne?: { id: string; value: Task | undefined };
 };
 
+// The freshest cached copy of a task from the active lists. The all-tasks
+// list is only observed on the Tasks page (or when the Top Tasks run dry), so
+// on Home it can hold a copy from long ago — snoozed, or with a snoozeCount an
+// Undo has since taken back. Prefer whichever list was written last, so an
+// optimistic update never starts from (and shows) that old copy.
 function findTaskInCaches(qc: QueryClient, id: string): Task | undefined {
-  return (
-    qc.getQueryData<Task[]>(taskKeys.list)?.find((t) => t.id === id) ??
-    qc.getQueryData<Task[]>(taskKeys.top)?.find((t) => t.id === id)
-  );
+  const inList = qc
+    .getQueryData<Task[]>(taskKeys.list)
+    ?.find((t) => t.id === id);
+  const inTop = qc.getQueryData<Task[]>(taskKeys.top)?.find((t) => t.id === id);
+  if (!inList || !inTop) return inTop ?? inList;
+  const writtenAt = (key: readonly unknown[]) =>
+    qc.getQueryState(key)?.dataUpdatedAt ?? 0;
+  return writtenAt(taskKeys.list) > writtenAt(taskKeys.top) ? inList : inTop;
 }
 
 // Write the Selected Task pointer into the selection cache without losing Jump
@@ -380,10 +389,20 @@ const dropHiddenFromTop =
   (xs: Task[] | undefined) =>
     write(xs)?.filter((t) => showsInTopTasks(t, today, horizonDays));
 
-async function replaceTaskInCaches(
+function replaceTaskInCaches(
   qc: QueryClient,
   id: string,
   nextTask: Task,
+  reSort = false,
+): Promise<OptimisticSnapshot> {
+  return updateTaskInCaches(qc, id, () => nextTask, reSort);
+}
+
+// Rewrite task `id` in each active list from that list's own copy.
+async function updateTaskInCaches(
+  qc: QueryClient,
+  id: string,
+  update: (copy: Task) => Task,
   reSort = false,
 ): Promise<OptimisticSnapshot> {
   await qc.cancelQueries({ queryKey: taskKeys.all });
@@ -393,7 +412,7 @@ async function replaceTaskInCaches(
   today.setHours(0, 0, 0, 0);
   const replace = (xs: Task[] | undefined) => {
     if (!xs) return xs;
-    const out = xs.map((t) => (t.id === id ? nextTask : t));
+    const out = xs.map((t) => (t.id === id ? update(t) : t));
     if (reSort) sortTasks(out, today);
     return out;
   };
@@ -490,17 +509,22 @@ async function optimisticSnooze(
   const now = new Date();
   const transition = snoozeTaskTransition(task, allSubtasks, now);
   if (transition.scope === "task") return optimisticRemove(qc, id);
-  // Mirror the server: if snoozing this subtask leaves the whole task
-  // snoozed, bank the running timer so the chip stops ticking immediately.
-  const next =
-    task.timerStartedAt && isSnoozed(transition.nextTask)
+  // Snooze the step on each cached copy in place, rather than writing one
+  // copy everywhere: the copies can disagree (see findTaskInCaches), and a
+  // subtask snooze must leave every copy's snoozeCount exactly as it was.
+  return updateTaskInCaches(qc, id, (copy) => {
+    const t = snoozeTaskTransition(copy, allSubtasks, now);
+    if (t.scope !== "subtask") return copy;
+    // Mirror the server: if snoozing this subtask leaves the whole task
+    // snoozed, bank the running timer so the chip stops ticking immediately.
+    return copy.timerStartedAt && isSnoozed(t.nextTask)
       ? {
-          ...transition.nextTask,
+          ...t.nextTask,
           timerStartedAt: null,
-          timerAccumulatedSeconds: currentTimerSeconds(task, now),
+          timerAccumulatedSeconds: currentTimerSeconds(copy, now),
         }
-      : transition.nextTask;
-  return replaceTaskInCaches(qc, id, next);
+      : t.nextTask;
+  });
 }
 
 // Whole-task snooze for a batch (the "snooze this task and everything after
@@ -1252,10 +1276,13 @@ async function optimisticUnsnooze(
 ): Promise<OptimisticSnapshot> {
   const task = findTaskInCaches(qc, id);
   if (!task) return optimisticRemove(qc, id);
-  const subtasks = task.subtasks.map((s) =>
-    s.snooze ? { ...s, snooze: undefined } : s,
-  );
-  return replaceTaskInCaches(qc, id, { ...task, snooze: null, subtasks });
+  return updateTaskInCaches(qc, id, (copy) => ({
+    ...copy,
+    snooze: null,
+    subtasks: copy.subtasks.map((s) =>
+      s.snooze ? { ...s, snooze: undefined } : s,
+    ),
+  }));
 }
 
 export function useUnsnoozeTask() {
