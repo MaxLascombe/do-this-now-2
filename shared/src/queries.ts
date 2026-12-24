@@ -1038,6 +1038,8 @@ type CompleteCtx = OptimisticSnapshot & {
   prevOnes?: PrevOne[];
   // The clock-keeps-running prediction (settleClockInCache), applied last.
   clock?: ClockSnap;
+  // The Done was predicted to flow (flow asked for, and the task leaves).
+  flows?: boolean;
 };
 
 // Mirror the server's flow start (it runs the flowed-to task's resolved timer
@@ -1111,30 +1113,37 @@ function flowSelectionInCache(
   return [...started, ...banked];
 }
 
+// Does Done take `task` out of the active list? Undefined when not cached.
+function completeLeavesActiveList(task: Task | undefined): boolean | undefined {
+  if (!task) return undefined;
+  const t = completeTaskTransition(task, new Date());
+  return t.kind !== "advance-subtask" || isSnoozed(t.nextTask);
+}
+
 export async function optimisticCompleteTask(
   qc: QueryClient,
   vars: CompleteVars,
 ): Promise<CompleteCtx> {
   const { id, flow } = normalizeComplete(vars);
   const prevTask = findTaskInCaches(qc, id);
-  const prevSelection = flow
+  // A full completion — or a subtask Done that leaves only snoozed subtasks,
+  // snoozing the task away — takes the task out of the active list, so the
+  // server unselects it. Uncached task: assume a full completion.
+  const leaves = completeLeavesActiveList(prevTask);
+  // A flowing Done flows only when the task leaves (as on the server): a
+  // step Done that snoozes the task away flows like a whole-task Snooze; one
+  // that keeps the task active stays put.
+  const flows = !!flow && leaves !== false;
+  const prevSelection = flows
     ? qc.getQueryData<SelectionResult>(selectionKey)
     : undefined;
-  // A full completion — or a subtask Done that snoozes the rest — takes the
-  // task out of the active list, so the server unselects it.
-  const leaves =
-    !!prevTask &&
-    (() => {
-      const t = completeTaskTransition(prevTask, new Date());
-      return t.kind !== "advance-subtask" || isSnoozed(t.nextTask);
-    })();
   const snap = await optimisticComplete(qc, id);
-  const prevOnes = flow ? flowSelectionInCache(qc, true) : undefined;
+  const prevOnes = flows ? flowSelectionInCache(qc, true) : undefined;
   // Nothing to flow to and no task running: Between Time (ADR-0009).
   const clock = settleClockInCache(qc, {
     leaveIds: leaves ? [id] : [],
   });
-  return { ...snap, prevTask, prevSelection, prevOnes, clock };
+  return { ...snap, prevTask, prevSelection, prevOnes, clock, flows };
 }
 
 export function rollbackCompleteTask(
@@ -1165,7 +1174,8 @@ export function useCompleteTask() {
     onSuccess: (data, vars, ctx) => {
       const { flow } = normalizeComplete(vars);
       // Settle the predicted pointer on the server's pick (null: nothing left).
-      if (flow || data.flowedToId) {
+      // A step Done that kept the task active didn't flow: leave it selected.
+      if ((ctx?.flows ?? flow) || data.flowedToId) {
         void qc.cancelQueries({ queryKey: selectionKey }, { revert: false });
         setSelectedInCache(qc, data.flowedToId ?? null);
       }

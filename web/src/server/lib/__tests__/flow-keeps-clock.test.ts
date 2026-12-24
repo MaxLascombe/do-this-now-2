@@ -166,3 +166,123 @@ describe.skipIf(!process.env.DATABASE_URL)(
     })
   },
 )
+
+// A subtask Done that leaves only snoozed subtasks snoozes the task away —
+// it leaves the Now view exactly like a whole-task Snooze, so it flows the
+// same way (ADR-0005/0009). The mirror case, snoozing the last actionable
+// subtask while the rest are done, flows through the Snooze path.
+describe.skipIf(!process.env.DATABASE_URL)(
+  'a task snoozed away through its subtasks flows (integration)',
+  () => {
+    beforeEach(cleanup)
+    afterAll(cleanup)
+
+    const LATER = '2999-01-01T00:00:00.000Z'
+
+    async function taskWithSubtasks(
+      subtasks: Array<{ title: string; done: boolean; snooze?: string }>,
+    ) {
+      const t = await makeTask({ title: 'T', subtasks })
+      await applyTimerAction(TEST_USER, t.id, { kind: 'start' }, STOP)
+      return t
+    }
+
+    it('Done on the last actionable subtask (A, B snoozed) flows to the next task', async () => {
+      const t = await taskWithSubtasks([
+        { title: 'A', done: false, snooze: LATER },
+        { title: 'B', done: false, snooze: LATER },
+        { title: 'C', done: false },
+      ])
+      const next = await makeTask({ title: 'Next', due: '2026-5-13' })
+
+      const result = await completeTask(TEST_USER, t.id, 0, true, false, true)
+
+      expect(result.advanced).toBe(false)
+      expect(result.flowedToId).toBe(next.id)
+      const after = await rowOf(t.id)
+      expect(after.subtasks.map((s) => s.done)).toEqual([false, false, true])
+      expect(after.timerStartedAt).toBeNull()
+      // A step Done is not a snooze of the task (#466).
+      expect(after.snoozeCount).toBe(0)
+      expect((await rowOf(next.id)).timerStartedAt).not.toBeNull()
+      const selection = await getSelection(TEST_USER)
+      expect(selection.selectedTaskId).toBe(next.id)
+      expect(selection.between.startedAt).toBeNull()
+    })
+
+    it('flows even when the task timer was paused, like a full Done', async () => {
+      const t = await taskWithSubtasks([
+        { title: 'A', done: true },
+        { title: 'B', done: false, snooze: LATER },
+        { title: 'C', done: false },
+      ])
+      await applyTimerAction(TEST_USER, t.id, { kind: 'pause' }, STOP)
+      const next = await makeTask({ title: 'Next', due: '2026-5-13' })
+
+      const result = await completeTask(TEST_USER, t.id, 0, true, false, true)
+
+      expect(result.flowedToId).toBe(next.id)
+      expect((await getSelection(TEST_USER)).selectedTaskId).toBe(next.id)
+    })
+
+    it('a subtask Done that keeps the task active never flows', async () => {
+      const t = await taskWithSubtasks([
+        { title: 'A', done: false },
+        { title: 'B', done: false },
+      ])
+      await makeTask({ title: 'Next', due: '2026-5-13' })
+
+      const result = await completeTask(TEST_USER, t.id, 0, true, false, true)
+
+      expect(result.flowedToId).toBeNull()
+      expect((await getSelection(TEST_USER)).selectedTaskId).toBe(t.id)
+      expect((await rowOf(t.id)).timerStartedAt).not.toBeNull()
+    })
+
+    it('with nothing to flow to, the clock carries on as Between Time', async () => {
+      const t = await taskWithSubtasks([
+        { title: 'A', done: false, snooze: LATER },
+        { title: 'C', done: false },
+      ])
+
+      const result = await completeTask(TEST_USER, t.id, 0, true, false, true)
+
+      expect(result.flowedToId).toBeNull()
+      const selection = await getSelection(TEST_USER)
+      expect(selection.selectedTaskId).toBeNull()
+      expect(selection.between.startedAt).not.toBeNull()
+    })
+
+    it('a row Done (no flow) on the selected task leaves without flowing', async () => {
+      const t = await taskWithSubtasks([
+        { title: 'A', done: false, snooze: LATER },
+        { title: 'C', done: false },
+      ])
+      await makeTask({ title: 'Next', due: '2026-5-13' })
+
+      const result = await completeTask(TEST_USER, t.id, 0)
+
+      expect(result.flowedToId).toBeNull()
+      expect((await getSelection(TEST_USER)).selectedTaskId).toBeNull()
+    })
+
+    it('mirror: snoozing the last actionable subtask (rest done) flows', async () => {
+      const t = await taskWithSubtasks([
+        { title: 'A', done: true },
+        { title: 'B', done: true },
+        { title: 'C', done: false },
+      ])
+      const next = await makeTask({ title: 'Next', due: '2026-5-13' })
+
+      const result = await snoozeTask(TEST_USER, t.id, false, {
+        tzOffsetMin: 0,
+      })
+
+      expect(result.scope).toBe('subtask')
+      expect(result.flowedToId).toBe(next.id)
+      expect((await rowOf(t.id)).snoozeCount).toBe(0)
+      expect((await getSelection(TEST_USER)).selectedTaskId).toBe(next.id)
+      expect((await rowOf(next.id)).timerStartedAt).not.toBeNull()
+    })
+  },
+)

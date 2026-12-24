@@ -235,8 +235,11 @@ function Home() {
     // Auto-flow (ADR-0005): an explicit Done in the Focus View hands
     // selection straight to the next Top Task, timer running. The server
     // picks it after the completion lands (ADR-0009), so a repeating task
-    // that still ranks first is picked again. Row-level Done, subtask
-    // advances, and the pause-at-target auto-complete never flow.
+    // that still ranks first is picked again. A step Done flows only when
+    // it leaves just snoozed subtasks — the task is snoozed away, so it
+    // flows like a whole-task Snooze; one that keeps the task active stays
+    // (the server and the prediction decide). Row-level Done and the
+    // pause-at-target auto-complete never flow.
     doneMutation.mutate({ id, countMeasurement, flow: leaveFocus })
   }
 
@@ -247,9 +250,10 @@ function Home() {
     // Subtask advance never triggers the count/skip confirm — that
     // dialog is about how to record the *whole task's* timer, which
     // doesn't fire on subtask completion. It also keeps the task in the
-    // Focus View so the next subtask can be worked.
+    // Focus View so the next subtask can be worked — unless every subtask
+    // left is snoozed, when it flows like a whole-task Snooze.
     if (willAdvanceSubtask(task, now)) {
-      runComplete(task.id, true, false)
+      runComplete(task.id, true, isFocusTask(task))
       return
     }
     const kind = completionConfirmKind(task, now)

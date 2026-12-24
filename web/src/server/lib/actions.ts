@@ -71,7 +71,9 @@ export async function completeTask(
   countMeasurement: boolean = true,
   // Kept for clients that still auto-complete client-side after a pause; new ones rely on stopTimerTx.
   keepSelection: boolean = false,
-  // Explicit Done in the Focus View: hand selection to the next Top Task.
+  // Explicit Done in the Focus View: hand selection to the next Top Task
+  // when the task leaves it (a full completion, or a step Done that snoozes
+  // the task away). A step Done that keeps the task active never flows.
   flow: boolean = false,
 ): Promise<{
   advanced: boolean
@@ -88,8 +90,11 @@ export async function completeTask(
       countMeasurement,
       keepSelection,
     })
+    // `left`: the task lost its selection — a full completion, or a step
+    // Done that left only snoozed subtasks (the task is snoozed away, so it
+    // flows like a whole-task Snooze would).
     const flowedToId =
-      flow && done.left && done.advanced
+      flow && done.left
         ? await flowToNextTopTaskTx(tx, userId, tzOffsetMin)
         : null
     // Nothing flowed to and no task running: the clock carries on as

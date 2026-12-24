@@ -120,3 +120,72 @@ describe('flowing Snooze ↔ selection pointer', () => {
     expect(selected(qc)).toBe('a')
   })
 })
+
+// A step Done that leaves only snoozed subtasks snoozes the task away: it
+// leaves the Now view like a whole-task Snooze, so the prediction flows too.
+describe('flowing step Done ↔ selection pointer', () => {
+  const LATER = '2999-01-01T00:00:00Z'
+  const withSubtasks = (subtasks: Task['subtasks']) =>
+    makeTask({
+      id: 't',
+      title: 'T',
+      timeframeType: 'fluid',
+      timerStartedAt: new Date(),
+      subtasks,
+    })
+
+  it('flows when the rest are snoozed (A, B snoozed; Done on C)', async () => {
+    const t = withSubtasks([
+      { title: 'A', done: false, snooze: LATER },
+      { title: 'B', done: false, snooze: LATER },
+      { title: 'C', done: false },
+    ])
+    const qc = seed([t, b], 't')
+
+    const ctx = await optimisticCompleteTask(qc, { id: 't', flow: true })
+
+    expect(ctx.flows).toBe(true)
+    expect(selected(qc)).toBe('b')
+    const top = qc.getQueryData<Task[]>(taskKeys.top) ?? []
+    expect(top.find((x) => x.id === 'b')?.timerStartedAt).not.toBeNull()
+    expect(top.find((x) => x.id === 't')?.timerStartedAt).toBeNull()
+  })
+
+  it('flows when the rest are done-plus-snoozed', async () => {
+    const t = withSubtasks([
+      { title: 'A', done: true },
+      { title: 'B', done: false, snooze: LATER },
+      { title: 'C', done: false },
+    ])
+    const qc = seed([t, b], 't')
+
+    await optimisticCompleteTask(qc, { id: 't', flow: true })
+
+    expect(selected(qc)).toBe('b')
+  })
+
+  it('stays on the task when a step Done keeps it active', async () => {
+    const t = withSubtasks([
+      { title: 'A', done: false },
+      { title: 'B', done: false },
+    ])
+    const qc = seed([t, b], 't')
+
+    const ctx = await optimisticCompleteTask(qc, { id: 't', flow: true })
+
+    expect(ctx.flows).toBe(false)
+    expect(selected(qc)).toBe('t')
+  })
+
+  it('mirror: snoozing the last actionable subtask (rest done) flows', async () => {
+    const t = withSubtasks([
+      { title: 'A', done: true },
+      { title: 'C', done: false },
+    ])
+    const qc = seed([t, b], 't')
+
+    await optimisticSnoozeTask(qc, { id: 't', flow: true })
+
+    expect(selected(qc)).toBe('b')
+  })
+})
