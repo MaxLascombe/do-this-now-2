@@ -2,7 +2,7 @@ import { format } from 'date-fns'
 
 import { dayIndex } from './day-index'
 import { formatDueDistance } from './format'
-import { dateString, newSafeDate } from './helpers'
+import { dateString, newSafeDate, newSafeDateTime } from './helpers'
 import {
   normalizeRepeatExceptions,
   repeatUntilBeforeDue,
@@ -39,7 +39,10 @@ export const DUE_PICKER_WEEKDAYS = [
 ] as const
 
 export const DUE_PICKER_EYEBROW = 'Due date'
-export const DUE_PICKER_KEY_HINT = '← → day · ↑ ↓ week · ↵ save · Esc close'
+export const DUE_PICKER_KEY_HINT = '← → day · ↑ ↓ week · ↵ save · t time · Esc'
+export const DUE_PICKER_TIME_KEY_HINT = '← → ↑ ↓ slot · ↵ save · t date · Esc'
+
+export type DueTab = 'date' | 'time'
 
 // A calendar month, 0-based like Date#getMonth.
 export type PickerMonth = { year: number; month: number }
@@ -149,9 +152,52 @@ export function moveKeyFor(key: string): DueMoveKey | null {
   }
 }
 
-// Header's right side: "Wed, Dec 23 · 3 days ago".
-export function dueSummary(due: Date, today: Date): string {
-  return `${format(due, 'EEE, LLL d')} · ${formatDueDistance(dayIndex(due, today))}`
+// "4:00 PM" from a stored "16:00".
+export const formatClock = (time: string): string =>
+  format(newSafeDateTime('2000-1-1', time), 'h:mm a')
+
+// Header's right side: "Wed, Dec 23 · 3 days ago", plus " · 4:00 PM" when
+// the task has a due-time.
+export function dueSummary(
+  due: Date,
+  today: Date,
+  dueTime: string | null = null,
+): string {
+  const base = `${format(due, 'EEE, LLL d')} · ${formatDueDistance(dayIndex(due, today))}`
+  return dueTime ? `${base} · ${formatClock(dueTime)}` : base
+}
+
+// The Time tab's own label: "Time · 4:00 PM" or "Time · No time".
+export const timeTabLabel = (dueTime: string | null): string =>
+  `Time · ${dueTime ? formatClock(dueTime) : 'No time'}`
+
+// Columns in the Time tab's slot grid (↑/↓ move a whole row).
+export const TIME_SLOT_COLUMNS = 3
+
+// Half-hour slots from 8:00 AM to 11:30 PM. A due-time off that grid
+// (say 7:15) is slotted in where it sorts, so the current time always
+// shows selected.
+export function timeSlots(current: string | null): string[] {
+  const slots: string[] = []
+  for (let h = 8; h < 24; h++) {
+    for (const m of ['00', '30']) slots.push(`${String(h).padStart(2, '0')}:${m}`)
+  }
+  if (current && !slots.includes(current)) {
+    slots.push(current)
+    slots.sort()
+  }
+  return slots
+}
+
+// Keyboard moves over the slot grid, clamped at either end.
+export function moveSlot(index: number, key: DueMoveKey, count: number): number {
+  const step = {
+    left: -1,
+    right: 1,
+    up: -TIME_SLOT_COLUMNS,
+    down: TIME_SLOT_COLUMNS,
+  }[key]
+  return Math.min(count - 1, Math.max(0, index + step))
 }
 
 // The toast after a move: "Moved to today" / "Moved to tomorrow" (like the
@@ -161,6 +207,28 @@ export function movedMessage(landed: Date, today: Date): string {
   if (diff === 0) return 'Moved to today'
   if (diff === 1) return 'Moved to tomorrow'
   return `Moved to ${format(landed, 'EEE LLL d')}`
+}
+
+// "today" / "tomorrow" / "Mon Dec 28", for the time toast.
+const dayPhrase = (d: Date, today: Date): string => {
+  const diff = dayIndex(d, today)
+  if (diff === 0) return 'today'
+  if (diff === 1) return 'tomorrow'
+  return format(d, 'EEE LLL d')
+}
+
+// The toast after a time pick: "Due today at 5:00 PM" or "Time cleared".
+export function timeSetMessage(
+  due: Date,
+  time: string | null,
+  today: Date,
+): string {
+  return time ? `Due ${dayPhrase(due, today)} at ${formatClock(time)}` : 'Time cleared'
+}
+
+// Saving a time keeps the due date and everything else; null clears it.
+export function planDueTimeMove(task: Task, time: string | null): TaskInput {
+  return { ...taskToInput(task), dueTime: time }
 }
 
 export type DueMovePlan =
