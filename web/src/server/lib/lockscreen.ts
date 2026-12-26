@@ -19,6 +19,7 @@ import {
   BETWEEN_LOCKSCREEN_ID,
   betweenActive,
 } from '@dtn/shared/between'
+import { completionCanBeGated } from '@dtn/shared/timer-utils'
 import type { Task } from '@dtn/shared/schema'
 
 // Must equal the Swift ActivityAttributes struct name — ActivityKit uses it
@@ -36,6 +37,11 @@ export type LockScreenState = {
   startedAtEpoch: number | null
   accumulatedSeconds: number
   targetMinutes: number
+  // Show the Done button (Lock Screen Done). False on the Between Time face
+  // and for tasks whose Done the timer can gate (completionCanBeGated) —
+  // those finish by pausing at their target. Optional in Swift, so builds
+  // that predate it ignore it.
+  canDone: boolean
 }
 
 async function loadTask(userId: string, id: string): Promise<Task | null> {
@@ -70,6 +76,7 @@ export async function buildLockScreenState(
       startedAtEpoch: startedAt ? startedAt.getTime() / 1000 : null,
       accumulatedSeconds: between.accumulatedSeconds,
       targetMinutes: 0,
+      canDone: false,
     }
   }
   const selected = await loadTask(userId, selectedTaskId)
@@ -88,6 +95,7 @@ export async function buildLockScreenState(
       : null,
     accumulatedSeconds: timerTask.timerAccumulatedSeconds,
     targetMinutes: Math.ceil(timerTask.timeFrame),
+    canDone: !completionCanBeGated(selected),
   }
 }
 

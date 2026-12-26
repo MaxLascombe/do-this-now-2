@@ -6,6 +6,7 @@ import {
   betweenActive,
 } from "@dtn/shared/between";
 import { useSelection, useTask } from "@dtn/shared/queries";
+import { completionCanBeGated } from "@dtn/shared/timer-utils";
 import * as SecureStore from "expo-secure-store";
 import { useEffect } from "react";
 import { Platform } from "react-native";
@@ -67,6 +68,7 @@ export function useLockScreenSync() {
             : null,
           accumulatedSeconds: timerTask.timerAccumulatedSeconds,
           targetMinutes: Math.ceil(timerTask.timeFrame),
+          canDone: !completionCanBeGated(selected),
         })
       : showBetween && between
         ? // Between Time face — mirrors the server's buildLockScreenState.
@@ -80,6 +82,7 @@ export function useLockScreenSync() {
               : null,
             accumulatedSeconds: between.accumulatedSeconds,
             targetMinutes: 0,
+            canDone: false,
           })
         : null;
   useEffect(() => {

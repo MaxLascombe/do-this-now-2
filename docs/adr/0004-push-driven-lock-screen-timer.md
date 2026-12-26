@@ -32,3 +32,7 @@ The Selected Task should be visible and controllable from the iPhone lock screen
 - Every mutation that changes selection or timer state must fire a push hook; `deleteTask` needs an explicit end-push because the FK (`ON DELETE SET NULL`) clears the Selected pointer with no app code running.
 - Live Activities cap at ~8h of updates / 12h on the lock screen; a long-idle paused activity goes stale until the app is next opened. Accepted as an iOS platform limit.
 - Requires a native EAS build (widget extension ⇒ new runtimeVersion); this feature cannot ship over OTA.
+
+## Amendment 2026-12-26: Done from the Lock Screen
+
+The Live Activity gains a second button, Done (`DoneIntent`, both copies), calling a new device-token endpoint `POST /api/lockscreen/done` (`applyLockScreenDone`). It runs the Focus View's Done — `completeTask` with `flow` — on the task the face shows, so the completion, the flow to the next Top Task and the clock rules are the server's, as for every other entry point. The server refuses it while the Timer is paused or gated. `LockScreenState` gains `canDone` (optional in Swift, so older builds decode it and simply draw no button). There is no Undo on the lock screen: the history page's undo is the way back.
