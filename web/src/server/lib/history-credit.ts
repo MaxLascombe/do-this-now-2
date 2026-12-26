@@ -1,12 +1,8 @@
+import { historyRowTime } from '@dtn/shared/history-time'
 import type { HistoryEntry } from '@dtn/shared/schema'
 
 // Per-row credit = ceil(max(planned, actual)). Ceil keeps the aggregate consistent with the rounded timeFrame the frontend sees.
+// Shared with History's "counted" column so the two always agree.
 export function rowCreditMinutes(row: HistoryEntry): number {
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- snapshots predate this column; may be undefined at runtime
-  const plannedMin = row.taskSnapshot.timeFrame ?? 0
-  if (row.actualSeconds === null) {
-    return Math.ceil(plannedMin)
-  }
-  const actualMin = row.actualSeconds / 60
-  return Math.ceil(Math.max(plannedMin, actualMin))
+  return historyRowTime(row).countedMinutes
 }

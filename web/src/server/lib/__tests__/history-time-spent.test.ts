@@ -58,7 +58,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
       const rows = await historyFor(task.id)
       expect(rows).toHaveLength(1)
       expect(rows[0].actualSeconds).toBe(TRACKED)
-      expect(historyDayTotals(rows).totalMinutes).toBe(644)
+      expect(historyDayTotals(rows)).toMatchObject({
+        trackedMinutes: 644,
+        countedMinutes: 644,
+      })
     })
 
     it('one-off fluid with subtasks (last one finished)', async () => {
@@ -72,7 +75,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       })
       await completeTask(TEST_USER, task.id, 0)
       const rows = await historyFor(task.id)
-      expect(historyDayTotals(rows).totalMinutes).toBe(644)
+      expect(historyDayTotals(rows).trackedMinutes).toBe(644)
     })
 
     it('repeating fluid, no subtasks', async () => {
@@ -83,7 +86,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       })
       await completeTask(TEST_USER, task.id, 0)
       const rows = await historyFor(task.id)
-      expect(historyDayTotals(rows).totalMinutes).toBe(644)
+      expect(historyDayTotals(rows).trackedMinutes).toBe(644)
     })
 
     it('repeating fluid with subtasks, read back through getHistory', async () => {
@@ -99,7 +102,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
       const rows = (await getHistory(TEST_USER, day, 0)).filter(
         (r) => r.taskSnapshot.id === task.id,
       )
-      expect(historyDayTotals(rows).totalMinutes).toBe(644)
+      expect(historyDayTotals(rows).trackedMinutes).toBe(644)
     })
   },
 )

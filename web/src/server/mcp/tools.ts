@@ -2,7 +2,7 @@ import { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 
 import { getUserToday } from '@dtn/shared/helpers'
-import { historySpentMinutes } from '@dtn/shared/history-time'
+import { historyRowTime, historySpentMinutes } from '@dtn/shared/history-time'
 import {
   repeatOptionSchema,
   repeatUnitSchema,
@@ -347,7 +347,7 @@ export function registerTools(
     {
       title: 'Get history for a day',
       description:
-        'The tasks the user completed on a given day, with when they finished and how long they took.',
+        'The tasks the user completed on a given day, with when they finished and how long they took. countedMinutes is what each one credited toward the daily target (its planned or tracked time, whichever is bigger).',
       inputSchema: z.object({
         date: dateField.describe('The day, YYYY-MM-DD.'),
         timeZone: timeZoneField,
@@ -371,6 +371,7 @@ export function registerTools(
             completedAt: row.completedAt,
             minutesSpent: Math.round(historySpentMinutes(row)),
             plannedMinutes: Math.ceil(row.taskSnapshot.timeFrame),
+            countedMinutes: historyRowTime(row).countedMinutes,
             tags: row.taskSnapshot.tags ?? [],
           }))
         return ok({ date: padDate(date), completed })
