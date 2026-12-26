@@ -41,7 +41,6 @@ const task = {
   measurementCount: 0,
   snooze: null,
   snoozeCount: 0,
-  tags: [],
   subtasks: [],
   createdAt: new Date(),
   updatedAt: new Date(),

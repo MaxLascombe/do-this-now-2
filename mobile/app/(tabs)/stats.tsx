@@ -7,7 +7,6 @@ import {
   robustChartMax,
 } from '@dtn/shared/heatmap'
 import { useStats } from '@dtn/shared/queries'
-import { minutesToHours } from '@dtn/shared/time'
 import type { StatsResult } from '@dtn/shared/types'
 import { Stack } from 'expo-router'
 import { useState } from 'react'
@@ -87,7 +86,6 @@ export default function Stats() {
             <HourOfDay data={data} />
             <DayOfWeek data={data} />
             <TopTasks data={data} />
-            <TagTime data={data} />
             <Discipline data={data} />
           </ScrollView>
         </>
@@ -636,27 +634,6 @@ function TopTasks({ data }: { data: StatsResult }) {
             fraction={t.count / max}
             count={String(t.count)}
             color={ACCENT}
-          />
-        ))}
-      </View>
-    </Section>
-  )
-}
-
-function TagTime({ data }: { data: StatsResult }) {
-  if (data.tagTime.length === 0) return null
-  const max = Math.max(1, data.tagTime[0].minutes)
-  return (
-    <Section title="Time by tag">
-      <View style={{ gap: 8 }}>
-        {data.tagTime.map((t) => (
-          <BarRow
-            key={t.tag}
-            title={`#${t.tag}`}
-            fraction={t.minutes / max}
-            count={minutesToHours(t.minutes)}
-            color={ACCENT}
-            countWidth={48}
           />
         ))}
       </View>

@@ -85,10 +85,7 @@ function History() {
   const entries = data ?? []
   // Counted = what went to the progress bar (each row's plan or tracked
   // time, whichever is bigger); tracked = the time actually on the timers.
-  const { trackedMinutes, countedMinutes, tagMinutes } =
-    historyDayTotals(entries)
-
-  const maxTagMin = tagMinutes[0]?.[1] ?? 0
+  const { trackedMinutes, countedMinutes } = historyDayTotals(entries)
 
   const relLabel = formatDaysAgo(daysAgo)
 
@@ -186,38 +183,6 @@ function History() {
           )}
         </div>
       </div>
-
-      {!isLoading && tagMinutes.length > 0 && (
-        <div className="mb-6 px-5 md:px-10">
-          <div className="mb-2 font-mono text-[10px] tracking-[0.3em] text-zinc-500 uppercase">
-            Time by tag
-          </div>
-          <div className="flex flex-col gap-1.5">
-            {tagMinutes.map(([tag, m]) => (
-              <div
-                key={tag}
-                className="flex items-center gap-3 font-mono text-xs"
-              >
-                <span className="w-24 shrink-0 truncate text-zinc-300">
-                  #{tag}
-                </span>
-                <span className="relative h-2 flex-1 overflow-hidden rounded-full bg-zinc-900">
-                  <span
-                    className="absolute inset-y-0 left-0 rounded-full"
-                    style={{
-                      width: `${maxTagMin > 0 ? (m / maxTagMin) * 100 : 0}%`,
-                      background: ACCENT,
-                    }}
-                  />
-                </span>
-                <span className="w-14 shrink-0 text-right text-zinc-500">
-                  {minutesToHours(m)}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       <div className="flex-1 px-5 pb-28 md:px-10 md:pb-20">
         {isLoading ? (
@@ -323,9 +288,6 @@ const CompletedRow = ({ entry }: { entry: HistoryEntry }) => {
         <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs text-zinc-500">
           <span>at {completedLabel}</span>
           {task.dueTime && <span>due {task.dueTime}</span>}
-          {(task.tags ?? []).map((t) => (
-            <span key={t}>#{t}</span>
-          ))}
         </div>
       </div>
       <RowTime time={time} />

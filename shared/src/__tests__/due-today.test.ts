@@ -22,7 +22,6 @@ describe('dueTodayInput', () => {
       dueTime: '09:30',
       repeat: 'Weekly',
       timeFrame: 25,
-      tags: ['home'],
       subtasks: [{ title: 'one', done: true }],
     })
     const { due: _due, ...rest } = dueTodayInput(task, SUNDAY_EVENING)

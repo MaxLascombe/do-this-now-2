@@ -210,11 +210,7 @@ export default function TasksList() {
       sort === 'TOP' ? [...(topTasks.data ?? [])] : [...(allTasks.data ?? [])]
     const q = query.trim().toLowerCase()
     if (q)
-      tasks = tasks.filter(
-        (t) =>
-          t.title.toLowerCase().includes(q) ||
-          t.tags.some((tag) => tag.toLowerCase().includes(q)),
-      )
+      tasks = tasks.filter((t) => t.title.toLowerCase().includes(q))
     if (tasks.length === 0) return []
 
     if (sort === 'CHRON') {
@@ -439,12 +435,12 @@ export default function TasksList() {
               value={query}
               onChangeText={setQuery}
               autoFocus
-              placeholder="Search title or #tag…"
+              placeholder="Search tasks…"
               placeholderTextColor="#52525b"
               autoCapitalize="none"
               autoCorrect={false}
               returnKeyType="search"
-              accessibilityLabel="Search tasks by title or tag"
+              accessibilityLabel="Search tasks by title"
               style={{
                 flex: 1,
                 paddingVertical: 12,

@@ -111,13 +111,7 @@ function TasksList() {
       sortTasks(arr, startOfToday())
     }
     const q = query.trim().toLowerCase()
-    return q
-      ? arr.filter(
-          (t) =>
-            t.title.toLowerCase().includes(q) ||
-            t.tags.some((tag) => tag.toLowerCase().includes(q)),
-        )
-      : arr
+    return q ? arr.filter((t) => t.title.toLowerCase().includes(q)) : arr
   }, [sort, data, dataTop, query])
 
   const indexOf = useMemo(() => {
@@ -455,8 +449,8 @@ function TasksList() {
                 else setSearchOpen(false)
               }
             }}
-            placeholder="Search title or #tag…"
-            aria-label="Search tasks by title or tag"
+            placeholder="Search tasks…"
+            aria-label="Search tasks by title"
             className="w-full rounded-full border border-zinc-800 bg-zinc-900/50 px-4 py-2 pr-9 font-mono text-sm text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-zinc-600"
           />
           {query ? (

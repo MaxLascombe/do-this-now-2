@@ -31,28 +31,10 @@ describe('taskInputSchema', () => {
     expect(taskInputSchema.safeParse(base).success).toBe(true)
   })
 
-  describe('tags', () => {
-    it('defaults to an empty array when omitted', () => {
-      const r = taskInputSchema.safeParse(base)
-      expect(r.success && r.data.tags).toEqual([])
-    })
-
-    it('trims, drops blanks, and dedupes case-insensitively', () => {
-      const r = taskInputSchema.safeParse({
-        ...base,
-        tags: ['  work ', 'Work', '', 'home', 'home'],
-      })
-      expect(r.success && r.data.tags).toEqual(['work', 'home'])
-    })
-
-    it('rejects too many tags', () => {
-      expect(
-        taskInputSchema.safeParse({
-          ...base,
-          tags: Array.from({ length: 21 }, (_, i) => `t${i}`),
-        }).success,
-      ).toBe(false)
-    })
+  it('ignores a tags field an older client still sends', () => {
+    const r = taskInputSchema.safeParse({ ...base, tags: ['work'] })
+    expect(r.success).toBe(true)
+    expect(r.success && 'tags' in r.data).toBe(false)
   })
 
   it('requires a non-empty title and a sane emoji', () => {

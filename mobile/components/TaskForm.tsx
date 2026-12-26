@@ -74,7 +74,6 @@ type Props = {
     repeatExceptions: Array<{ start: string; end: string }>
     repeatUntil: string | null
     subtasks: SubTask[]
-    tags: string[]
   }>
   // Required in edit mode so we can exclude this task from its own
   // keeper-candidate list.
@@ -175,15 +174,6 @@ export function TaskForm({
   // Index of the step Break it down should focus, once.
   const autoFocusIndex = initialFocus === 'subtasks' ? subtasks.length - 1 : -1
   const [hasSubtasks, setHasSubtasks] = useState(subtasks.length > 0)
-  const [tags, setTags] = useState<Array<string>>(initial.tags ?? [])
-  const [tagDraft, setTagDraft] = useState('')
-  const addTagFrom = (raw: string) => {
-    const t = raw.trim()
-    if (t && !tags.some((x) => x.toLowerCase() === t.toLowerCase()))
-      setTags([...tags, t])
-    setTagDraft('')
-  }
-  const addTag = () => addTagFrom(tagDraft)
   const [keeperQuery, setKeeperQuery] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
 
@@ -274,8 +264,6 @@ export function TaskForm({
       repeatUntil,
       subtasks: subtasks.map(({ _key, ...s }) => s),
       hasSubtasks,
-      tags,
-      tagDraft,
       keeperQuery,
       // An open picker sheet counts too: a refill must not yank it away.
       openSheet,
@@ -348,7 +336,6 @@ export function TaskForm({
       repeatUntil: repeat === 'No Repeat' ? null : repeatUntil,
       // A blank step nobody typed into isn't a step.
       subtasks: subtasks.filter((s) => s.done || s.title.trim() !== ''),
-      tags,
     })
     if (!parsed.success) {
       const flat: Record<string, string> = {}
@@ -405,89 +392,6 @@ export function TaskForm({
             }}
           />
           {errors.title && <FieldError msg={errors.title} />}
-        </Field>
-
-        <Field label="Tags" trailing="optional">
-          {tags.length > 0 && (
-            <View
-              style={{
-                flexDirection: 'row',
-                flexWrap: 'wrap',
-                gap: 6,
-                marginBottom: 8,
-              }}
-            >
-              {tags.map((t) => (
-                <View
-                  key={t}
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 6,
-                    borderWidth: 1,
-                    borderColor: '#3f3f46',
-                    backgroundColor: '#18181b',
-                    borderRadius: 999,
-                    paddingHorizontal: 10,
-                    paddingVertical: 5,
-                  }}
-                >
-                  <Text
-                    style={{
-                      color: '#e4e4e7',
-                      fontSize: 13,
-                      fontFamily: 'JetBrainsMono_400Regular',
-                    }}
-                  >
-                    {t}
-                  </Text>
-                  <Pressable
-                    onPress={() => setTags(tags.filter((x) => x !== t))}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Remove tag ${t}`}
-                    hitSlop={6}
-                  >
-                    <Text style={{ color: '#71717a', fontSize: 13 }}>✕</Text>
-                  </Pressable>
-                </View>
-              ))}
-            </View>
-          )}
-          <TextInput
-            value={tagDraft}
-            onChangeText={(text) => {
-              if (text.endsWith(',')) {
-                setTagDraft(text.slice(0, -1))
-                addTagFrom(text.slice(0, -1))
-                return
-              }
-              setTagDraft(text)
-            }}
-            onKeyPress={({ nativeEvent }) => {
-              if (nativeEvent.key === 'Backspace' && tagDraft === '') {
-                setTags((arr) => arr.slice(0, -1))
-              }
-            }}
-            onSubmitEditing={addTag}
-            onBlur={addTag}
-            blurOnSubmit={false}
-            placeholder="Add a tag…"
-            placeholderTextColor="#3f3f46"
-            autoCapitalize="none"
-            returnKeyType="done"
-            style={{
-              fontFamily: 'JetBrainsMono_400Regular',
-              fontSize: 15,
-              color: '#e4e4e7',
-              borderWidth: 1,
-              borderColor: '#27272a',
-              borderRadius: 10,
-              backgroundColor: 'rgba(24,24,27,0.4)',
-              paddingHorizontal: 12,
-              paddingVertical: 10,
-            }}
-          />
-          {errors.tags && <FieldError msg={errors.tags} />}
         </Field>
 
         <Field

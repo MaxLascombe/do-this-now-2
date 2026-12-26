@@ -60,7 +60,6 @@ describe.skipIf(!process.env.DATABASE_URL)(
         snoozeCount: 4,
         timerAccumulatedSeconds: 600,
         subtasks: [{ title: 'a', done: true }],
-        tags: ['home'],
       })
 
       await completeTask(TEST_USER, task.id, 0)
@@ -85,7 +84,6 @@ describe.skipIf(!process.env.DATABASE_URL)(
         measurementCount: 3,
         snoozeCount: 4,
         timerAccumulatedSeconds: 600,
-        tags: ['home'],
         subtasks: [{ title: 'a', done: true }],
       })
     })

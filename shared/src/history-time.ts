@@ -39,8 +39,6 @@ export function historySpentMinutes(entry: HistoryEntry): number {
 export type HistoryDayTotals = {
   trackedMinutes: number
   countedMinutes: number
-  // Largest first; tags with no time are left out.
-  tagMinutes: Array<[string, number]>
 }
 
 export function historyDayTotals(
@@ -48,17 +46,9 @@ export function historyDayTotals(
 ): HistoryDayTotals {
   let trackedMinutes = 0
   let countedMinutes = 0
-  const byTag = new Map<string, number>()
   for (const e of entries) {
     trackedMinutes += historySpentMinutes(e)
-    const m = historyRowTime(e).countedMinutes
-    countedMinutes += m
-    if (m <= 0) continue
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- snapshots predate this column; may be undefined at runtime
-    for (const tag of e.taskSnapshot.tags ?? []) {
-      byTag.set(tag, (byTag.get(tag) ?? 0) + m)
-    }
+    countedMinutes += historyRowTime(e).countedMinutes
   }
-  const tagMinutes = [...byTag.entries()].sort((a, b) => b[1] - a[1])
-  return { trackedMinutes, countedMinutes, tagMinutes }
+  return { trackedMinutes, countedMinutes }
 }

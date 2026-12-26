@@ -14,14 +14,13 @@ const base = taskToInput(
       { title: 'outline', done: false },
       { title: 'draft', done: false },
     ],
-    tags: ['work'],
   }),
 )
 const edit = (over: Partial<TaskInput>): TaskInput => ({ ...base, ...over })
 
 describe('mergeTaskEdits', () => {
   it('returns the server copy when the user changed nothing', () => {
-    const latest = edit({ title: 'Write the report', tags: ['work', 'q4'] })
+    const latest = edit({ title: 'Write the report', dueTime: '09:00' })
     expect(mergeTaskEdits(base, base, latest)).toEqual(latest)
   })
 
@@ -165,27 +164,6 @@ describe('mergeTaskEdits', () => {
     })
   })
 
-  describe('tags', () => {
-    it("takes the server's tags when the user left them alone", () => {
-      const latest = edit({ tags: ['work', 'urgent'] })
-      expect(mergeTaskEdits(base, base, latest).tags).toEqual(['work', 'urgent'])
-    })
-
-    it("applies the server's additions and removals to the user's set", () => {
-      const edited = edit({ tags: ['work', 'mine'] })
-      const latest = edit({ tags: ['Theirs'] })
-      expect(mergeTaskEdits(base, edited, latest).tags).toEqual([
-        'mine',
-        'Theirs',
-      ])
-    })
-
-    it('does not duplicate a tag both sides added', () => {
-      const edited = edit({ tags: ['work', 'q4'] })
-      const latest = edit({ tags: ['work', 'Q4'] })
-      expect(mergeTaskEdits(base, edited, latest).tags).toEqual(['work', 'q4'])
-    })
-  })
 })
 
 describe('sameTaskInput', () => {
@@ -207,6 +185,5 @@ describe('sameTaskInput', () => {
         makeTask({ subtasks: [{ title: 'x', done: false }] }),
       ),
     ).toBe(false)
-    expect(sameTaskInput(makeTask(), makeTask({ tags: ['x'] }))).toBe(false)
   })
 })

@@ -116,24 +116,6 @@ export const taskInputSchema = z
     // keeps the stored one. Forced null for non-repeating tasks.
     repeatUntil: ymdSchema.nullable().optional(),
     subtasks: z.array(subTaskSchema),
-    // User labels; trim, drop blanks, dedupe (case-insensitive), cap.
-    tags: z
-      .array(z.string().max(30))
-      .max(20)
-      .default([])
-      .transform((arr) => {
-        const out: string[] = []
-        const seen = new Set<string>()
-        for (const raw of arr) {
-          const t = raw.trim()
-          const key = t.toLowerCase()
-          if (t && !seen.has(key)) {
-            seen.add(key)
-            out.push(t)
-          }
-        }
-        return out
-      }),
   })
   .superRefine((data, ctx) => {
     // XOR: either you provide a positive timeFrame OR you nominate a
@@ -292,7 +274,6 @@ export function taskToInput(task: Task): TaskInput {
     repeatExceptions: task.repeatExceptions ?? [],
     repeatUntil: task.repeatUntil ?? null,
     subtasks: task.subtasks,
-    tags: task.tags,
   }
 }
 
@@ -385,8 +366,8 @@ export function normalizeRepeatExceptions<
 // Fields that only make sense together (the repeat rule, the time frame
 // and its keeper, the due-date gate) move as one group, so the result
 // never mixes half of the user's choice with half of the server's and
-// trips the schema's cross-field rules. Subtasks and tags merge item by
-// item when both sides changed them.
+// trips the schema's cross-field rules. Subtasks merge item by item when
+// both sides changed them.
 
 // Deep equality that treats null and undefined (and absent keys) alike:
 // the DB hands back `snooze: null` where the form schema says undefined.
@@ -486,27 +467,6 @@ function mergeSubtasks(
   return out
 }
 
-// Both sides changed the tags: the user's set, plus the server's
-// additions, minus the server's removals (case-insensitive, like the
-// schema's dedupe).
-function mergeTags(base: string[], edited: string[], latest: string[]) {
-  const lower = (arr: string[]) => new Set(arr.map((t) => t.toLowerCase()))
-  const baseSet = lower(base)
-  const latestSet = lower(latest)
-  const out = edited.filter(
-    (t) => !(baseSet.has(t.toLowerCase()) && !latestSet.has(t.toLowerCase())),
-  )
-  const outSet = lower(out)
-  for (const t of latest) {
-    const k = t.toLowerCase()
-    if (!baseSet.has(k) && !outSet.has(k)) {
-      out.push(t)
-      outSet.add(k)
-    }
-  }
-  return out
-}
-
 export function mergeTaskEdits(
   base: TaskInput,
   edited: TaskInput,
@@ -536,11 +496,6 @@ export function mergeTaskEdits(
   else if (subsTheirs)
     out.subtasks = mergeSubtasks(base.subtasks, edited.subtasks, latest.subtasks)
 
-  const tagsMine = !same(edited.tags, base.tags)
-  const tagsTheirs = !same(latest.tags, base.tags)
-  if (!tagsMine) out.tags = latest.tags
-  else if (tagsTheirs) out.tags = mergeTags(base.tags, edited.tags, latest.tags)
-
   return out
 }
 
@@ -551,7 +506,6 @@ export function sameTaskInput(a: Task, b: Task): boolean {
   const bi = taskToInput(b)
   return (
     MERGE_GROUPS.every((g) => groupEqual(g, ai, bi)) &&
-    same(ai.subtasks, bi.subtasks) &&
-    same(ai.tags, bi.tags)
+    same(ai.subtasks, bi.subtasks)
   )
 }

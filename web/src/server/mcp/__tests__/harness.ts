@@ -70,7 +70,6 @@ export function makeTask(overrides: Partial<Task> = {}): Task {
     measurementCount: 0,
     snooze: null,
     snoozeCount: 0,
-    tags: [],
     subtasks: [],
     createdAt: new Date('2026-12-01T00:00:00Z'),
     updatedAt: new Date('2026-12-01T00:00:00Z'),

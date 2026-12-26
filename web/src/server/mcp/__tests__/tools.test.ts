@@ -63,13 +63,12 @@ describe('read tools', () => {
     expect(data.typicalSnoozesBeforeDone).toBe(1)
   })
 
-  it('list_tasks searches titles, subtasks and tags case-insensitively', async () => {
+  it('list_tasks searches titles and subtasks case-insensitively', async () => {
     const { call } = setup([
       makeTask(),
       makeTask({
         id: '44444444-4444-4444-8444-444444444444',
         title: 'Groceries',
-        tags: ['Home'],
         due: '2026-12-1',
       }),
       makeTask({
@@ -82,9 +81,17 @@ describe('read tools', () => {
     expect(
       byQuery.data.tasks.map((t: { title: string }) => t.title).sort(),
     ).toEqual(['Taxes', 'Write report'])
-    const byTag = await call('list_tasks', { tag: 'home' })
-    expect(byTag.data.tasks).toHaveLength(1)
-    expect(byTag.data.tasks[0].due).toBe('2026-12-01')
+    expect(byQuery.data.tasks[0]).not.toHaveProperty('tags')
+  })
+
+  it('list_tasks ignores the removed tag filter instead of failing', async () => {
+    const { call } = setup([
+      makeTask(),
+      makeTask({ id: '44444444-4444-4444-8444-444444444444', title: 'B' }),
+    ])
+    const res = await call('list_tasks', { tag: 'home' })
+    expect(res.isError).toBe(false)
+    expect(res.data.tasks).toHaveLength(2)
   })
 
   it('get_task returns details and a readable error for an unknown id', async () => {
@@ -118,7 +125,7 @@ describe('read tools', () => {
         id: 'h',
         userId: 'user_mcp',
         taskId: ID,
-        taskSnapshot: makeTask({ tags: undefined as never }),
+        taskSnapshot: makeTask(),
         actualSeconds: 1500,
         completedAt: new Date('2026-12-14T10:00:00Z'),
       },
@@ -130,8 +137,8 @@ describe('read tools', () => {
       title: 'Write report',
       minutesSpent: 25,
       plannedMinutes: 30,
-      tags: [],
     })
+    expect(data.completed[0]).not.toHaveProperty('tags')
   })
 })
 
@@ -266,9 +273,7 @@ describe('write tools', () => {
   })
 
   it('update_task changes only the given fields, including the due date', async () => {
-    const { deps, call } = setup([
-      makeTask({ tags: ['work'], dueTime: '09:00' }),
-    ])
+    const { deps, call } = setup([makeTask({ dueTime: '09:00' })])
     const res = await call('update_task', {
       id: ID,
       due: '2026-12-20',
@@ -280,9 +285,23 @@ describe('write tools', () => {
       title: 'Write report',
       due: '2026-12-20',
       dueTime: null,
-      tags: ['work'],
       timeFrame: 30,
     })
+  })
+
+  it('create_task and update_task ignore a tags param from older prompts', async () => {
+    const { deps, call } = setup([makeTask()])
+    const created = await call('create_task', {
+      title: 'Tagged',
+      emoji: '🏷️',
+      timeFrameMinutes: 15,
+      tags: ['work'],
+    })
+    expect(created.isError).toBe(false)
+    expect(deps.createTask.mock.calls[0][1]).not.toHaveProperty('tags')
+    const updated = await call('update_task', { id: ID, tags: ['work'] })
+    expect(updated.isError).toBe(false)
+    expect(deps.updateTask.mock.calls[0][2]).not.toHaveProperty('tags')
   })
 
   it('update_task keeps the done state of subtasks it already had', async () => {

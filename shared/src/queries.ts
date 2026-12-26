@@ -598,7 +598,6 @@ function makeOptimisticTask(input: TaskInput, userId: string): Task {
     measurementCount: 0,
     snooze: null,
     snoozeCount: 0,
-    tags: input.tags ?? [],
     subtasks: input.subtasks,
     createdAt: now,
     updatedAt: now,
