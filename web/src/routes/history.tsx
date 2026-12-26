@@ -1,10 +1,11 @@
 import { formatDaysAgo } from '@dtn/shared/format'
 import { dateString } from '@dtn/shared/helpers'
 import { useHistory, useStats } from '@dtn/shared/queries'
+import { historyDayTotals, historySpentMinutes } from '@dtn/shared/history-time'
 import { minutesToHours } from '@dtn/shared/time'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { format } from 'date-fns'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 
 import { KeyHints } from '../components/KeyHints'
 import { ErrorState } from '../components/ErrorState'
@@ -70,29 +71,12 @@ function History() {
   useKeyAction(keyActions)
 
   const entries = data ?? []
-  const totalMinutes = entries.reduce(
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- snapshots predate this column; may be undefined at runtime
-    (acc, e) => acc + (e.taskSnapshot.timeFrame ?? 0),
-    0,
-  )
+  // Time spent is the tracked time on each row, not the planned time frame.
+  const { totalMinutes, tagMinutes } = historyDayTotals(entries)
   const roundedMinutes = Math.round(totalMinutes)
   const hours = Math.floor(roundedMinutes / 60)
   const mins = roundedMinutes % 60
 
-  // Minutes-per-tag for the viewed day, same timeFrame basis as "Time spent".
-  const tagMinutes = useMemo(() => {
-    const map = new Map<string, number>()
-    for (const e of entries) {
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- snapshots predate this column; may be undefined at runtime
-      const m = e.taskSnapshot.timeFrame ?? 0
-      if (m <= 0) continue
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- snapshots predate this column; may be undefined at runtime
-      for (const tag of e.taskSnapshot.tags ?? []) {
-        map.set(tag, (map.get(tag) ?? 0) + m)
-      }
-    }
-    return [...map.entries()].sort((a, b) => b[1] - a[1])
-  }, [entries])
   const maxTagMin = tagMinutes[0]?.[1] ?? 0
 
   const relLabel = formatDaysAgo(daysAgo)
@@ -287,6 +271,7 @@ const Stat = ({
 
 const CompletedRow = ({ entry }: { entry: HistoryEntry }) => {
   const task = entry.taskSnapshot
+  const spentMinutes = Math.round(historySpentMinutes(entry))
   const completed = new Date(entry.completedAt)
   const completedLabel = completed.toLocaleTimeString('en-US', {
     hour: '2-digit',
@@ -319,8 +304,8 @@ const CompletedRow = ({ entry }: { entry: HistoryEntry }) => {
         <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs text-zinc-500">
           <span>at {completedLabel}</span>
           {task.dueTime && <span>due {task.dueTime}</span>}
-          {task.timeFrame ? (
-            <span>{minutesToHours(task.timeFrame)}</span>
+          {spentMinutes > 0 ? (
+            <span>{minutesToHours(spentMinutes)}</span>
           ) : null}
           {(task.tags ?? []).map((t) => (
             <span key={t}>#{t}</span>
