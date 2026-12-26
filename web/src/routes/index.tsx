@@ -5,8 +5,8 @@ import {
   formatSnoozeCount,
 } from '@dtn/shared/format'
 import {
-  useBetweenTimer,
   useAllTasks,
+  useBetweenTimer,
   useCompleteTask,
   useDeleteTask,
   usePrefetchTask,
@@ -20,6 +20,8 @@ import {
   useUnselect,
   useUpdateTask,
 } from '@dtn/shared/queries'
+import { dayIndex } from '@dtn/shared/day-index'
+import { newSafeDate } from '@dtn/shared/helpers'
 import { withRepeatExceptionsLabel } from '@dtn/shared/repeat-exceptions'
 import { useUndo } from '@dtn/shared/undo'
 import { taskToInput } from '@dtn/shared/task-input'
@@ -37,11 +39,12 @@ import {
 } from '@dtn/shared/timer-utils'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { CornerUpLeft, Pencil, Play, Trash2 } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import {  useEffect, useState } from 'react'
 
 import { BetweenTimeWidget } from '../components/BetweenTimeWidget'
 import { useConfirm } from '../components/ConfirmProvider'
 import { CountConfirmModal } from '../components/CountConfirmModal'
+import { DueButton } from '../components/DuePicker'
 import { ErrorState } from '../components/ErrorState'
 import { RecapCard } from '../components/RecapCard'
 import { KeyHints } from '../components/KeyHints'
@@ -56,6 +59,7 @@ import { JumpBackIn } from '../components/JumpBackIn'
 import { TopBar } from '../components/TopBar'
 import useKeyAction from '../hooks/useKeyAction'
 import { SHORTCUTS as S, bind } from '../lib/shortcuts'
+import type {ReactNode} from 'react';
 import type { Task } from '@dtn/shared/types'
 import type { KeyAction } from '../hooks/useKeyAction'
 
@@ -495,7 +499,6 @@ function Home() {
           onEdit={goEdit}
           onDelete={deleteTaskAction}
           onBreakDown={() => goEditFor(selectedTask, 'subtasks')}
-          onMove={() => goEditFor(selectedTask, 'due')}
         />
       ) : tasks.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center text-zinc-500">
@@ -645,7 +648,6 @@ function Hero({
   onEdit,
   onDelete,
   onBreakDown,
-  onMove,
 }: {
   task: Task
   onReturn: () => void
@@ -655,7 +657,6 @@ function Hero({
   onEdit: () => void
   onDelete: () => void
   onBreakDown: () => void
-  onMove: () => void
 }) {
   const stuck = useStuckNudge(task)
   const nextSub =
@@ -664,6 +665,8 @@ function Hero({
       : undefined
   const doneCount = task.subtasks.filter((s) => s.done).length
   const dueLabel = formatDueLabel(task.due, task.dueTime)
+  // The due chip's Quick Due Picker; the stuck nudge's "Move it" opens it too.
+  const [dueOpen, setDueOpen] = useState(false)
   const repeatLabel = withRepeatExceptionsLabel(
     formatRepeat(
       task.repeat,
@@ -731,7 +734,21 @@ function Hero({
       )}
 
       <div className="mt-4 flex flex-wrap items-center justify-center gap-2 md:mt-6 md:gap-3">
-        {dueLabel && <Chip>{dueLabel}</Chip>}
+        {dueLabel && (
+          <DueButton
+            task={task}
+            label={dueLabel}
+            overdue={dayIndex(newSafeDate(task.due)) < 0}
+            open={dueOpen}
+            onOpenChange={setDueOpen}
+            align="center"
+            className="rounded-full border border-zinc-800 bg-zinc-900/80 px-3 py-1 text-sm text-zinc-400 transition-colors hover:border-zinc-600 focus-visible:border-zinc-500"
+          >
+            <span aria-hidden="true" className="ml-1.5 text-zinc-600">
+              ▾
+            </span>
+          </DueButton>
+        )}
         {task.timeFrame ? <Chip>{minutesToHours(task.timeFrame)}</Chip> : null}
         {repeatLabel && <Chip>↻ {repeatLabel}</Chip>}
         {snoozeLabel && (
@@ -751,7 +768,7 @@ function Hero({
         <StuckNudgeLine
           label={stuck.label}
           onBreakDown={onBreakDown}
-          onMove={onMove}
+          onMove={() => setDueOpen(true)}
           onDrop={onDelete}
           onDismiss={stuck.dismiss}
         />

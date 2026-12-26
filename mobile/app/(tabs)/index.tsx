@@ -1,4 +1,6 @@
 import { betweenActive } from '@dtn/shared/between'
+import { dayIndex } from '@dtn/shared/day-index'
+import { newSafeDate } from '@dtn/shared/helpers'
 import { withRepeatExceptionsLabel } from '@dtn/shared/repeat-exceptions'
 import { findNextActionableSubtask, isSnoozed } from '@dtn/shared/task-sorting'
 import {
@@ -46,6 +48,7 @@ import {
 } from 'react-native'
 
 import { BetweenTimeWidget } from '../../components/BetweenTimeWidget'
+import { DueButton } from '../../components/DuePicker'
 import { EmptyTasks } from '../../components/EmptyTasks'
 import { JumpBackIn } from '../../components/JumpBackIn'
 import { ErrorState } from '../../components/ErrorState'
@@ -350,9 +353,6 @@ export default function Home() {
                 onBreakDown={() =>
                   router.push(`/tasks/${focusTask.id}/edit?focus=subtasks`)
                 }
-                onMove={() =>
-                  router.push(`/tasks/${focusTask.id}/edit?focus=due`)
-                }
                 onToggleSubtask={toggleSubtask}
               />
             </View>
@@ -448,7 +448,6 @@ function Hero({
   onDelete,
   onToggleSubtask,
   onBreakDown,
-  onMove,
 }: {
   task: Task
   onReturn: () => void
@@ -458,7 +457,6 @@ function Hero({
   onDelete: () => void
   onToggleSubtask: (index: number) => void
   onBreakDown: () => void
-  onMove: () => void
 }) {
   const stuck = useStuckNudge(task)
   const nextSub =
@@ -468,6 +466,8 @@ function Hero({
   const doneCount = task.subtasks.filter((s) => s.done).length
   const titleText = nextSub?.title ?? task.title
   const dueLabel = formatDueLabel(task.due, task.dueTime)
+  // The due chip's Quick Due Picker; the stuck nudge's "Move it" opens it too.
+  const [dueOpen, setDueOpen] = useState(false)
   const repeatLabel = withRepeatExceptionsLabel(
     formatRepeat(
       task.repeat,
@@ -565,7 +565,35 @@ function Hero({
           gap: 8,
         }}
       >
-        {dueLabel && <Chip>{dueLabel}</Chip>}
+        {dueLabel && (
+          <DueButton
+            task={task}
+            label={dueLabel}
+            overdue={dayIndex(newSafeDate(task.due)) < 0}
+            open={dueOpen}
+            onOpenChange={setDueOpen}
+            textStyle={{ fontSize: 15, color: '#a1a1aa' }}
+            style={{
+              borderWidth: 1,
+              borderColor: '#27272a',
+              backgroundColor: 'rgba(24,24,27,0.8)',
+              paddingHorizontal: 12,
+              paddingVertical: 4,
+              borderRadius: 999,
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: 'JetBrainsMono_400Regular',
+                fontSize: 15,
+                color: '#52525b',
+                marginLeft: 6,
+              }}
+            >
+              ▾
+            </Text>
+          </DueButton>
+        )}
         {task.timeFrame ? <Chip>{minutesToHours(task.timeFrame)}</Chip> : null}
         {repeatLabel && <Chip>↻ {repeatLabel}</Chip>}
         {snoozeLabel && <Chip>Zz {task.snoozeCount}</Chip>}
@@ -575,7 +603,7 @@ function Hero({
         <StuckNudgeLine
           label={stuck.label}
           onBreakDown={onBreakDown}
-          onMove={onMove}
+          onMove={() => setDueOpen(true)}
           onDrop={onDelete}
           onDismiss={stuck.dismiss}
         />
