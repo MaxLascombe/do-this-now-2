@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 
 import { getUserToday } from '@dtn/shared/helpers'
+import { historySpentMinutes } from '@dtn/shared/history-time'
 import {
   repeatOptionSchema,
   repeatUnitSchema,
@@ -368,9 +369,7 @@ export function registerTools(
             title: row.taskSnapshot.title,
             emoji: row.taskSnapshot.emoji,
             completedAt: row.completedAt,
-            minutesSpent: Math.round(
-              (row.actualSeconds ?? row.taskSnapshot.timeFrame * 60) / 60,
-            ),
+            minutesSpent: Math.round(historySpentMinutes(row)),
             plannedMinutes: Math.ceil(row.taskSnapshot.timeFrame),
             tags: row.taskSnapshot.tags ?? [],
           }))
