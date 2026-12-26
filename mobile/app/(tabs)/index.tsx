@@ -353,9 +353,6 @@ export default function Home() {
                 onBreakDown={() =>
                   router.push(`/tasks/${focusTask.id}/edit?focus=subtasks`)
                 }
-                onMove={() =>
-                  router.push(`/tasks/${focusTask.id}/edit?focus=due`)
-                }
                 onToggleSubtask={toggleSubtask}
               />
             </View>
@@ -451,7 +448,6 @@ function Hero({
   onDelete,
   onToggleSubtask,
   onBreakDown,
-  onMove,
 }: {
   task: Task
   onReturn: () => void
@@ -461,7 +457,6 @@ function Hero({
   onDelete: () => void
   onToggleSubtask: (index: number) => void
   onBreakDown: () => void
-  onMove: () => void
 }) {
   const stuck = useStuckNudge(task)
   const nextSub =
@@ -471,6 +466,8 @@ function Hero({
   const doneCount = task.subtasks.filter((s) => s.done).length
   const titleText = nextSub?.title ?? task.title
   const dueLabel = formatDueLabel(task.due, task.dueTime)
+  // The due chip's Quick Due Picker; the stuck nudge's "Move it" opens it too.
+  const [dueOpen, setDueOpen] = useState(false)
   const repeatLabel = withRepeatExceptionsLabel(
     formatRepeat(
       task.repeat,
@@ -573,6 +570,8 @@ function Hero({
             task={task}
             label={dueLabel}
             overdue={dayIndex(newSafeDate(task.due)) < 0}
+            open={dueOpen}
+            onOpenChange={setDueOpen}
             textStyle={{ fontSize: 15, color: '#a1a1aa' }}
             style={{
               borderWidth: 1,
@@ -604,7 +603,7 @@ function Hero({
         <StuckNudgeLine
           label={stuck.label}
           onBreakDown={onBreakDown}
-          onMove={onMove}
+          onMove={() => setDueOpen(true)}
           onDrop={onDelete}
           onDismiss={stuck.dismiss}
         />

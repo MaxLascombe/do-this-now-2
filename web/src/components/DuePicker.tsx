@@ -198,6 +198,8 @@ export function DueButton({
   align = 'start',
   className = '',
   children,
+  open: openProp,
+  onOpenChange,
 }: {
   task: Task
   label: string
@@ -206,8 +208,18 @@ export function DueButton({
   align?: 'start' | 'center'
   className?: string
   children?: ReactNode
+  // Optional control from outside, e.g. the stuck nudge's "Move it" opens
+  // the same picker anchored to the Focus View chip.
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }) {
-  const [open, setOpen] = useState(false)
+  const [openState, setOpenState] = useState(false)
+  const open = openProp ?? openState
+  const setOpen = (next: boolean | ((o: boolean) => boolean)) => {
+    const value = typeof next === 'function' ? next(open) : next
+    setOpenState(value)
+    onOpenChange?.(value)
+  }
   const triggerRef = useRef<HTMLButtonElement>(null)
 
   const toggle = (e: MouseEvent) => {

@@ -499,7 +499,6 @@ function Home() {
           onEdit={goEdit}
           onDelete={deleteTaskAction}
           onBreakDown={() => goEditFor(selectedTask, 'subtasks')}
-          onMove={() => goEditFor(selectedTask, 'due')}
         />
       ) : tasks.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center text-zinc-500">
@@ -649,7 +648,6 @@ function Hero({
   onEdit,
   onDelete,
   onBreakDown,
-  onMove,
 }: {
   task: Task
   onReturn: () => void
@@ -659,7 +657,6 @@ function Hero({
   onEdit: () => void
   onDelete: () => void
   onBreakDown: () => void
-  onMove: () => void
 }) {
   const stuck = useStuckNudge(task)
   const nextSub =
@@ -668,6 +665,8 @@ function Hero({
       : undefined
   const doneCount = task.subtasks.filter((s) => s.done).length
   const dueLabel = formatDueLabel(task.due, task.dueTime)
+  // The due chip's Quick Due Picker; the stuck nudge's "Move it" opens it too.
+  const [dueOpen, setDueOpen] = useState(false)
   const repeatLabel = withRepeatExceptionsLabel(
     formatRepeat(
       task.repeat,
@@ -740,6 +739,8 @@ function Hero({
             task={task}
             label={dueLabel}
             overdue={dayIndex(newSafeDate(task.due)) < 0}
+            open={dueOpen}
+            onOpenChange={setDueOpen}
             align="center"
             className="rounded-full border border-zinc-800 bg-zinc-900/80 px-3 py-1 text-sm text-zinc-400 transition-colors hover:border-zinc-600 focus-visible:border-zinc-500"
           >
@@ -767,7 +768,7 @@ function Hero({
         <StuckNudgeLine
           label={stuck.label}
           onBreakDown={onBreakDown}
-          onMove={onMove}
+          onMove={() => setDueOpen(true)}
           onDrop={onDelete}
           onDismiss={stuck.dismiss}
         />

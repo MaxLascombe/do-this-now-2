@@ -164,3 +164,31 @@ describe('DueButton', () => {
     ).toBeTruthy()
   })
 })
+
+describe('DueButton opened from outside ("Move it")', () => {
+  it('shows the picker when open is set, and reports closing', () => {
+    const onOpenChange = vi.fn()
+    const api = { tasks: { update: vi.fn() } } as unknown as ApiClient
+    const qc = new QueryClient()
+    render(
+      <QueryClientProvider client={qc}>
+        <ApiProvider value={api}>
+          <UndoProvider>
+            <ToastProvider>
+              <DueButton
+                task={task}
+                label="Wed Dec 23"
+                overdue
+                open
+                onOpenChange={onOpenChange}
+              />
+            </ToastProvider>
+          </UndoProvider>
+        </ApiProvider>
+      </QueryClientProvider>,
+    )
+    expect(screen.getByRole('dialog', { name: 'Due date' })).toBeTruthy()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+})

@@ -82,6 +82,8 @@ export function DueButton({
   style,
   textStyle,
   children,
+  open: openProp,
+  onOpenChange,
 }: {
   task: Task
   label: string
@@ -89,8 +91,16 @@ export function DueButton({
   style?: ViewStyle
   textStyle?: { fontSize?: number; color?: string }
   children?: ReactNode
+  // Optional control from outside, e.g. the stuck nudge's "Move it".
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }) {
-  const [open, setOpen] = useState(false)
+  const [openState, setOpenState] = useState(false)
+  const open = openProp ?? openState
+  const setOpen = (value: boolean) => {
+    setOpenState(value)
+    onOpenChange?.(value)
+  }
   const moveDue = useMoveDue()
   const color = overdue ? OVERDUE : (textStyle?.color ?? '#71717a')
   return (
