@@ -1,12 +1,17 @@
 import { formatDaysAgo } from '@dtn/shared/format'
 import { dateString } from '@dtn/shared/helpers'
 import { useHistory, useStats } from '@dtn/shared/queries'
+import {
+  historyDayTotals,
+  historyRowTime,
+  type HistoryRowTime,
+} from '@dtn/shared/history-time'
 import { DAY_MS, minutesToHours } from '@dtn/shared/time'
 import { type HistoryEntry } from '@dtn/shared/types'
 import DateTimePicker from '@react-native-community/datetimepicker'
 import { Stack } from 'expo-router'
 import { format } from 'date-fns'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useState } from 'react'
 import {
   Pressable,
   RefreshControl,
@@ -25,6 +30,23 @@ import { usePullRefresh } from '../../hooks/usePullRefresh'
 const ACCENT = '#34d399'
 const OVERDUE = '#fb7185'
 const STREAK = '#f59e0b'
+// Planned vs tracked on a row: over plan amber, under plan sky.
+const OVER_PLAN = '#fbbf24'
+const UNDER_PLAN = '#7dd3fc'
+
+// 760 → "12h 40m", 120 → "2h".
+const hoursMinutes = (minutes: number) => {
+  const rounded = Math.round(minutes)
+  const h = Math.floor(rounded / 60)
+  const m = rounded % 60
+  return m === 0 ? `${h}h` : `${h}h ${m}m`
+}
+
+// "only took 0h04"; a task finished with nothing on its timer says so.
+const underPlanLabel = (trackedMinutes: number) =>
+  Math.round(trackedMinutes) === 0
+    ? 'no time tracked'
+    : `only took ${minutesToHours(trackedMinutes)}`
 
 const SWIPE_THRESHOLD = 50
 
@@ -63,26 +85,11 @@ export default function History() {
     })
 
   const entries = historyQuery.data ?? []
-  const totalMinutes = entries.reduce(
-    (acc, e) => acc + (e.taskSnapshot.timeFrame ?? 0),
-    0,
-  )
-  const roundedMinutes = Math.round(totalMinutes)
-  const hours = Math.floor(roundedMinutes / 60)
-  const mins = roundedMinutes % 60
+  // Counted = what went to the progress bar (each row's plan or tracked
+  // time, whichever is bigger); tracked = the time actually on the timers.
+  const { trackedMinutes, countedMinutes, tagMinutes } =
+    historyDayTotals(entries)
 
-  // Minutes-per-tag for the viewed day, same timeFrame basis as "Time spent".
-  const tagMinutes = useMemo(() => {
-    const map = new Map<string, number>()
-    for (const e of entries) {
-      const m = e.taskSnapshot.timeFrame ?? 0
-      if (m <= 0) continue
-      for (const tag of e.taskSnapshot.tags ?? []) {
-        map.set(tag, (map.get(tag) ?? 0) + m)
-      }
-    }
-    return [...map.entries()].sort((a, b) => b[1] - a[1])
-  }, [entries])
   const maxTagMin = tagMinutes[0]?.[1] ?? 0
 
   const relLabel = formatDaysAgo(daysAgo)
@@ -190,9 +197,14 @@ export default function History() {
                   unit={entries.length === 1 ? 'task' : 'tasks'}
                 />
                 <Stat
-                  label="Time spent"
-                  value={mins === 0 ? `${hours}h` : `${hours}h ${mins}m`}
+                  label="Counted"
+                  value={hoursMinutes(countedMinutes)}
                   unit=""
+                  note={
+                    entries.length > 0
+                      ? `${hoursMinutes(trackedMinutes)} tracked`
+                      : undefined
+                  }
                 />
                 <Stat
                   label="On this day"
@@ -379,10 +391,12 @@ function Stat({
   value,
   unit,
   accent,
+  note,
 }: {
   label: string
   value: string
   unit: string
+  note?: string
   accent?: string
 }) {
   return (
@@ -427,12 +441,25 @@ function Stat({
           </Text>
         ) : null}
       </View>
+      {note ? (
+        <Text
+          style={{
+            marginTop: 4,
+            fontFamily: 'JetBrainsMono_400Regular',
+            fontSize: 12,
+            color: '#71717a',
+          }}
+        >
+          {note}
+        </Text>
+      ) : null}
     </View>
   )
 }
 
 function CompletedRow({ entry }: { entry: HistoryEntry }) {
   const task = entry.taskSnapshot
+  const time = historyRowTime(entry)
   const completed = new Date(entry.completedAt)
   const completedLabel = completed.toLocaleTimeString('en-US', {
     hour: '2-digit',
@@ -492,14 +519,55 @@ function CompletedRow({ entry }: { entry: HistoryEntry }) {
         >
           <MetaItem>at {completedLabel}</MetaItem>
           {task.dueTime && <MetaItem>due {task.dueTime}</MetaItem>}
-          {task.timeFrame ? (
-            <MetaItem>{minutesToHours(task.timeFrame)}</MetaItem>
-          ) : null}
           {(task.tags ?? []).map((t) => (
             <MetaItem key={t}>#{t}</MetaItem>
           ))}
         </View>
       </View>
+      <RowTime time={time} />
+    </View>
+  )
+}
+
+// The row's right column (design C1): the big number is what counted toward
+// the progress bar; the line under it says why it differs from the timer.
+function RowTime({ time }: { time: HistoryRowTime }) {
+  if (time.countedMinutes <= 0) return null
+  const over = time.vsPlan === 'over'
+  const under = time.vsPlan === 'under' && time.trackedMinutes !== null
+  return (
+    <View style={{ alignItems: 'flex-end', flexShrink: 0 }}>
+      <Text
+        style={{
+          fontFamily: 'JetBrainsMono_600SemiBold',
+          fontSize: 16,
+          color: over ? OVER_PLAN : '#e4e4e7',
+        }}
+      >
+        {minutesToHours(time.countedMinutes)}
+      </Text>
+      {over ? (
+        <Text
+          style={{
+            fontFamily: 'JetBrainsMono_400Regular',
+            fontSize: 11,
+            color: '#a1a1aa',
+          }}
+        >
+          of {minutesToHours(time.plannedMinutes)} planned
+        </Text>
+      ) : null}
+      {under ? (
+        <Text
+          style={{
+            fontFamily: 'JetBrainsMono_400Regular',
+            fontSize: 11,
+            color: UNDER_PLAN,
+          }}
+        >
+          {underPlanLabel(time.trackedMinutes ?? 0)}
+        </Text>
+      ) : null}
     </View>
   )
 }
