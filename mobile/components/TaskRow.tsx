@@ -15,7 +15,9 @@ import {
   formatSnoozeCount,
 } from '@dtn/shared/format'
 import { newSafeDate } from '@dtn/shared/helpers'
+import { useSnoozeBaseline } from '@dtn/shared/queries'
 import { withRepeatExceptionsLabel } from '@dtn/shared/repeat-exceptions'
+import { isStuck } from '@dtn/shared/stuck'
 import { minutesToHours } from '@dtn/shared/time'
 import { useTimeSpentLabel } from '@dtn/shared/use-time-spent'
 import { type Task } from '@dtn/shared/types'
@@ -221,6 +223,9 @@ export function TaskRow({
     task.repeatExceptions,
   )
   const snoozeLabel = formatSnoozeCount(task.snoozeCount)
+  // Stuck (shared/src/stuck.ts): the Zz chip turns amber, like web.
+  const typicalSnoozes = useSnoozeBaseline().data?.typicalSnoozes ?? null
+  const stuck = isStuck(task, typicalSnoozes)
   // The timer's value, coarse ("1h05 spent"); '' for an untouched task.
   const timeSpentLabel = useTimeSpentLabel(task)
   const isOverdue = (() => {
@@ -243,7 +248,7 @@ export function TaskRow({
     subtaskCount > 0
       ? `${doneCount} of ${subtaskCount} ${subtaskCount === 1 ? 'subtask' : 'subtasks'} done`
       : null,
-    snoozeLabel,
+    snoozeLabel && stuck ? `${snoozeLabel}, stuck` : snoozeLabel,
     task.strictDeadline ? 'strict deadline' : null,
     task.timerStartedAt ? 'timer running' : null,
     task.tags.length ? `tags ${task.tags.join(', ')}` : null,
@@ -342,7 +347,11 @@ export function TaskRow({
                 ☐ {doneCount}/{subtaskCount}
               </Meta>
             ) : null}
-            {snoozeLabel ? <Meta>Zz {task.snoozeCount}</Meta> : null}
+            {snoozeLabel ? (
+              <Meta color={stuck ? '#fde68a' : undefined}>
+                Zz {task.snoozeCount}
+              </Meta>
+            ) : null}
             {task.tags.map((t) => (
               <Meta key={t}>#{t}</Meta>
             ))}

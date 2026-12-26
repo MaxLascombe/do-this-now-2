@@ -20,6 +20,8 @@
     "./day-index": "./src/day-index.ts",
     "./task-input": "./src/task-input.ts",
     "./format": "./src/format.ts",
+    "./stuck": "./src/stuck.ts",
+    "./use-stuck": "./src/use-stuck.ts",
     "./repeat-exceptions": "./src/repeat-exceptions.ts",
     "./pacing": "./src/pacing.ts",
     "./progress-display": "./src/progress-display.ts",

@@ -127,6 +127,9 @@ export function fakeDeps(tasks: Array<Task> = [makeTask()]) {
       selectedTaskId: null as string | null,
     })),
     getStats: vi.fn(async () => ({ currentStreak: 3, snoozesThisWeek: 2 })),
+    getSnoozeBaseline: vi.fn(async () => ({
+      typicalSnoozes: 1 as number | null,
+    })),
     getHistory: vi.fn(async (): Promise<Array<HistoryEntry>> => []),
     getProgressToday: vi.fn(async () => ({ done: 30, todo: 60, streak: 3 })),
     isNotFound: (e: unknown) => e instanceof NotFound,

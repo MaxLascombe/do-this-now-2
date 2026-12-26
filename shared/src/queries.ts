@@ -60,6 +60,7 @@ export const progressTodayKey = ["progresstoday"] as const;
 export const progressRecapKey = ["progressrecap"] as const;
 export const settingsKey = ["settings"] as const;
 export const statsKey = ["stats"] as const;
+export const snoozeBaselineKey = ["stats", "snoozeBaseline"] as const;
 
 // Offline support (feature 10, 2026-07-21 plan): every task mutation gets a
 // stable key so mutations paused while offline — and persisted across a cold
@@ -935,6 +936,18 @@ export function useUpdateSettings() {
       // The Daily Target and pacing both derive from settings.
       void qc.invalidateQueries({ queryKey: progressTodayKey });
     },
+  });
+}
+
+// Typical snoozes before done, for the Stuck-task nudge (shared/stuck.ts).
+// A median over the whole history barely moves, so an hour's staleness is
+// fine and a completion doesn't need to refetch it.
+export function useSnoozeBaseline() {
+  const api = useApi();
+  return useQuery({
+    queryKey: snoozeBaselineKey,
+    queryFn: () => api.stats.snoozeBaseline(),
+    staleTime: HOUR_MS,
   });
 }
 

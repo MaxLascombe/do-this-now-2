@@ -111,5 +111,6 @@ export const webApiClient: ApiClient = {
   },
   stats: {
     get: () => statsFns.getStats({ data: { tzOffsetMin: getTzOffsetMin() } }),
+    snoozeBaseline: () => statsFns.getSnoozeBaseline(),
   },
 }

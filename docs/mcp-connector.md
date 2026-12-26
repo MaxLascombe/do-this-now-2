@@ -6,7 +6,7 @@ The web app serves a remote MCP server at **`https://dothisnow.maxlascombe.com/a
 
 | Tool | Kind | What it does |
 | --- | --- | --- |
-| `what_to_do_now` | read | The task you're focused on, plus your ranked Top Tasks |
+| `what_to_do_now` | read | The task you're focused on, plus your ranked Top Tasks; a task snoozed far more than usual is marked `stuck: true` |
 | `list_tasks` | read | All tasks, with optional search by text or tag |
 | `get_task` | read | Full details of one task |
 | `get_stats` | read | Streaks, minutes done, heatmap, tag time, on-time rate, snooze stats |

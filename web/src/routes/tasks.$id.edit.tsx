@@ -20,11 +20,15 @@ import { TopBar } from '../components/TopBar'
 
 export const Route = createFileRoute('/tasks/$id/edit')({
   head: () => ({ meta: [{ title: 'Edit Task · Do This Now' }] }),
+  // ?focus=subtasks|due — opened from the Stuck-task nudge.
+  validateSearch: (s: Record<string, unknown>): { focus?: 'subtasks' | 'due' } =>
+    s.focus === 'subtasks' || s.focus === 'due' ? { focus: s.focus } : {},
   component: EditTask,
 })
 
 function EditTask() {
   const { id } = Route.useParams()
+  const { focus } = Route.useSearch()
   const router = useRouter()
   // Refetches on open; the form refills with fresh data until the user
   // changes something, and a save merges over the latest server copy.
@@ -168,6 +172,7 @@ function EditTask() {
         repeatUntil={seed.repeatUntil ?? null}
         subtasks={seed.subtasks}
         tags={seed.tags}
+        initialFocus={focus}
         isEdit
         taskId={id}
         isSaving={mutation.isPending}

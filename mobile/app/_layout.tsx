@@ -1,4 +1,6 @@
 import { ClerkProvider, useAuth, useClerk } from "@clerk/clerk-expo";
+import { initStuckDismissals } from "@dtn/shared/stuck";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Feather } from "@expo/vector-icons";
 import {
   Caveat_500Medium,
@@ -171,6 +173,8 @@ if (!PUBLISHABLE_KEY) {
   throw new Error("EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY missing");
 }
 
+const STUCK_DISMISSALS_KEY = "dtn-stuck-dismissed";
+
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
     ...Feather.font,
@@ -181,6 +185,15 @@ export default function RootLayout() {
     JetBrainsMono_600SemiBold,
     JetBrainsMono_700Bold,
   });
+
+  // Stuck-task nudge dismissals are per device: load this phone's list once.
+  useEffect(() => {
+    const save = (next: string) =>
+      void AsyncStorage.setItem(STUCK_DISMISSALS_KEY, next).catch(() => {});
+    AsyncStorage.getItem(STUCK_DISMISSALS_KEY)
+      .then((raw) => initStuckDismissals(raw, save))
+      .catch(() => initStuckDismissals(null, save));
+  }, []);
 
   useEffect(() => {
     if (!fontsLoaded) return;

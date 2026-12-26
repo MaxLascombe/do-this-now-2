@@ -11,7 +11,7 @@ import { TaskForm } from '../../../components/TaskForm'
 import { useToast } from '../../../components/ToastProvider'
 
 export default function EditTask() {
-  const { id } = useLocalSearchParams<{ id: string }>()
+  const { id, focus } = useLocalSearchParams<{ id: string; focus?: string }>()
   const router = useRouter()
   // Refetches on open; the form refills with fresh data until the user
   // changes something, and a save merges over the latest server copy.
@@ -134,6 +134,9 @@ export default function EditTask() {
           tags: seed.tags,
         }}
         taskId={id}
+        initialFocus={
+          focus === 'subtasks' || focus === 'due' ? focus : undefined
+        }
         isSaving={mutation.isPending}
         errorMessage={mutation.error?.message ?? null}
         onDelete={onDelete}

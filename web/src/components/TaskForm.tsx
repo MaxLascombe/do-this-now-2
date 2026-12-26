@@ -101,6 +101,7 @@ const TaskForm = ({
   onDelete,
   onCancel,
   onDirtyChange,
+  initialFocus,
 }: Partial<TaskInput> & {
   errorMessage?: string | null
   submitForm: (input: TaskInput) => void
@@ -114,6 +115,9 @@ const TaskForm = ({
   // Edit mode: told whether the user has changed anything since the form
   // mounted, so the page knows if fresh server data may refill it.
   onDirtyChange?: (dirty: boolean) => void
+  // Opened from the Stuck-task nudge: 'subtasks' lands on a fresh step to
+  // type (Break it down), 'due' on the due date (Move it).
+  initialFocus?: 'subtasks' | 'due'
 }) => {
   const api = useApi()
   const navigate = useNavigate()
@@ -181,11 +185,33 @@ const TaskForm = ({
 
   const nextSubtaskKey = useRef(0)
   const newKey = () => `s${++nextSubtaskKey.current}`
-  const [subtasks, setSubtasks] = useState<Array<FormSub>>(() =>
-    (initialSubtasks ?? []).map((s) => ({ ...s, _key: newKey() })),
-  )
+  const [subtasks, setSubtasks] = useState<Array<FormSub>>(() => {
+    const seeded = (initialSubtasks ?? []).map((s) => ({
+      ...s,
+      _key: newKey(),
+    }))
+    // Break it down: start with an empty step to type into. Seeded here, not
+    // in an effect, so it's part of the form's starting state (not "dirty").
+    if (initialFocus === 'subtasks') {
+      seeded.push({ done: false, title: '', _key: newKey() })
+    }
+    return seeded
+  })
   const [hasSubtasks, setHasSubtasks] = useState(subtasks.length > 0)
   if (subtasks.length > 0 && !hasSubtasks) setHasSubtasks(true)
+
+  useEffect(() => {
+    if (!initialFocus) return
+    const el =
+      initialFocus === 'subtasks'
+        ? document.querySelector<HTMLInputElement>(
+            `input[aria-label="Subtask ${subtasks.length}"]`,
+          )
+        : document.getElementById('due-date')
+    el?.scrollIntoView({ block: 'center' })
+    el?.focus()
+    // Mount only: the form remounts (new key) when fresh data refills it.
+  }, [])
 
   const [tags, setTags] = useState<Array<string>>(initialTags ?? [])
   const [tagDraft, setTagDraft] = useState('')
@@ -274,7 +300,9 @@ const TaskForm = ({
       rolling,
       repeatExceptions: sanitizeRepeatExceptions(repeatExceptions),
       repeatUntil: repeat === 'No Repeat' ? null : repeatUntil,
-      subtasks,
+      // A blank step nobody typed into (the empty row "Add subtask" or
+      // Break it down leaves) isn't a step.
+      subtasks: subtasks.filter((s) => s.done || s.title.trim() !== ''),
       tags,
     })
     if (!input.success) return setFormError(input.error)

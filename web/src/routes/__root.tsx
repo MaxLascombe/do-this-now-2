@@ -7,6 +7,7 @@ import {
 import { ApiProvider } from '@dtn/shared/api-client'
 import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
 
+import { initStuckDismissals } from '@dtn/shared/stuck'
 import { UndoProvider } from '@dtn/shared/undo'
 
 import { ClockKeeper } from '../components/ClockKeeper'
@@ -86,6 +87,7 @@ function RootDocument({ children }: { children: ReactNode }) {
                       <UndoHotkey />
                       <LiveSync />
                       <ClockKeeper />
+                      <StuckDismissalsLoader />
                       {children}
                     </ToastProvider>
                   </ConfirmProvider>
@@ -109,6 +111,27 @@ function RootDocument({ children }: { children: ReactNode }) {
       </html>
     </ClerkProvider>
   )
+}
+
+// Stuck-task nudge dismissals are per device: load this browser's list once.
+const STUCK_DISMISSALS_KEY = 'dtn.stuck.dismissed'
+function StuckDismissalsLoader() {
+  useEffect(() => {
+    let raw: string | null = null
+    try {
+      raw = window.localStorage.getItem(STUCK_DISMISSALS_KEY)
+    } catch {
+      // storage blocked: dismissals last for this tab only
+    }
+    initStuckDismissals(raw, (next) => {
+      try {
+        window.localStorage.setItem(STUCK_DISMISSALS_KEY, next)
+      } catch {
+        // storage full or blocked: keep the in-memory list
+      }
+    })
+  }, [])
+  return null
 }
 
 // Mirror <title> changes into a polite live region so screen readers hear SPA navigations.

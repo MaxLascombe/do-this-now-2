@@ -43,6 +43,26 @@ describe('read tools', () => {
     )
   })
 
+  it('what_to_do_now flags a task snoozed far more than usual as stuck', async () => {
+    const { call } = setup([
+      makeTask({ snoozeCount: 3 }),
+      makeTask({
+        id: '66666666-6666-4666-8666-666666666666',
+        title: 'Call the bank',
+        snoozeCount: 1,
+      }),
+    ])
+    const { data } = await call('what_to_do_now', {})
+    const byTitle = Object.fromEntries(
+      data.topTasks.map((t: { title: string; stuck: boolean }) => [
+        t.title,
+        t.stuck,
+      ]),
+    )
+    expect(byTitle).toEqual({ 'Write report': true, 'Call the bank': false })
+    expect(data.typicalSnoozesBeforeDone).toBe(1)
+  })
+
   it('list_tasks searches titles, subtasks and tags case-insensitively', async () => {
     const { call } = setup([
       makeTask(),
