@@ -114,14 +114,17 @@ export async function completeTaskTx(
       })
       .where(and(eq(tasks.userId, userId), eq(tasks.id, task.id)))
     // Advancing to the next subtask keeps the task in the Focus View —
-    // unless completing this subtask snoozed the whole task away, in which
-    // case it leaves the active list and should be deselected.
+    // unless completing this subtask snoozed the whole task away (every
+    // subtask left is snoozed), in which case it leaves the active list like
+    // a whole-task Snooze: deselected, and `left` so the caller's Done flows
+    // to the next Top Task exactly as it would for that Snooze.
+    let left = false
     if (isSnoozed(transition.nextTask)) {
       await clearSelectionIfTx(tx, userId, task.id, now)
       // Stays in Jump Back In, hidden while snoozed (like a task snooze).
-      await settleLeaveTx(tx, userId, task.id, leave, now)
+      left = await settleLeaveTx(tx, userId, task.id, leave, now)
     }
-    return { advanced: false, historyId: null, left: false, deleted: false }
+    return { advanced: false, historyId: null, left, deleted: false }
   }
 
   // Full completion: hand off to applyFullCompletion which figures out
