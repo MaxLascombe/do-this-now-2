@@ -1,6 +1,13 @@
 import * as Haptics from 'expo-haptics'
-import { useState, type ReactNode } from 'react'
-import { Modal, Pressable, Text, View, type ViewStyle } from 'react-native'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+  type ViewStyle,
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { startOfToday } from '@dtn/shared/day-index'
@@ -9,18 +16,26 @@ import {
   DUE_PICKER_WEEKDAYS,
   dueChips,
   dueSummary,
+  formatClock,
   monthGrid,
   monthLabel,
   monthOf,
   movedMessage,
   planDueMove,
+  planDueTimeMove,
   sameDay,
   shiftMonth,
+  timeSetMessage,
+  timeSlots,
+  timeTabLabel,
+  TIME_SLOT_COLUMNS,
+  type DueTab,
   type PickerMonth,
 } from '@dtn/shared/due-picker'
 import { newSafeDate } from '@dtn/shared/helpers'
 import { useUpdateTask } from '@dtn/shared/queries'
 import { useUndo } from '@dtn/shared/undo'
+import { type TaskInput } from '@dtn/shared/task-input'
 import { type Task } from '@dtn/shared/types'
 
 import { useToast } from './ToastProvider'
@@ -44,22 +59,17 @@ function useMoveDue() {
   const update = useUpdateTask()
   const toast = useToast()
   const undo = useUndo()
-  return (task: Task, date: Date) => {
-    const plan = planDueMove(task, date)
-    if (!plan.ok) {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error)
-      toast({ message: plan.error })
-      return
-    }
+  const save = (
+    task: Task,
+    input: TaskInput,
+    message: (saved: Task) => string,
+  ) => {
     void Haptics.selectionAsync()
     update
-      .mutateAsync({ id: task.id, input: plan.input })
+      .mutateAsync({ id: task.id, input })
       .then((saved) =>
         toast({
-          message: movedMessage(
-            saved.due ? newSafeDate(saved.due) : plan.landsOn,
-            startOfToday(),
-          ),
+          message: message(saved),
           actionLabel: 'Undo',
           onAction: () => void undo.undoLast(),
         }),
@@ -71,6 +81,25 @@ function useMoveDue() {
         }),
       )
   }
+  const moveDate = (task: Task, date: Date) => {
+    const plan = planDueMove(task, date)
+    if (!plan.ok) {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error)
+      toast({ message: plan.error })
+      return
+    }
+    save(task, plan.input, (saved) =>
+      movedMessage(
+        saved.due ? newSafeDate(saved.due) : plan.landsOn,
+        startOfToday(),
+      ),
+    )
+  }
+  const setTime = (task: Task, time: string | null) =>
+    save(task, planDueTimeMove(task, time), () =>
+      timeSetMessage(newSafeDate(task.due), time, startOfToday()),
+    )
+  return { moveDate, setTime }
 }
 
 // The due label as a button. Its press never reaches the row (a nested
@@ -101,7 +130,7 @@ export function DueButton({
     setOpenState(value)
     onOpenChange?.(value)
   }
-  const moveDue = useMoveDue()
+  const { moveDate, setTime } = useMoveDue()
   const color = overdue ? OVERDUE : (textStyle?.color ?? '#71717a')
   return (
     <>
@@ -136,7 +165,11 @@ export function DueButton({
         onClose={() => setOpen(false)}
         onPick={(d) => {
           setOpen(false)
-          if (!sameDay(d, newSafeDate(task.due))) moveDue(task, d)
+          if (!sameDay(d, newSafeDate(task.due))) moveDate(task, d)
+        }}
+        onPickTime={(t) => {
+          setOpen(false)
+          if (t !== (task.dueTime ?? null)) setTime(task, t)
         }}
       />
     </>
@@ -148,11 +181,13 @@ function DueSheet({
   task,
   onClose,
   onPick,
+  onPickTime,
 }: {
   open: boolean
   task: Task
   onClose: () => void
   onPick: (d: Date) => void
+  onPickTime: (t: string | null) => void
 }) {
   const insets = useSafeAreaInsets()
   return (
@@ -212,7 +247,12 @@ function DueSheet({
             {task.emoji} {task.title}
           </Text>
           {open ? (
-            <DuePanel due={newSafeDate(task.due)} onPick={onPick} />
+            <DuePanel
+              due={newSafeDate(task.due)}
+              dueTime={task.dueTime ?? null}
+              onPick={onPick}
+              onPickTime={onPickTime}
+            />
           ) : null}
         </View>
       </View>
@@ -222,12 +262,17 @@ function DueSheet({
 
 function DuePanel({
   due,
+  dueTime,
   onPick,
+  onPickTime,
 }: {
   due: Date
+  dueTime: string | null
   onPick: (d: Date) => void
+  onPickTime: (t: string | null) => void
 }) {
   const today = startOfToday()
+  const [tab, setTab] = useState<DueTab>('date')
   const [month, setMonth] = useState<PickerMonth>(() => monthOf(due))
   const cells = monthGrid(month, { due, today })
   return (
@@ -251,9 +296,54 @@ function DuePanel({
           {DUE_PICKER_EYEBROW}
         </Text>
         <Text style={{ fontFamily: MONO, fontSize: 12, color: '#a1a1aa' }}>
-          {dueSummary(due, today)}
+          {dueSummary(due, today, dueTime)}
         </Text>
       </View>
+
+      <View
+        accessibilityRole="tablist"
+        style={{
+          flexDirection: 'row',
+          gap: 4,
+          padding: 3,
+          borderRadius: 10,
+          borderWidth: 1,
+          borderColor: '#27272a',
+          backgroundColor: '#09090b',
+        }}
+      >
+        {(['date', 'time'] as const).map((t) => (
+          <Pressable
+            key={t}
+            onPress={() => setTab(t)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: tab === t }}
+            style={{
+              flex: 1,
+              minHeight: 36,
+              borderRadius: 8,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: tab === t ? '#3f3f46' : 'transparent',
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: tab === t ? MONO_SEMI : MONO,
+                fontSize: 13,
+                color: tab === t ? '#fafafa' : '#a1a1aa',
+              }}
+            >
+              {t === 'date' ? 'Date' : timeTabLabel(dueTime)}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {tab === 'time' ? (
+        <TimeSlots dueTime={dueTime} onPickTime={onPickTime} />
+      ) : (
+        <>
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
         {dueChips(today, due).map((c) => (
@@ -381,6 +471,101 @@ function DuePanel({
           ),
         )}
       </View>
+        </>
+      )}
+    </View>
+  )
+}
+
+// The Time tab: No time, then half-hour slots in a scrolling grid that
+// opens scrolled to the current time.
+function TimeSlots({
+  dueTime,
+  onPickTime,
+}: {
+  dueTime: string | null
+  onPickTime: (t: string | null) => void
+}) {
+  const slots = timeSlots(dueTime)
+  const scrollRef = useRef<ScrollView>(null)
+  useEffect(() => {
+    const i = slots.indexOf(dueTime ?? '')
+    if (i < 0) return
+    const row = Math.floor(i / TIME_SLOT_COLUMNS)
+    scrollRef.current?.scrollTo({ y: Math.max(0, (row - 2) * CELL), animated: false })
+    // Only on open.
+  }, [])
+  const none = dueTime === null
+  return (
+    <View style={{ gap: 8 }}>
+      <Pressable
+        onPress={() => onPickTime(null)}
+        accessibilityRole="button"
+        accessibilityState={{ selected: none }}
+        style={({ pressed }) => ({
+          alignSelf: 'flex-start',
+          minHeight: 36,
+          justifyContent: 'center',
+          paddingHorizontal: 12,
+          borderRadius: 999,
+          borderWidth: 1,
+          borderColor: none ? '#fafafa' : '#3f3f46',
+          backgroundColor: none ? '#fafafa' : pressed ? '#27272a' : 'transparent',
+        })}
+      >
+        <Text
+          style={{
+            fontFamily: MONO,
+            fontSize: 13,
+            color: none ? '#09090b' : '#a1a1aa',
+          }}
+        >
+          No time
+        </Text>
+      </Pressable>
+      <ScrollView ref={scrollRef} style={{ height: CELL * 7 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+          {slots.map((t) => {
+            const on = t === dueTime
+            return (
+              <View
+                key={t}
+                style={{ width: `${100 / TIME_SLOT_COLUMNS}%`, padding: 1 }}
+              >
+                <Pressable
+                  onPress={() => onPickTime(t)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  style={({ pressed }) => ({
+                    height: CELL - 2,
+                    borderRadius: 8,
+                    borderWidth: 1,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderColor: on ? '#fafafa' : 'transparent',
+                    backgroundColor: on
+                      ? '#fafafa'
+                      : pressed
+                        ? '#27272a'
+                        : 'transparent',
+                  })}
+                >
+                  <Text
+                    style={{
+                      fontFamily: on ? MONO_BOLD : MONO,
+                      fontSize: 13,
+                      fontVariant: ['tabular-nums'],
+                      color: on ? '#09090b' : '#d4d4d8',
+                    }}
+                  >
+                    {formatClock(t)}
+                  </Text>
+                </Pressable>
+              </View>
+            )
+          })}
+        </View>
+      </ScrollView>
     </View>
   )
 }

@@ -64,9 +64,11 @@ export const SHORTCUTS = {
   // Quick Due Picker (the popover a due date opens) — bound by the popover
   // itself while it's open, ahead of every page shortcut; its footer is the
   // ambient hint, so these rows are display-only.
+  // On the Time tab the arrows move between time slots instead.
   dueDay: { display: '← →', label: 'Move a day' },
   dueWeek: { display: '↑ ↓', label: 'Move a week' },
   dueSave: { display: '↵', label: 'Save date' },
+  dueTab: { display: 't', label: 'Date / Time tab' },
   dueClose: { display: 'Esc', label: 'Close' },
 
   // Anywhere — handled directly in ShortcutsHelp, listed here for the modal.
@@ -149,7 +151,7 @@ export const HELP_GROUPS: ReadonlyArray<{
   { title: 'Stats', items: [S.home] },
   {
     title: 'Due date picker',
-    items: [S.dueDay, S.dueWeek, S.dueSave, S.dueClose],
+    items: [S.dueDay, S.dueWeek, S.dueSave, S.dueTab, S.dueClose],
   },
   { title: 'Anywhere', items: [S.help] },
 ]

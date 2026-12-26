@@ -2,22 +2,27 @@ import { startOfToday } from '@dtn/shared/day-index'
 import {
   DUE_PICKER_EYEBROW,
   DUE_PICKER_KEY_HINT,
+  DUE_PICKER_TIME_KEY_HINT,
   DUE_PICKER_WEEKDAYS,
   dueChips,
   dueSummary,
+  formatClock,
   monthGrid,
   monthLabel,
   monthOf,
   moveHighlight,
   moveKeyFor,
+  moveSlot,
   sameDay,
   shiftMonth,
+  timeSlots,
+  timeTabLabel,
 } from '@dtn/shared/due-picker'
 import { newSafeDate } from '@dtn/shared/helpers'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useMoveDue } from '../hooks/useMoveDue'
-import type { PickerMonth } from '@dtn/shared/due-picker'
+import type { DueTab, PickerMonth } from '@dtn/shared/due-picker'
 import type { Task } from '@dtn/shared/types'
 import type { CSSProperties, MouseEvent, ReactNode } from 'react'
 
@@ -44,26 +49,41 @@ const usePhoneWidth = () => {
 // popover and the phone sheet. One tap on a chip or a day calls `onPick`.
 export function DuePickerPanel({
   due,
+  dueTime,
   today,
   onPick,
+  onPickTime,
+  tab,
+  onTab,
   highlight,
+  slotHighlight,
   month,
   onMonth,
   cell,
   keyHint,
 }: {
   due: Date
+  dueTime: string | null
   today: Date
   onPick: (d: Date) => void
-  // The keyboard cursor (desktop), drawn as a ring; null when untouched.
+  onPickTime: (t: string | null) => void
+  tab: DueTab
+  onTab: (t: DueTab) => void
+  // The keyboard cursors (desktop), drawn as a ring; null when untouched.
   highlight: Date | null
+  slotHighlight: string | null
   month: PickerMonth
   onMonth: (m: PickerMonth) => void
-  // Day tap target: 36px desktop, 44px phone.
+  // Day / slot tap target: 36px desktop, 44px phone.
   cell: number
   keyHint: boolean
 }) {
   const cells = monthGrid(month, { due, today })
+  const tabClass = (on: boolean) =>
+    'h-[30px] flex-1 rounded-lg text-xs transition-colors ' +
+    (on
+      ? 'bg-zinc-700 font-semibold text-zinc-50'
+      : 'text-zinc-400 hover:text-zinc-100')
   return (
     <div className="flex flex-col gap-3 text-left font-mono">
       <div className="flex items-baseline justify-between">
@@ -71,98 +91,205 @@ export function DuePickerPanel({
           {DUE_PICKER_EYEBROW}
         </span>
         <span className="text-[11px] text-zinc-400">
-          {dueSummary(due, today)}
+          {dueSummary(due, today, dueTime)}
         </span>
       </div>
-      <div className="flex flex-wrap gap-1.5">
-        {dueChips(today, due).map((c) => (
+      <div
+        role="tablist"
+        aria-label="Due date or time"
+        className="flex gap-1 rounded-[10px] border border-zinc-800 bg-zinc-950 p-[3px]"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'date'}
+          onClick={() => onTab('date')}
+          className={tabClass(tab === 'date')}
+          style={{ minHeight: cell === 44 ? 36 : undefined }}
+        >
+          Date
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'time'}
+          onClick={() => onTab('time')}
+          className={tabClass(tab === 'time')}
+          style={{ minHeight: cell === 44 ? 36 : undefined }}
+        >
+          {timeTabLabel(dueTime)}
+        </button>
+      </div>
+      {tab === 'time' ? (
+        <TimeSlots
+          dueTime={dueTime}
+          onPickTime={onPickTime}
+          slotHighlight={slotHighlight}
+          cell={cell}
+        />
+      ) : (
+        <>
+          <div className="flex flex-wrap gap-1.5">
+            {dueChips(today, due).map((c) => (
+              <button
+                key={c.label}
+                type="button"
+                onClick={() => onPick(c.date)}
+                aria-pressed={c.active}
+                className={
+                  'rounded-full border px-2.5 py-1 text-xs transition-colors ' +
+                  (c.active
+                    ? 'border-zinc-50 bg-zinc-50 text-zinc-950'
+                    : 'border-zinc-700 text-zinc-400 hover:border-zinc-500 hover:text-zinc-100')
+                }
+                style={{ minHeight: cell === 44 ? 36 : undefined }}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center justify-between">
+            <MonthButton
+              label="Previous month"
+              onClick={() => onMonth(shiftMonth(month, -1))}
+            >
+              ‹
+            </MonthButton>
+            <span
+              className="text-[13px] font-semibold text-zinc-50"
+              aria-live="polite"
+            >
+              {monthLabel(month)}
+            </span>
+            <MonthButton
+              label="Next month"
+              onClick={() => onMonth(shiftMonth(month, 1))}
+            >
+              ›
+            </MonthButton>
+          </div>
+          <div className="grid grid-cols-7 gap-0.5 text-center" role="grid">
+            {DUE_PICKER_WEEKDAYS.map((w) => (
+              <span
+                key={w}
+                className="pb-1 text-[10px] text-zinc-500"
+                aria-hidden="true"
+              >
+                {w}
+              </span>
+            ))}
+            {cells.map((c) =>
+              c.kind === 'blank' ? (
+                <span key={c.key} style={{ height: cell }} />
+              ) : (
+                <button
+                  key={c.key}
+                  type="button"
+                  aria-label={c.label}
+                  aria-current={c.isDue ? 'date' : undefined}
+                  onClick={() => onPick(c.date)}
+                  className={
+                    'rounded-lg border text-[13px] tabular-nums transition-colors ' +
+                    (c.isDue
+                      ? 'border-zinc-50 bg-zinc-50 font-bold text-zinc-950'
+                      : c.isToday
+                        ? 'border-zinc-600 text-zinc-50 hover:bg-zinc-800'
+                        : c.isPast
+                          ? 'border-transparent hover:bg-zinc-800'
+                          : 'border-transparent font-semibold text-zinc-200 hover:bg-zinc-800') +
+                    (highlight && sameDay(highlight, c.date)
+                      ? ' ring-2 ring-zinc-300 ring-offset-1 ring-offset-zinc-900'
+                      : '')
+                  }
+                  // Past days are dimmer but still 5.2:1 on zinc-900.
+                  style={{
+                    height: cell,
+                    color:
+                      !c.isDue && !c.isToday && c.isPast
+                        ? '#8b8b94'
+                        : undefined,
+                  }}
+                >
+                  {c.day}
+                </button>
+              ),
+            )}
+          </div>
+        </>
+      )}
+      {keyHint && (
+        <div className="border-t border-zinc-800 pt-2.5 text-[10px] text-zinc-500">
+          {tab === 'time' ? DUE_PICKER_TIME_KEY_HINT : DUE_PICKER_KEY_HINT}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// The Time tab: No time, then half-hour slots in a scrolling grid that
+// opens scrolled to the current time.
+function TimeSlots({
+  dueTime,
+  onPickTime,
+  slotHighlight,
+  cell,
+}: {
+  dueTime: string | null
+  onPickTime: (t: string | null) => void
+  slotHighlight: string | null
+  cell: number
+}) {
+  const listRef = useRef<HTMLDivElement>(null)
+  const target = slotHighlight ?? dueTime
+  useEffect(() => {
+    const el = listRef.current?.querySelector<HTMLElement>(
+      `[data-slot="${target ?? ''}"]`,
+    )
+    // scrollIntoView is missing in jsdom.
+    if (el && typeof el.scrollIntoView === 'function')
+      el.scrollIntoView({ block: 'nearest' })
+  }, [target])
+  return (
+    <div className="flex flex-col gap-2">
+      <button
+        type="button"
+        onClick={() => onPickTime(null)}
+        aria-pressed={dueTime === null}
+        className={
+          'self-start rounded-full border px-2.5 py-1 text-xs transition-colors ' +
+          (dueTime === null
+            ? 'border-zinc-50 bg-zinc-50 text-zinc-950'
+            : 'border-zinc-700 text-zinc-400 hover:border-zinc-500 hover:text-zinc-100')
+        }
+        style={{ minHeight: cell === 44 ? 36 : undefined }}
+      >
+        No time
+      </button>
+      <div
+        ref={listRef}
+        className="grid grid-cols-3 content-start gap-0.5 overflow-y-auto"
+        style={{ height: cell * 7 }}
+      >
+        {timeSlots(dueTime).map((t) => (
           <button
-            key={c.label}
+            key={t}
             type="button"
-            onClick={() => onPick(c.date)}
-            aria-pressed={c.active}
+            data-slot={t}
+            aria-pressed={t === dueTime}
+            onClick={() => onPickTime(t)}
             className={
-              'rounded-full border px-2.5 py-1 text-xs transition-colors ' +
-              (c.active
-                ? 'border-zinc-50 bg-zinc-50 text-zinc-950'
-                : 'border-zinc-700 text-zinc-400 hover:border-zinc-500 hover:text-zinc-100')
+              'rounded-lg border text-xs tabular-nums transition-colors ' +
+              (t === dueTime
+                ? 'border-zinc-50 bg-zinc-50 font-bold text-zinc-950'
+                : 'border-transparent text-zinc-300 hover:bg-zinc-800') +
+              (t === slotHighlight ? ' ring-2 ring-zinc-300 ring-inset' : '')
             }
-            style={{ minHeight: cell === 44 ? 36 : undefined }}
+            style={{ minHeight: cell === 44 ? 44 : 34 }}
           >
-            {c.label}
+            {formatClock(t)}
           </button>
         ))}
       </div>
-      <div className="flex items-center justify-between">
-        <MonthButton
-          label="Previous month"
-          onClick={() => onMonth(shiftMonth(month, -1))}
-        >
-          ‹
-        </MonthButton>
-        <span
-          className="text-[13px] font-semibold text-zinc-50"
-          aria-live="polite"
-        >
-          {monthLabel(month)}
-        </span>
-        <MonthButton
-          label="Next month"
-          onClick={() => onMonth(shiftMonth(month, 1))}
-        >
-          ›
-        </MonthButton>
-      </div>
-      <div className="grid grid-cols-7 gap-0.5 text-center" role="grid">
-        {DUE_PICKER_WEEKDAYS.map((w) => (
-          <span
-            key={w}
-            className="pb-1 text-[10px] text-zinc-500"
-            aria-hidden="true"
-          >
-            {w}
-          </span>
-        ))}
-        {cells.map((c) =>
-          c.kind === 'blank' ? (
-            <span key={c.key} style={{ height: cell }} />
-          ) : (
-            <button
-              key={c.key}
-              type="button"
-              aria-label={c.label}
-              aria-current={c.isDue ? 'date' : undefined}
-              onClick={() => onPick(c.date)}
-              className={
-                'rounded-lg border text-[13px] tabular-nums transition-colors ' +
-                (c.isDue
-                  ? 'border-zinc-50 bg-zinc-50 font-bold text-zinc-950'
-                  : c.isToday
-                    ? 'border-zinc-600 text-zinc-50 hover:bg-zinc-800'
-                    : c.isPast
-                      ? 'border-transparent hover:bg-zinc-800'
-                      : 'border-transparent font-semibold text-zinc-200 hover:bg-zinc-800') +
-                (highlight && sameDay(highlight, c.date)
-                  ? ' ring-2 ring-zinc-300 ring-offset-1 ring-offset-zinc-900'
-                  : '')
-              }
-              // Past days are dimmer but still 5.2:1 on zinc-900.
-              style={{
-                height: cell,
-                color:
-                  !c.isDue && !c.isToday && c.isPast ? '#8b8b94' : undefined,
-              }}
-            >
-              {c.day}
-            </button>
-          ),
-        )}
-      </div>
-      {keyHint && (
-        <div className="border-t border-zinc-800 pt-2.5 text-[10px] text-zinc-500">
-          {DUE_PICKER_KEY_HINT}
-        </div>
-      )}
     </div>
   )
 }
@@ -276,23 +403,49 @@ function DuePickerOverlay({
   onClose: (refocus: boolean) => void
 }) {
   const phone = usePhoneWidth()
-  const moveDue = useMoveDue()
+  const { moveDate, setTime } = useMoveDue()
   const today = startOfToday()
   const due = newSafeDate(task.due)
+  const dueTime = task.dueTime ?? null
+  const [tab, setTab] = useState<DueTab>('date')
   const [month, setMonth] = useState<PickerMonth>(() => monthOf(due))
   const [highlight, setHighlight] = useState<Date | null>(null)
+  const [slotHighlight, setSlotHighlight] = useState<string | null>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<CSSProperties | null>(null)
 
   const pick = (d: Date) => {
     onClose(true)
     if (sameDay(d, due)) return
-    moveDue(task, d)
+    moveDate(task, d)
+  }
+  const pickTime = (t: string | null) => {
+    onClose(true)
+    if (t === dueTime) return
+    setTime(task, t)
   }
 
   // Keep the newest handlers for the window listener without re-binding.
-  const stateRef = useRef({ highlight, due, pick, onClose })
-  stateRef.current = { highlight, due, pick, onClose }
+  const stateRef = useRef({
+    tab,
+    highlight,
+    slotHighlight,
+    due,
+    dueTime,
+    pick,
+    pickTime,
+    onClose,
+  })
+  stateRef.current = {
+    tab,
+    highlight,
+    slotHighlight,
+    due,
+    dueTime,
+    pick,
+    pickTime,
+    onClose,
+  }
 
   // The picker owns the keyboard while open: Esc closes, arrows move, ↵
   // saves — captured on window ahead of every page shortcut (all of which
@@ -307,23 +460,40 @@ function DuePickerOverlay({
         s.onClose(true)
         return
       }
+      if (e.key === 't') {
+        e.preventDefault()
+        const next = s.tab === 'date' ? 'time' : 'date'
+        stateRef.current = { ...s, tab: next }
+        setTab(next)
+        return
+      }
       const move = moveKeyFor(e.key)
+      // Two quick presses can land before a re-render: keep the ref current.
+      if (move && s.tab === 'time') {
+        e.preventDefault()
+        const slots = timeSlots(s.dueTime)
+        const from = slots.indexOf(s.slotHighlight ?? s.dueTime ?? '12:00')
+        const next = slots[moveSlot(Math.max(0, from), move, slots.length)]
+        stateRef.current = { ...s, slotHighlight: next }
+        setSlotHighlight(next)
+        return
+      }
       if (move) {
         e.preventDefault()
         const next = moveHighlight(s.highlight ?? s.due, move)
-        // Two quick presses can land before a re-render: keep the ref current.
         stateRef.current = { ...s, highlight: next }
         setHighlight(next)
         setMonth(monthOf(next))
         return
       }
       if (e.key === 'Enter') {
-        // A focused chip / day / month button activates itself.
+        // A focused chip / day / slot / month button activates itself.
         const el = document.activeElement
         if (el instanceof HTMLButtonElement && panelRef.current?.contains(el))
           return
         e.preventDefault()
-        s.pick(s.highlight ?? s.due)
+        if (s.tab === 'time') s.pickTime(s.slotHighlight ?? s.dueTime)
+        else s.pick(s.highlight ?? s.due)
       }
     }
     const onDown = (e: Event) => {
@@ -374,9 +544,14 @@ function DuePickerOverlay({
   const panel = (
     <DuePickerPanel
       due={due}
+      dueTime={dueTime}
       today={today}
       onPick={pick}
+      onPickTime={pickTime}
+      tab={tab}
+      onTab={setTab}
       highlight={highlight}
+      slotHighlight={slotHighlight}
       month={month}
       onMonth={setMonth}
       cell={phone ? 44 : 36}

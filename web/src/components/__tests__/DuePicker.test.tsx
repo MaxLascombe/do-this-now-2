@@ -98,7 +98,7 @@ describe('DueButton', () => {
     open()
     expect(rowClick).not.toHaveBeenCalled()
     expect(screen.getByRole('dialog', { name: 'Due date' })).toBeTruthy()
-    expect(screen.getByText('Wed, Dec 23 · 3 days ago')).toBeTruthy()
+    expect(screen.getByText('Wed, Dec 23 · 3 days ago · 9:30 AM')).toBeTruthy()
     expect(screen.getByText('December 2026')).toBeTruthy()
   })
 
@@ -190,5 +190,56 @@ describe('DueButton opened from outside ("Move it")', () => {
     expect(screen.getByRole('dialog', { name: 'Due date' })).toBeTruthy()
     fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+})
+
+describe('Time tab', () => {
+  it('sets a time in one tap, keeping the date', async () => {
+    const { update } = setup()
+    open()
+    fireEvent.click(screen.getByRole('tab', { name: 'Time · 9:30 AM' }))
+    fireEvent.click(screen.getByRole('button', { name: '5:00 PM' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    expect(update.mock.calls[0][1]).toMatchObject({
+      due: '2026-12-23',
+      dueTime: '17:00',
+    })
+    expect(await screen.findByText('Due Wed Dec 23 at 5:00 PM')).toBeTruthy()
+  })
+
+  it('clears the time with No time', async () => {
+    const { update } = setup()
+    open()
+    fireEvent.click(screen.getByRole('tab', { name: 'Time · 9:30 AM' }))
+    fireEvent.click(screen.getByRole('button', { name: 'No time' }))
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    expect(update.mock.calls[0][1]).toMatchObject({ dueTime: null })
+    expect(await screen.findByText('Time cleared')).toBeTruthy()
+  })
+
+  it('t switches tabs; arrows move slots and ↵ saves', async () => {
+    const { update, pageKey } = setup()
+    open()
+    act(() => {
+      fireEvent.keyDown(document.body, { key: 't' })
+    })
+    expect(
+      screen
+        .getByRole('tab', { name: 'Time · 9:30 AM' })
+        .getAttribute('aria-selected'),
+    ).toBe('true')
+    act(() => {
+      fireEvent.keyDown(document.body, { key: 'ArrowRight' })
+      fireEvent.keyDown(document.body, { key: 'ArrowDown' })
+    })
+    act(() => {
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      fireEvent.keyDown(document.body, { key: 'Enter' })
+    })
+    expect(pageKey).not.toHaveBeenCalled()
+    // 9:30 → 10:00 → 11:30 (a row is three slots).
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1))
+    expect(update.mock.calls[0][1]).toMatchObject({ dueTime: '11:30' })
   })
 })
