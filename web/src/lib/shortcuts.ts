@@ -58,6 +58,14 @@ export const SHORTCUTS = {
   prevDay: { key: 'left', display: '←', label: 'Previous day' },
   nextDay: { key: 'right', display: '→', label: 'Next day' },
 
+  // Quick Due Picker (the popover a due date opens) — bound by the popover
+  // itself while it's open, ahead of every page shortcut; its footer is the
+  // ambient hint, so these rows are display-only.
+  dueDay: { display: '← →', label: 'Move a day' },
+  dueWeek: { display: '↑ ↓', label: 'Move a week' },
+  dueSave: { display: '↵', label: 'Save date' },
+  dueClose: { display: 'Esc', label: 'Close' },
+
   // Anywhere — handled directly in ShortcutsHelp, listed here for the modal.
   help: { display: '?', label: 'Keyboard shortcuts' },
 } satisfies Record<string, Shortcut>
@@ -136,5 +144,9 @@ export const HELP_GROUPS: ReadonlyArray<{
   },
   { title: 'History', items: [S.prevDay, S.nextDay, S.home] },
   { title: 'Stats', items: [S.home] },
+  {
+    title: 'Due date picker',
+    items: [S.dueDay, S.dueWeek, S.dueSave, S.dueClose],
+  },
   { title: 'Anywhere', items: [S.help] },
 ]

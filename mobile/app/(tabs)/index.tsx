@@ -1,4 +1,6 @@
 import { betweenActive } from '@dtn/shared/between'
+import { dayIndex } from '@dtn/shared/day-index'
+import { newSafeDate } from '@dtn/shared/helpers'
 import { withRepeatExceptionsLabel } from '@dtn/shared/repeat-exceptions'
 import { findNextActionableSubtask, isSnoozed } from '@dtn/shared/task-sorting'
 import {
@@ -46,6 +48,7 @@ import {
 } from 'react-native'
 
 import { BetweenTimeWidget } from '../../components/BetweenTimeWidget'
+import { DueButton } from '../../components/DuePicker'
 import { EmptyTasks } from '../../components/EmptyTasks'
 import { JumpBackIn } from '../../components/JumpBackIn'
 import { ErrorState } from '../../components/ErrorState'
@@ -565,7 +568,33 @@ function Hero({
           gap: 8,
         }}
       >
-        {dueLabel && <Chip>{dueLabel}</Chip>}
+        {dueLabel && (
+          <DueButton
+            task={task}
+            label={dueLabel}
+            overdue={dayIndex(newSafeDate(task.due)) < 0}
+            textStyle={{ fontSize: 15, color: '#a1a1aa' }}
+            style={{
+              borderWidth: 1,
+              borderColor: '#27272a',
+              backgroundColor: 'rgba(24,24,27,0.8)',
+              paddingHorizontal: 12,
+              paddingVertical: 4,
+              borderRadius: 999,
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: 'JetBrainsMono_400Regular',
+                fontSize: 15,
+                color: '#52525b',
+                marginLeft: 6,
+              }}
+            >
+              ▾
+            </Text>
+          </DueButton>
+        )}
         {task.timeFrame ? <Chip>{minutesToHours(task.timeFrame)}</Chip> : null}
         {repeatLabel && <Chip>↻ {repeatLabel}</Chip>}
         {snoozeLabel && <Chip>Zz {task.snoozeCount}</Chip>}

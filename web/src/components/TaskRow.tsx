@@ -9,7 +9,8 @@ import { withRepeatExceptionsLabel } from '@dtn/shared/repeat-exceptions'
 import { isStuck } from '@dtn/shared/stuck'
 import { minutesToHours } from '@dtn/shared/time'
 import { useTimeSpentLabel } from '@dtn/shared/use-time-spent'
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useId, useRef, useState } from 'react'
+import { DueButton } from './DuePicker'
 import type { ReactNode } from 'react'
 import type { Task } from '@dtn/shared/types'
 
@@ -144,7 +145,10 @@ const TaskRowBase = ({
   onClick,
   onMouseEnter,
   emphasizeTimeSpent = false,
+  dueEditable = true,
 }: {
+  // The due label opens the Quick Due Picker; off for snapshots.
+  dueEditable?: boolean
   task: Task
   // Tasks page "By time spent": the time-spent chip (always shown when the
   // timer is non-zero) is the sort key, so it reads brighter.
@@ -160,6 +164,8 @@ const TaskRowBase = ({
   onClick?: () => void
   onMouseEnter?: () => void
 }) => {
+  const titleId = useId()
+  const metaId = useId()
   const subtaskCount = task.subtasks.length
   const doneCount = task.subtasks.filter((s) => s.done).length
   const dueLabel = formatDueLabel(task.due, task.dueTime)
@@ -205,21 +211,29 @@ const TaskRowBase = ({
         (dim ? ' opacity-70' : '')
       }
     >
-      <button
-        type="button"
-        onClick={onClick}
+      {/* The row body is one big button stretched under its content, so the
+          due date can be a real button of its own (no button-in-button). The
+          content ignores the pointer; only the due label takes clicks. */}
+      <div
         onMouseEnter={onMouseEnter}
-        className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left font-mono md:pr-0"
+        className="relative flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left font-mono md:pr-0"
       >
+        <button
+          type="button"
+          onClick={onClick}
+          aria-labelledby={titleId}
+          aria-describedby={metaId}
+          className="absolute inset-0 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-400"
+        />
         {rank != null && (
           <span
-            className="hidden w-4 shrink-0 text-center text-sm tabular-nums text-zinc-600 md:inline-block"
+            className="pointer-events-none hidden w-4 shrink-0 text-center text-sm tabular-nums text-zinc-600 md:inline-block"
             aria-hidden="true"
           >
             {rank}
           </span>
         )}
-        <span className="relative text-2xl leading-none">
+        <span className="pointer-events-none relative text-2xl leading-none">
           <span aria-hidden="true">{task.emoji}</span>
           {task.timerStartedAt && (
             <span
@@ -235,14 +249,18 @@ const TaskRowBase = ({
             />
           )}
         </span>
-        <div className="min-w-0 flex-1">
+        <div className="pointer-events-none min-w-0 flex-1">
           <div
+            id={titleId}
             className="truncate font-mono text-zinc-100"
             style={{ fontSize: '1.1rem', lineHeight: 1.15 }}
           >
             {task.title}
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs text-zinc-500">
+          <div
+            id={metaId}
+            className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs text-zinc-500"
+          >
             {timeSpentLabel && (
               <span
                 className={
@@ -252,14 +270,22 @@ const TaskRowBase = ({
                 {timeSpentLabel}
               </span>
             )}
-            {dueLabel && (
-              <span
-                title={isOverdue ? 'Overdue' : undefined}
-                style={isOverdue ? { color: OVERDUE } : undefined}
-              >
-                {dueLabel}
-              </span>
-            )}
+            {dueLabel &&
+              (dueEditable ? (
+                <DueButton
+                  task={task}
+                  label={dueLabel}
+                  overdue={isOverdue}
+                  className="pointer-events-auto relative z-10"
+                />
+              ) : (
+                <span
+                  title={isOverdue ? 'Overdue' : undefined}
+                  style={isOverdue ? { color: OVERDUE } : undefined}
+                >
+                  {dueLabel}
+                </span>
+              ))}
             {task.timeFrame ? (
               <span>{minutesToHours(task.timeFrame)}</span>
             ) : null}
@@ -292,11 +318,11 @@ const TaskRowBase = ({
           </div>
         </div>
         {kbd && (
-          <kbd className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 text-[10px] font-bold text-zinc-300 tabular-nums">
+          <kbd className="pointer-events-none rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 text-[10px] font-bold text-zinc-300 tabular-nums">
             {kbd}
           </kbd>
         )}
-      </button>
+      </div>
       {actions && (
         <div
           className={
