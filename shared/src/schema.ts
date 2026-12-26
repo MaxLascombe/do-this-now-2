@@ -260,6 +260,11 @@ export const userState = pgTable('user_state', {
   lentTaskId: uuid('lent_task_id').references(() => tasks.id, {
     onDelete: 'set null',
   }),
+  // When the user paused the clock (a task timer or Between Time), until
+  // something explicit resumes it: a task action, Start, Resume (ADR-0009,
+  // "a Pause holds until you act"). While set, the clock keeper starts
+  // nothing. Cleared whenever a clock starts.
+  clockPausedAt: timestamp('clock_paused_at', { withTimezone: true }),
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .notNull()
     .defaultNow(),

@@ -7,6 +7,7 @@ import {
   planClockFromCache,
   rollbackClock,
   selectionKey,
+  settleClockInCache,
   taskKeys,
 } from "../queries";
 import type { ClockState } from "../clock";
@@ -24,6 +25,7 @@ const base: ClockState = {
   lentTaskId: null,
   editingTaskId: null,
   betweenRunning: false,
+  paused: false,
   runningTimerIds: [],
   timerIdOf: (id) => id,
 };
@@ -108,6 +110,31 @@ describe("planClock", () => {
     expect(
       plan({ lentTaskId: "a", editingTaskId: "b", runningTimerIds: ["a"] }),
     ).toEqual({ returnLent: true, then: { kind: "lend", taskId: "b" } });
+  });
+});
+
+describe("planClock — a Pause holds until you act", () => {
+  it("paused, nothing Selected → nothing (no Between Time)", () => {
+    expect(planIsNoop(plan({ paused: true }))).toBe(true);
+  });
+
+  it("paused Selected Task → nothing, it stays paused", () => {
+    expect(planIsNoop(plan({ paused: true, selectedTaskId: "s" }))).toBe(true);
+  });
+
+  it("paused, opening an editor → no loan", () => {
+    expect(planIsNoop(plan({ paused: true, editingTaskId: "e" }))).toBe(true);
+    expect(
+      planIsNoop(
+        plan({ paused: true, editingTaskId: "s", selectedTaskId: "s" }),
+      ),
+    ).toBe(true);
+  });
+
+  it("paused after leaving a lent editor → the loan goes back, nothing starts", () => {
+    expect(
+      plan({ paused: true, lentTaskId: "e", selectedTaskId: "s" }),
+    ).toEqual({ returnLent: true, then: { kind: "none" } });
   });
 });
 
@@ -222,6 +249,27 @@ describe("keepClockInCache", () => {
       selectedTaskId: "s",
     });
     expect(planIsNoop(planClockFromCache(qc, "a")!)).toBe(true);
+  });
+
+  it("a Pause in the cache → no plan to apply", () => {
+    const qc = seed([s], {
+      selectedTaskId: "s",
+      clockPausedAt: new Date().toISOString(),
+    });
+    expect(planIsNoop(planClockFromCache(qc, null)!)).toBe(true);
+    expect(planIsNoop(planClockFromCache(qc, "a")!)).toBe(true);
+  });
+
+  it("a task action ends the Pause in the cache", () => {
+    const qc = seed([s], {
+      selectedTaskId: "s",
+      clockPausedAt: new Date().toISOString(),
+    });
+    const snap = settleClockInCache(qc);
+    expect(sel(qc).clockPausedAt).toBeNull();
+    expect(one(qc, "s").timerStartedAt).not.toBeNull();
+    rollbackClock(qc, snap);
+    expect(sel(qc).clockPausedAt).not.toBeNull();
   });
 
   it("rolls back exactly", () => {

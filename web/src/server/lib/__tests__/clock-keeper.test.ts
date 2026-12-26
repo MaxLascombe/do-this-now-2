@@ -6,8 +6,9 @@ import { taskToInput } from '@dtn/shared/task-input'
 
 import { db } from '../../../db'
 import { serverDeps } from '../../mcp/deps'
-import { completeTask, snoozeTask } from '../actions'
+import { completeTask, snoozeTask, unselect } from '../actions'
 import { keepClock } from '../clock'
+import { createTask, updateTask } from '../tasks'
 import { buildLockScreenState } from '../lockscreen'
 import { applyBetweenAction, applyTimerAction } from '../timer'
 
@@ -60,6 +61,7 @@ async function clock() {
   return {
     selectedTaskId: state?.selectedTaskId ?? null,
     lentTaskId: state?.lentTaskId ?? null,
+    paused: state?.clockPausedAt != null,
     running,
     betweenStartedAt: state?.betweenStartedAt?.getTime() ?? null,
     betweenAccumulated: state?.betweenAccumulatedSeconds ?? 0,
@@ -101,7 +103,7 @@ describe.skipIf(!hasDb)('keepClock (clock keeper)', () => {
       expect(c.running).toEqual([])
     })
 
-    it('Between Time paused → resumes with its bank', async () => {
+    it('Between Time stopped with no Pause → resumes with its bank', async () => {
       await seedBetween(120, false)
       await keep()
       const c = await clock()
@@ -116,10 +118,15 @@ describe.skipIf(!hasDb)('keepClock (clock keeper)', () => {
       expect(await clock()).toEqual(before)
     })
 
-    it('a paused Selected Task → its timer resumes, no Between Time', async () => {
+    it('a stopped Selected Task with no Pause → its timer resumes, no Between Time', async () => {
       const a = await makeTask()
       await start(a.id)
       await pause(a.id)
+      // A stop nobody chose (the bookkeeping an older client left behind).
+      await db
+        .update(userState)
+        .set({ clockPausedAt: null })
+        .where(eq(userState.userId, TEST_USER))
       await keep()
       const c = await clock()
       expect(c.running).toEqual([a.id])
@@ -168,11 +175,15 @@ describe.skipIf(!hasDb)('keepClock (clock keeper)', () => {
       ).toBeGreaterThanOrEqual(300)
     })
 
-    it('a paused Selected Task, editing another → the edited one runs; on leaving the Selected one resumes', async () => {
+    it('a stopped Selected Task with no Pause, editing another → the edited one runs; on leaving the Selected one resumes', async () => {
       const sel = await makeTask({ title: 'selected' })
       const other = await makeTask({ title: 'other' })
       await start(sel.id)
       await pause(sel.id)
+      await db
+        .update(userState)
+        .set({ clockPausedAt: null })
+        .where(eq(userState.userId, TEST_USER))
       await keep(other.id)
       let c = await clock()
       expect(c.running).toEqual([other.id])
@@ -185,13 +196,29 @@ describe.skipIf(!hasDb)('keepClock (clock keeper)', () => {
       expect(c.betweenStartedAt).toBeNull()
     })
 
-    it('editing the Selected Task (paused) → it just resumes, no loan', async () => {
+    it('while paused, opening another task’s editor lends nothing', async () => {
+      const sel = await makeTask({ title: 'selected' })
+      const other = await makeTask({ title: 'other' })
+      await start(sel.id)
+      await pause(sel.id)
+      await keep(other.id)
+      let c = await clock()
+      expect(c.running).toEqual([])
+      expect(c.lentTaskId).toBeNull()
+      expect(c.paused).toBe(true)
+      await keep(null)
+      c = await clock()
+      expect(c.running).toEqual([])
+      expect(c.betweenStartedAt).toBeNull()
+    })
+
+    it('while paused, opening the Selected Task’s editor keeps it paused', async () => {
       const a = await makeTask()
       await start(a.id)
       await pause(a.id)
       await keep(a.id)
       const c = await clock()
-      expect(c.running).toEqual([a.id])
+      expect(c.running).toEqual([])
       expect(c.lentTaskId).toBeNull()
     })
 
@@ -215,15 +242,19 @@ describe.skipIf(!hasDb)('keepClock (clock keeper)', () => {
       expect((await taskRow(a.id)).timerStartedAt).toBeNull()
     })
 
-    it('pausing the lent task in its editor holds until the next interaction there', async () => {
+    it('pausing the lent task in its editor holds; leaving gives the loan back and starts nothing', async () => {
       const a = await makeTask()
       await keep(a.id)
       await pause(a.id)
-      expect((await clock()).running).toEqual([])
       await keep(a.id)
-      const c = await clock()
-      expect(c.running).toEqual([a.id])
+      let c = await clock()
+      expect(c.running).toEqual([])
       expect(c.lentTaskId).toBe(a.id)
+      await keep(null)
+      c = await clock()
+      expect(c.running).toEqual([])
+      expect(c.lentTaskId).toBeNull()
+      expect(c.betweenStartedAt).toBeNull()
     })
 
     it('an explicit Start in the editor ends the loan: the task is Selected and stays running on leaving', async () => {
@@ -273,6 +304,90 @@ describe.skipIf(!hasDb)('keepClock (clock keeper)', () => {
     })
   })
 
+  describe('a Pause holds until you act', () => {
+    it('pausing the Selected Task → no interaction resumes it', async () => {
+      const a = await makeTask()
+      await start(a.id)
+      await pause(a.id)
+      expect((await clock()).paused).toBe(true)
+      await keep()
+      await keep()
+      const c = await clock()
+      expect(c.running).toEqual([])
+      expect(c.selectedTaskId).toBe(a.id)
+      expect(c.betweenStartedAt).toBeNull()
+    })
+
+    it('pausing Between Time → no interaction resumes it; Resume does', async () => {
+      await seedBetween(60, true)
+      await applyBetweenAction(TEST_USER, { kind: 'pause' })
+      await keep()
+      let c = await clock()
+      expect(c.betweenStartedAt).toBeNull()
+      expect(c.paused).toBe(true)
+      await applyBetweenAction(TEST_USER, { kind: 'start' })
+      c = await clock()
+      expect(c.betweenStartedAt).not.toBeNull()
+      expect(c.paused).toBe(false)
+    })
+
+    it('Resume (Start) on the paused task ends the Pause', async () => {
+      const a = await makeTask()
+      await start(a.id)
+      await pause(a.id)
+      await start(a.id)
+      const c = await clock()
+      expect(c.running).toEqual([a.id])
+      expect(c.paused).toBe(false)
+    })
+
+    it('a task action (an edit) resumes the Selected Task and ends the Pause', async () => {
+      const a = await makeTask()
+      await start(a.id)
+      await pause(a.id)
+      await updateTask(TEST_USER, a.id, {
+        ...taskToInput(await taskRow(a.id)),
+        title: 'renamed',
+      })
+      const c = await clock()
+      expect(c.running).toEqual([a.id])
+      expect(c.paused).toBe(false)
+    })
+
+    it('creating a task is a task action: it ends the Pause', async () => {
+      const a = await makeTask()
+      await start(a.id)
+      await pause(a.id)
+      await createTask(TEST_USER, {
+        ...taskToInput(await taskRow(a.id)),
+        title: 'new one',
+      })
+      const c = await clock()
+      expect(c.running).toEqual([a.id])
+      expect(c.paused).toBe(false)
+    })
+
+    it('Return while paused → Between Time runs, the Pause is over', async () => {
+      const a = await makeTask()
+      await start(a.id)
+      await pause(a.id)
+      await unselect(TEST_USER)
+      const c = await clock()
+      expect(c.selectedTaskId).toBeNull()
+      expect(c.betweenStartedAt).not.toBeNull()
+      expect(c.paused).toBe(false)
+    })
+
+    it('after the Pause ends, a later stop with no Pause is a gap the keeper fills', async () => {
+      await seedBetween(0, true)
+      await applyBetweenAction(TEST_USER, { kind: 'pause' })
+      await applyBetweenAction(TEST_USER, { kind: 'start' })
+      await applyBetweenAction(TEST_USER, { kind: 'reset' })
+      await keep()
+      expect((await clock()).betweenStartedAt).not.toBeNull()
+    })
+  })
+
   describe('MCP / AI tools start no clock', () => {
     it('snoozing with nothing running → no Between Time', async () => {
       const a = await makeTask()
@@ -291,6 +406,11 @@ describe.skipIf(!hasDb)('keepClock (clock keeper)', () => {
         ...taskToInput(row),
         title: 'renamed',
       })
+      const c = await clock()
+      expect(c.running).toEqual([])
+      // …and the Pause still holds against the keeper.
+      expect(c.paused).toBe(true)
+      await keep()
       expect((await clock()).running).toEqual([])
     })
 

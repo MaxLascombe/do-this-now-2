@@ -3,9 +3,11 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { and, eq, isNotNull, ne } from 'drizzle-orm'
 
 import { tasks, userState } from '@dtn/shared/schema'
-import { addToBetweenTx } from './between'
+import { addToBetweenTx, setClockPausedTx } from './between'
 import type { db } from '../../db'
 import type { Task } from '@dtn/shared/schema'
+
+export { setClockPausedTx }
 
 // Low-level timer row operations, free of completion policy so completion.ts
 // can build on them without an import cycle back through timer.ts.
@@ -158,7 +160,8 @@ export const clockSuppressed = (): boolean =>
 //   run) and Between Time runs, resuming a paused bank.
 // A clock already running is never restarted. `seconds` seeds Between Time
 // (a deleted Selected Task's banked time). Pausing a timer, or Between Time
-// itself, never comes through here, so a Pause holds until the next action.
+// itself, never comes through here, so a Pause holds until the next action,
+// which ends it (clockPausedAt cleared).
 // Under withoutClock nothing is resumed or started, except that `carryOn`
 // (a running clock just lost its task) keeps Between Time going.
 export async function settleClockTx(
@@ -209,4 +212,7 @@ export async function settleClockTx(
   }
   const runBetween = !ownerId && (!suppressed || carryOn)
   await addToBetweenTx(conn, userId, seconds, runBetween, now)
+  // A clock runs again (or was already running): any Pause is over. Under
+  // withoutClock a paused clock stays paused, so the Pause stands.
+  if (!suppressed || runBetween) await setClockPausedTx(conn, userId, null)
 }

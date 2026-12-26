@@ -1,0 +1,1 @@
+ALTER TABLE "user_state" ADD COLUMN "clock_paused_at" timestamp with time zone;

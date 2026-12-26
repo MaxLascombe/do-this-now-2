@@ -12,7 +12,11 @@
 //    taking any Between Time. Editing the Selected Task just resumes it.
 // 4. Otherwise the Selected Task's timer resumes, or — nothing Selected —
 //    Between Time runs.
-// A clock already running is left exactly as it is.
+// A clock already running is left exactly as it is. A Pause the user made
+// (`paused`) holds: the keeper then only gives back a lent clock and starts
+// nothing — no resume, no Between Time, no loan to an editor. Only an
+// explicit action ends a Pause (a task action through settleClockTx, Start,
+// Resume); the keeper fills only gaps nobody chose.
 
 export type ClockState = {
   selectedTaskId: string | null;
@@ -20,6 +24,8 @@ export type ClockState = {
   // The task whose editor is open on this device, if any.
   editingTaskId: string | null;
   betweenRunning: boolean;
+  // The user paused the clock and nothing has resumed it since.
+  paused: boolean;
   // Timer rows (Child→Keeper resolved) currently running.
   runningTimerIds: readonly string[];
   // Resolve a task id to the row holding its timer (a Child's Keeper).
@@ -41,7 +47,9 @@ export function planClock(s: ClockState): ClockPlan {
   const returnLent = !!s.lentTaskId && s.lentTaskId !== s.editingTaskId;
   const returned = returnLent ? s.timerIdOf(s.lentTaskId!) : null;
   const running = s.runningTimerIds.filter((id) => id !== returned);
-  if (running.length > 0) return { returnLent, then: { kind: "none" } };
+  if (running.length > 0 || s.paused) {
+    return { returnLent, then: { kind: "none" } };
+  }
   const editing = s.editingTaskId;
   if (editing && editing !== s.selectedTaskId) {
     return { returnLent, then: { kind: "lend", taskId: editing } };

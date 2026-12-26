@@ -183,6 +183,13 @@
       "when": 1798031775657,
       "tag": "0025_clock_lent_task",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798253095349,
+      "tag": "0026_clock_paused_at",
+      "breakpoints": true
     }
   ]
 }

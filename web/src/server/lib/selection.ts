@@ -17,6 +17,9 @@ export type Selection = {
   between: BetweenState
   // The task the clock is lent to while its editor is open (clock keeper).
   lentTaskId: string | null
+  // When the user paused the clock, until an explicit action resumes it
+  // (ADR-0009): while set, the clock keeper starts nothing.
+  clockPausedAt: string | null
 }
 
 // `tzOffsetMin` resolves the user's "today" for Jump Back In's visibility
@@ -33,6 +36,7 @@ export async function getSelection(
       betweenStartedAt: userState.betweenStartedAt,
       betweenAccumulatedSeconds: userState.betweenAccumulatedSeconds,
       lentTaskId: userState.lentTaskId,
+      clockPausedAt: userState.clockPausedAt,
     })
     .from(userState)
     .where(eq(userState.userId, userId))
@@ -48,6 +52,7 @@ export async function getSelection(
       accumulatedSeconds: row?.betweenAccumulatedSeconds ?? 0,
     },
     lentTaskId: row?.lentTaskId ?? null,
+    clockPausedAt: row?.clockPausedAt?.toISOString() ?? null,
   }
 }
 
