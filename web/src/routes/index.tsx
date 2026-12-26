@@ -29,6 +29,7 @@ import {
   willAdvanceSubtask,
 } from '@dtn/shared/task-transitions'
 import { minutesToHours } from '@dtn/shared/time'
+import { useStuckNudge } from '@dtn/shared/use-stuck'
 import {
   completionConfirmKind,
   currentTimerSeconds,
@@ -319,10 +320,17 @@ function Home() {
   }
   const deleteTaskAction = () => deleteTaskFor(selectedTask)
 
-  const goEditFor = (task: Task | null | undefined) => {
+  const goEditFor = (
+    task: Task | null | undefined,
+    focus?: 'subtasks' | 'due',
+  ) => {
     if (!task) return
     primeTaskCache(task)
-    navigate({ to: '/tasks/$id/edit', params: { id: task.id } })
+    navigate({
+      to: '/tasks/$id/edit',
+      params: { id: task.id },
+      search: focus ? { focus } : {},
+    })
   }
   const goEdit = () => goEditFor(selectedTask)
 
@@ -486,6 +494,8 @@ function Home() {
           onToggleSubtask={toggleSubtaskAction}
           onEdit={goEdit}
           onDelete={deleteTaskAction}
+          onBreakDown={() => goEditFor(selectedTask, 'subtasks')}
+          onMove={() => goEditFor(selectedTask, 'due')}
         />
       ) : tasks.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center text-zinc-500">
@@ -634,6 +644,8 @@ function Hero({
   onToggleSubtask,
   onEdit,
   onDelete,
+  onBreakDown,
+  onMove,
 }: {
   task: Task
   onReturn: () => void
@@ -642,7 +654,10 @@ function Hero({
   onToggleSubtask: (index: number) => void
   onEdit: () => void
   onDelete: () => void
+  onBreakDown: () => void
+  onMove: () => void
 }) {
+  const stuck = useStuckNudge(task)
   const nextSub =
     task.subtasks.length > 0
       ? findNextActionableSubtask(task.subtasks, new Date())
@@ -732,6 +747,16 @@ function Hero({
         )}
       </div>
 
+      {stuck && (
+        <StuckNudgeLine
+          label={stuck.label}
+          onBreakDown={onBreakDown}
+          onMove={onMove}
+          onDrop={onDelete}
+          onDismiss={stuck.dismiss}
+        />
+      )}
+
       <button
         type="button"
         onClick={onComplete}
@@ -790,6 +815,51 @@ function Hero({
           <SubtaskList subtasks={task.subtasks} onToggle={onToggleSubtask} />
         </div>
       )}
+    </div>
+  )
+}
+
+// Stuck-task nudge (shared/src/stuck.ts): the task has been put off far more
+// than usual. Three ways out, said once per occurrence; dismissable.
+function StuckNudgeLine({
+  label,
+  onBreakDown,
+  onMove,
+  onDrop,
+  onDismiss,
+}: {
+  label: string
+  onBreakDown: () => void
+  onMove: () => void
+  onDrop: () => void
+  onDismiss: () => void
+}) {
+  const action =
+    'rounded-full px-2 py-1 text-zinc-100 underline decoration-zinc-600 underline-offset-4 hover:decoration-zinc-100'
+  return (
+    <div
+      role="status"
+      className="mt-4 flex max-w-full flex-wrap items-center justify-center gap-x-1 gap-y-1 rounded-2xl border border-amber-300/25 bg-amber-300/5 py-1.5 pr-1.5 pl-4 font-mono text-xs md:mt-6 md:text-sm"
+    >
+      <span className="mr-1 text-amber-200">{label}</span>
+      <button type="button" className={action} onClick={onBreakDown}>
+        Break it down
+      </button>
+      <button type="button" className={action} onClick={onMove}>
+        Move it
+      </button>
+      <button type="button" className={action} onClick={onDrop}>
+        Drop it
+      </button>
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label="Dismiss"
+        title="Dismiss"
+        className="ml-1 flex h-7 w-7 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+      >
+        ✕
+      </button>
     </div>
   )
 }

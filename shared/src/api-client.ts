@@ -57,6 +57,8 @@ export function apiErrorFromResponse(
   })
 }
 
+export type SnoozeBaseline = { typicalSnoozes: number | null }
+
 export type ProgressTodayResult = {
   done: number
   lives: number
@@ -203,6 +205,8 @@ export interface ApiClient {
   }
   stats: {
     get(): Promise<StatsResult>
+    // Median snoozes before done, for the Stuck-task nudge.
+    snoozeBaseline(): Promise<SnoozeBaseline>
   }
 }
 

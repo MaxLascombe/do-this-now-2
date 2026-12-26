@@ -20,6 +20,7 @@ import {
 } from '@dtn/shared/queries'
 import { taskToInput } from '@dtn/shared/task-input'
 import { useUndo } from '@dtn/shared/undo'
+import { useStuckNudge } from '@dtn/shared/use-stuck'
 import {
   formatDueLabel,
   formatRepeat,
@@ -346,6 +347,12 @@ export default function Home() {
                 onSnooze={() => snoozeFor(focusTask, false)}
                 onEdit={() => router.push(`/tasks/${focusTask.id}/edit`)}
                 onDelete={() => deleteFor(focusTask)}
+                onBreakDown={() =>
+                  router.push(`/tasks/${focusTask.id}/edit?focus=subtasks`)
+                }
+                onMove={() =>
+                  router.push(`/tasks/${focusTask.id}/edit?focus=due`)
+                }
                 onToggleSubtask={toggleSubtask}
               />
             </View>
@@ -440,6 +447,8 @@ function Hero({
   onEdit,
   onDelete,
   onToggleSubtask,
+  onBreakDown,
+  onMove,
 }: {
   task: Task
   onReturn: () => void
@@ -448,7 +457,10 @@ function Hero({
   onEdit: () => void
   onDelete: () => void
   onToggleSubtask: (index: number) => void
+  onBreakDown: () => void
+  onMove: () => void
 }) {
+  const stuck = useStuckNudge(task)
   const nextSub =
     task.subtasks.length > 0
       ? findNextActionableSubtask(task.subtasks, new Date())
@@ -558,6 +570,16 @@ function Hero({
         {repeatLabel && <Chip>↻ {repeatLabel}</Chip>}
         {snoozeLabel && <Chip>Zz {task.snoozeCount}</Chip>}
       </View>
+
+      {stuck && (
+        <StuckNudgeLine
+          label={stuck.label}
+          onBreakDown={onBreakDown}
+          onMove={onMove}
+          onDrop={onDelete}
+          onDismiss={stuck.dismiss}
+        />
+      )}
 
       <Pressable
         onPress={onComplete}
@@ -716,6 +738,96 @@ function HeroTimer({ task }: { task: Task }) {
       plannedMinutes={timerTask.timeFrame}
       compact
     />
+  )
+}
+
+// Stuck-task nudge (shared/src/stuck.ts): same words and amber accent as
+// web's Focus View line, laid out as a small card on the phone.
+function StuckNudgeLine({
+  label,
+  onBreakDown,
+  onMove,
+  onDrop,
+  onDismiss,
+}: {
+  label: string
+  onBreakDown: () => void
+  onMove: () => void
+  onDrop: () => void
+  onDismiss: () => void
+}) {
+  const action = (text: string, onPress: () => void) => (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      hitSlop={6}
+      style={({ pressed }) => ({
+        paddingHorizontal: 10,
+        paddingVertical: 8,
+        borderRadius: 999,
+        backgroundColor: pressed ? '#27272a' : 'transparent',
+      })}
+    >
+      <Text
+        style={{
+          fontFamily: 'JetBrainsMono_500Medium',
+          fontSize: 14,
+          color: '#fafafa',
+          textDecorationLine: 'underline',
+        }}
+      >
+        {text}
+      </Text>
+    </Pressable>
+  )
+  return (
+    <View
+      accessibilityRole="summary"
+      style={{
+        marginTop: 16,
+        alignSelf: 'center',
+        maxWidth: 360,
+        borderWidth: 1,
+        borderColor: 'rgba(252,211,77,0.25)',
+        backgroundColor: 'rgba(252,211,77,0.05)',
+        borderRadius: 16,
+        paddingVertical: 8,
+        paddingLeft: 14,
+        paddingRight: 4,
+      }}
+    >
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
+        <Text
+          style={{
+            fontFamily: 'JetBrainsMono_400Regular',
+            fontSize: 14,
+            color: '#fde68a',
+          }}
+        >
+          {label}
+        </Text>
+        <Pressable
+          onPress={onDismiss}
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss"
+          hitSlop={8}
+          style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <Text style={{ color: '#71717a', fontSize: 15 }}>✕</Text>
+        </Pressable>
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginLeft: -10 }}>
+        {action('Break it down', onBreakDown)}
+        {action('Move it', onMove)}
+        {action('Drop it', onDrop)}
+      </View>
+    </View>
   )
 }
 

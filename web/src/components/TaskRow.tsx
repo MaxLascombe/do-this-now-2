@@ -4,7 +4,9 @@ import {
   formatSnoozeCount,
 } from '@dtn/shared/format'
 import { newSafeDate } from '@dtn/shared/helpers'
+import { useSnoozeBaseline } from '@dtn/shared/queries'
 import { withRepeatExceptionsLabel } from '@dtn/shared/repeat-exceptions'
+import { isStuck } from '@dtn/shared/stuck'
 import { minutesToHours } from '@dtn/shared/time'
 import { useTimeSpentLabel } from '@dtn/shared/use-time-spent'
 import { memo, useEffect, useRef, useState } from 'react'
@@ -161,6 +163,10 @@ const TaskRowBase = ({
   const subtaskCount = task.subtasks.length
   const doneCount = task.subtasks.filter((s) => s.done).length
   const dueLabel = formatDueLabel(task.due, task.dueTime)
+  // Stuck (shared/src/stuck.ts): the Zz chip turns amber; the Focus View
+  // carries the full nudge with its ways out.
+  const typicalSnoozes = useSnoozeBaseline().data?.typicalSnoozes ?? null
+  const stuck = isStuck(task, typicalSnoozes)
   const repeatLabel = withRepeatExceptionsLabel(
     formatRepeat(
       task.repeat,
@@ -273,9 +279,9 @@ const TaskRowBase = ({
             )}
             {snoozeLabel && (
               <span
-                className="tabular-nums"
-                title={snoozeLabel}
-                aria-label={snoozeLabel}
+                className={'tabular-nums' + (stuck ? ' text-amber-200' : '')}
+                title={stuck ? `${snoozeLabel} — stuck` : snoozeLabel}
+                aria-label={stuck ? `${snoozeLabel}, stuck` : snoozeLabel}
               >
                 Zz {task.snoozeCount}
               </span>

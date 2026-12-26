@@ -19,6 +19,7 @@ import { Route as ApiEventsRouteImport } from './routes/api/events'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as ApiSelectionRouteImport } from './routes/api/selection'
 import { Route as ApiSettingsRouteImport } from './routes/api/settings'
+import { Route as ApiSnoozeBaselineRouteImport } from './routes/api/snooze-baseline'
 import { Route as ApiStatsRouteImport } from './routes/api/stats'
 import { Route as ApiTasksRouteImport } from './routes/api/tasks'
 import { Route as TasksIndexRouteImport } from './routes/tasks.index'
@@ -94,6 +95,11 @@ const ApiSelectionRoute = ApiSelectionRouteImport.update({
 const ApiSettingsRoute = ApiSettingsRouteImport.update({
   id: '/api/settings',
   path: '/api/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSnoozeBaselineRoute = ApiSnoozeBaselineRouteImport.update({
+  id: '/api/snooze-baseline',
+  path: '/api/snooze-baseline',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiStatsRoute = ApiStatsRouteImport.update({
@@ -234,6 +240,7 @@ export interface FileRoutesByFullPath {
   '/api/mcp': typeof ApiMcpRoute
   '/api/selection': typeof ApiSelectionRouteWithChildren
   '/api/settings': typeof ApiSettingsRoute
+  '/api/snooze-baseline': typeof ApiSnoozeBaselineRoute
   '/api/stats': typeof ApiStatsRoute
   '/api/tasks': typeof ApiTasksRouteWithChildren
   '/tasks/$id': typeof TasksIdRouteWithChildren
@@ -271,6 +278,7 @@ export interface FileRoutesByTo {
   '/api/mcp': typeof ApiMcpRoute
   '/api/selection': typeof ApiSelectionRouteWithChildren
   '/api/settings': typeof ApiSettingsRoute
+  '/api/snooze-baseline': typeof ApiSnoozeBaselineRoute
   '/api/stats': typeof ApiStatsRoute
   '/api/tasks': typeof ApiTasksRouteWithChildren
   '/tasks': typeof TasksIndexRoute
@@ -308,6 +316,7 @@ export interface FileRoutesById {
   '/api/mcp': typeof ApiMcpRoute
   '/api/selection': typeof ApiSelectionRouteWithChildren
   '/api/settings': typeof ApiSettingsRoute
+  '/api/snooze-baseline': typeof ApiSnoozeBaselineRoute
   '/api/stats': typeof ApiStatsRoute
   '/api/tasks': typeof ApiTasksRouteWithChildren
   '/tasks/$id': typeof TasksIdRouteWithChildren
@@ -347,6 +356,7 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/api/selection'
     | '/api/settings'
+    | '/api/snooze-baseline'
     | '/api/stats'
     | '/api/tasks'
     | '/tasks/$id'
@@ -384,6 +394,7 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/api/selection'
     | '/api/settings'
+    | '/api/snooze-baseline'
     | '/api/stats'
     | '/api/tasks'
     | '/tasks'
@@ -420,6 +431,7 @@ export interface FileRouteTypes {
     | '/api/mcp'
     | '/api/selection'
     | '/api/settings'
+    | '/api/snooze-baseline'
     | '/api/stats'
     | '/api/tasks'
     | '/tasks/$id'
@@ -458,6 +470,7 @@ export interface RootRouteChildren {
   ApiMcpRoute: typeof ApiMcpRoute
   ApiSelectionRoute: typeof ApiSelectionRouteWithChildren
   ApiSettingsRoute: typeof ApiSettingsRoute
+  ApiSnoozeBaselineRoute: typeof ApiSnoozeBaselineRoute
   ApiStatsRoute: typeof ApiStatsRoute
   ApiTasksRoute: typeof ApiTasksRouteWithChildren
   TasksIdRoute: typeof TasksIdRouteWithChildren
@@ -544,6 +557,13 @@ declare module '@tanstack/react-router' {
       path: '/api/settings'
       fullPath: '/api/settings'
       preLoaderRoute: typeof ApiSettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/snooze-baseline': {
+      id: '/api/snooze-baseline'
+      path: '/api/snooze-baseline'
+      fullPath: '/api/snooze-baseline'
+      preLoaderRoute: typeof ApiSnoozeBaselineRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/stats': {
@@ -797,6 +817,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMcpRoute: ApiMcpRoute,
   ApiSelectionRoute: ApiSelectionRouteWithChildren,
   ApiSettingsRoute: ApiSettingsRoute,
+  ApiSnoozeBaselineRoute: ApiSnoozeBaselineRoute,
   ApiStatsRoute: ApiStatsRoute,
   ApiTasksRoute: ApiTasksRouteWithChildren,
   TasksIdRoute: TasksIdRouteWithChildren,

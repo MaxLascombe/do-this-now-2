@@ -7,6 +7,7 @@ import {
   ApiProvider,
   type ApiClient,
   type SelectionResult,
+  type SnoozeBaseline,
   type SnoozeTaskResult,
   type TimerResult,
 } from '@dtn/shared/api-client'
@@ -178,6 +179,7 @@ function createMobileApi(getToken: () => Promise<string | null>): ApiClient {
     },
     stats: {
       get: () => call<StatsResult>(`/api/stats`),
+      snoozeBaseline: () => call<SnoozeBaseline>(`/api/snooze-baseline`),
     },
   }
 }

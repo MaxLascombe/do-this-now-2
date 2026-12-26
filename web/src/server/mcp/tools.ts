@@ -10,6 +10,7 @@ import {
   withNewTaskDefaults,
 } from '@dtn/shared/task-input'
 import { isSnoozed, waitsForDue } from '@dtn/shared/task-sorting'
+import { isStuck } from '@dtn/shared/stuck'
 import { resolveTimeZone, tzOffsetMinFor } from './time-zone'
 import type { CallToolResult } from '@modelcontextprotocol/server'
 import type { TaskInput } from '@dtn/shared/task-input'
@@ -39,6 +40,9 @@ export type McpDeps = {
   unsnoozeTask: (userId: string, id: string) => Promise<Task>
   getSelection: (userId: string) => Promise<{ selectedTaskId: string | null }>
   getStats: (userId: string, tz: number) => Promise<unknown>
+  getSnoozeBaseline: (
+    userId: string,
+  ) => Promise<{ typicalSnoozes: number | null }>
   getHistory: (
     userId: string,
     date: string,
@@ -220,7 +224,7 @@ export function registerTools(
     {
       title: 'What to do now',
       description:
-        'The task the user is focused on right now (if any) and their Top Tasks: the ranked list of what to do next, most urgent first. Snoozed tasks are excluded. Use this to answer "what should I do now?".',
+        'The task the user is focused on right now (if any) and their Top Tasks: the ranked list of what to do next, most urgent first. Snoozed tasks are excluded. Use this to answer "what should I do now?". A task with stuck: true has been snoozed far more often than the user usually snoozes before finishing something; offer to break it into steps, move its due date, or drop it.',
       inputSchema: z.object({
         limit: z
           .number()
@@ -235,17 +239,24 @@ export function registerTools(
     },
     ({ limit, timeZone }) =>
       guard(async () => {
-        const [top, selection] = await Promise.all([
+        const [top, selection, baseline] = await Promise.all([
           deps.listTopTasks(userId, tzOf(timeZone)),
           deps.getSelection(userId),
+          deps.getSnoozeBaseline(userId),
         ])
         const active = top.filter((t) => !isSnoozed(t))
         const focused = selection.selectedTaskId
           ? await deps.getTask(userId, selection.selectedTaskId)
           : null
+        const withStuck = (t: Task) => ({
+          ...summarizeTask(t),
+          snoozeCount: t.snoozeCount ?? 0,
+          stuck: isStuck(t, baseline.typicalSnoozes),
+        })
         return ok({
-          focusedTask: focused ? summarizeTask(focused) : null,
-          topTasks: active.slice(0, limit ?? 5).map(summarizeTask),
+          focusedTask: focused ? withStuck(focused) : null,
+          topTasks: active.slice(0, limit ?? 5).map(withStuck),
+          typicalSnoozesBeforeDone: baseline.typicalSnoozes,
           totalTopTasks: active.length,
         })
       }),

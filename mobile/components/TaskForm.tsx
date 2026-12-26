@@ -86,6 +86,9 @@ type Props = {
   // Edit mode: told whether the user has changed anything since the form
   // mounted, so the screen knows if fresh server data may refill it.
   onDirtyChange?: (dirty: boolean) => void
+  // Opened from the Stuck-task nudge: 'subtasks' lands on a fresh step to
+  // type (Break it down), 'due' opens the due-date sheet (Move it).
+  initialFocus?: 'subtasks' | 'due'
 }
 
 export function TaskForm({
@@ -96,6 +99,7 @@ export function TaskForm({
   onSubmit,
   onDelete,
   onDirtyChange,
+  initialFocus,
 }: Props) {
   const api = useApi()
   const [title, setTitle] = useState(initial.title ?? '')
@@ -155,8 +159,21 @@ export function TaskForm({
   const nextSubtaskKey = useRef(0)
   const newKey = () => `s${++nextSubtaskKey.current}`
   const [subtasks, setSubtasks] = useState<Array<SubTask & { _key: string }>>(
-    () => (initial.subtasks ?? []).map((s) => ({ ...s, _key: newKey() })),
+    () => {
+      const seeded = (initial.subtasks ?? []).map((s) => ({
+        ...s,
+        _key: newKey(),
+      }))
+      // Break it down: start with an empty step to type into, as part of the
+      // form's starting state (so it isn't "dirty").
+      if (initialFocus === 'subtasks') {
+        seeded.push({ done: false, title: '', _key: newKey() })
+      }
+      return seeded
+    },
   )
+  // Index of the step Break it down should focus, once.
+  const autoFocusIndex = initialFocus === 'subtasks' ? subtasks.length - 1 : -1
   const [hasSubtasks, setHasSubtasks] = useState(subtasks.length > 0)
   const [tags, setTags] = useState<Array<string>>(initial.tags ?? [])
   const [tagDraft, setTagDraft] = useState('')
@@ -172,7 +189,7 @@ export function TaskForm({
 
   const [openSheet, setOpenSheet] = useState<
     null | 'date' | 'dueTime' | 'repeat' | 'repeatUntil' | 'keeper'
-  >(null)
+  >(initialFocus === 'due' ? 'date' : null)
 
   // Eligible timekeepers: this user's fixed-type tasks with a positive
   // time frame, excluding the current task.
@@ -329,7 +346,8 @@ export function TaskForm({
       rolling,
       repeatExceptions: sanitizeRepeatExceptions(repeatExceptions),
       repeatUntil: repeat === 'No Repeat' ? null : repeatUntil,
-      subtasks,
+      // A blank step nobody typed into isn't a step.
+      subtasks: subtasks.filter((s) => s.done || s.title.trim() !== ''),
       tags,
     })
     if (!parsed.success) {
@@ -1031,6 +1049,7 @@ export function TaskForm({
                     placeholder={`Subtask ${i + 1}`}
                     placeholderTextColor="#3f3f46"
                     accessibilityLabel={`Subtask ${i + 1}`}
+                    autoFocus={i === autoFocusIndex}
                     style={{
                       flex: 1,
                       fontFamily: 'JetBrainsMono_400Regular',
