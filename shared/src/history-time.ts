@@ -1,20 +1,10 @@
 import type { HistoryEntry } from './types'
 
-// A History row's time, three ways:
-// - tracked: the timer value stored on the row at completion (actualSeconds).
-//   Legacy rows from before the timer feature have none.
-// - planned: the task's time frame when it was completed.
-// - counted: what the row credited toward the progress bar (Done Minutes in
-//   CONTEXT.md) — the larger of the two, rounded up to a whole minute so the
-//   day's sum matches the bar.
-// History shows counted as the main number (design C1), plus a line saying
-// why it differs from tracked: "of 5h planned" over plan, "only took 0h04"
-// under plan.
+// counted = Done Minutes credit (CONTEXT.md): ceil(max(planned, tracked)).
 export type HistoryRowTime = {
   countedMinutes: number
   trackedMinutes: number | null
   plannedMinutes: number
-  // 'untracked': a legacy row with no timer value.
   vsPlan: 'over' | 'under' | 'on' | 'untracked'
 }
 
@@ -40,23 +30,19 @@ export function historyRowTime(entry: HistoryEntry): HistoryRowTime {
   }
 }
 
-// The time actually tracked on a row, in minutes. Legacy rows fall back to
-// the planned time frame, the only record of them.
+// Legacy rows (pre-timer, actualSeconds null) fall back to their plan.
 export function historySpentMinutes(entry: HistoryEntry): number {
   const { trackedMinutes, plannedMinutes } = historyRowTime(entry)
   return trackedMinutes ?? plannedMinutes
 }
 
 export type HistoryDayTotals = {
-  // Sum of the time actually tracked (legacy rows: their plan), unrounded.
   trackedMinutes: number
-  // Sum of what counted toward the progress bar, in whole minutes.
   countedMinutes: number
-  // Counted minutes per tag, largest first; tags with no time are left out.
+  // Largest first; tags with no time are left out.
   tagMinutes: Array<[string, number]>
 }
 
-// The History page's header numbers for one day's rows.
 export function historyDayTotals(
   entries: ReadonlyArray<HistoryEntry>,
 ): HistoryDayTotals {
