@@ -581,18 +581,7 @@ function Hero({
               paddingVertical: 4,
               borderRadius: 999,
             }}
-          >
-            <Text
-              style={{
-                fontFamily: 'JetBrainsMono_400Regular',
-                fontSize: 15,
-                color: '#52525b',
-                marginLeft: 6,
-              }}
-            >
-              ▾
-            </Text>
-          </DueButton>
+          />
         )}
         {task.timeFrame ? <Chip>{minutesToHours(task.timeFrame)}</Chip> : null}
         {repeatLabel && <Chip>↻ {repeatLabel}</Chip>}

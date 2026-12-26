@@ -743,11 +743,7 @@ function Hero({
             onOpenChange={setDueOpen}
             align="center"
             className="rounded-full border border-zinc-800 bg-zinc-900/80 px-3 py-1 text-sm text-zinc-400 transition-colors hover:border-zinc-600 focus-visible:border-zinc-500"
-          >
-            <span aria-hidden="true" className="ml-1.5 text-zinc-600">
-              ▾
-            </span>
-          </DueButton>
+          />
         )}
         {task.timeFrame ? <Chip>{minutesToHours(task.timeFrame)}</Chip> : null}
         {repeatLabel && <Chip>↻ {repeatLabel}</Chip>}
