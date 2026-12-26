@@ -21,17 +21,31 @@ export const ownsActivation = (el: Element | null): boolean =>
   (el instanceof HTMLElement &&
     (el.getAttribute('role') === 'button' || el.isContentEditable === true))
 
+// Symbol shortcuts ('+', '/') are matched by the character the key produces
+// (e.key), not by keyCode: the keyCode of a symbol differs by engine and
+// layout. '=/+' is 187 in Chromium/WebKit but 61 in Gecko (Firefox, Zen), and
+// '+' is its own unshifted key on many non-US layouts (171 in Gecko) or the
+// numpad (107). e.key is '+' in every one of those cases, and shift is
+// whatever the layout needs to type the character, so it isn't checked.
+const isSymbolKey = (key: string): boolean =>
+  key.length === 1 && !/[a-z0-9]/i.test(key)
+
 // True when a keydown should trigger this action: the named key matches and
 // no alt/ctrl/meta is held, with shift required to match only when specified.
 export const matchesKeyAction = (
-  e: Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'which'>,
+  e: Pick<
+    KeyboardEvent,
+    'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'which' | 'key'
+  >,
   kA: KeyAction,
-): boolean =>
-  !e.altKey &&
-  !e.ctrlKey &&
-  !e.metaKey &&
-  keycode(kA.key) === e.which &&
-  (kA.shift === undefined || kA.shift === e.shiftKey)
+): boolean => {
+  if (e.altKey || e.ctrlKey || e.metaKey) return false
+  if (isSymbolKey(kA.key)) return e.key === kA.key
+  return (
+    keycode(kA.key) === e.which &&
+    (kA.shift === undefined || kA.shift === e.shiftKey)
+  )
+}
 
 const useKeyAction = (
   keyActions: Array<KeyAction>,

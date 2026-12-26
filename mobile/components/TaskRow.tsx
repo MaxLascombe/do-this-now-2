@@ -22,6 +22,7 @@ import { minutesToHours } from '@dtn/shared/time'
 import { useTimeSpentLabel } from '@dtn/shared/use-time-spent'
 import { type Task } from '@dtn/shared/types'
 
+import { DueButton } from './DuePicker'
 import { PulseDot } from './PulseDot'
 
 const ACCENT = '#34d399'
@@ -336,7 +337,12 @@ export function TaskRow({
               </Meta>
             ) : null}
             {dueLabel ? (
-              <Meta color={isOverdue ? OVERDUE : undefined}>{dueLabel}</Meta>
+              <DueButton
+                task={task}
+                label={dueLabel}
+                overdue={isOverdue}
+                style={{ marginRight: 16 }}
+              />
             ) : null}
             {task.timeFrame ? (
               <Meta>{minutesToHours(task.timeFrame)}</Meta>

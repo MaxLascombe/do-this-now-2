@@ -9,7 +9,8 @@ import type { KeyAction } from '../hooks/useKeyAction'
 // Casing rule lives here: bare letter keys are lowercase; named / modifier /
 // symbol keys keep their conventional form (Esc ⌫ ↵ ↑↓ ← → + / ? ⇧S).
 export type Shortcut = {
-  // Keycode name for useKeyAction. Absent on display-only rows (↑↓, 1–3, ?).
+  // Keycode name for useKeyAction, or a single symbol character ('+', '/')
+  // matched against e.key. Absent on display-only rows (↑↓, 1–3, ?).
   key?: string
   // Symbol rendered in the ? help (and available to chips that want to match).
   display: string
@@ -24,7 +25,9 @@ export const SHORTCUTS = {
   // Navigate — bound per route, excluding the current page.
   now: { key: 'n', display: 'n', label: 'Now' },
   tasks: { key: 't', display: 't', label: 'Tasks' },
-  newTask: { key: '=', shift: true, display: '+', label: 'New task' },
+  // Matched by the typed character, so it works however the layout produces
+  // '+' (Shift+= on US, its own key elsewhere, the numpad) — see useKeyAction.
+  newTask: { key: '+', display: '+', label: 'New task' },
   history: { key: 'h', display: 'h', label: 'History' },
   stats: { key: 'a', display: 'a', label: 'Stats' },
 
@@ -57,6 +60,14 @@ export const SHORTCUTS = {
   // History.
   prevDay: { key: 'left', display: '←', label: 'Previous day' },
   nextDay: { key: 'right', display: '→', label: 'Next day' },
+
+  // Quick Due Picker (the popover a due date opens) — bound by the popover
+  // itself while it's open, ahead of every page shortcut; its footer is the
+  // ambient hint, so these rows are display-only.
+  dueDay: { display: '← →', label: 'Move a day' },
+  dueWeek: { display: '↑ ↓', label: 'Move a week' },
+  dueSave: { display: '↵', label: 'Save date' },
+  dueClose: { display: 'Esc', label: 'Close' },
 
   // Anywhere — handled directly in ShortcutsHelp, listed here for the modal.
   help: { display: '?', label: 'Keyboard shortcuts' },
@@ -136,5 +147,9 @@ export const HELP_GROUPS: ReadonlyArray<{
   },
   { title: 'History', items: [S.prevDay, S.nextDay, S.home] },
   { title: 'Stats', items: [S.home] },
+  {
+    title: 'Due date picker',
+    items: [S.dueDay, S.dueWeek, S.dueSave, S.dueClose],
+  },
   { title: 'Anywhere', items: [S.help] },
 ]
