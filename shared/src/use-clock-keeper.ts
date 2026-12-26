@@ -9,7 +9,8 @@ import { useKeepClock, useSelection } from "./queries";
 // every interaction (pointer/key on web, touch on mobile) and to coming back
 // to the foreground. It also runs on its own when the app opens (first
 // selection poll) and whenever the open editor changes — opening a task's
-// editor lends it the clock, leaving gives it back.
+// editor lends it the clock, leaving gives it back. A Pause the user made
+// holds: then it starts nothing (planClock).
 export function useClockKeeper(path: string, enabled = true): () => void {
   const keep = useKeepClock();
   const selection = useSelection();

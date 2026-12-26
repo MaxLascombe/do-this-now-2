@@ -202,6 +202,16 @@ function setBetweenInCache(qc: QueryClient, between: BetweenState) {
   }));
 }
 
+// Record (an ISO time) or end (null) a Pause in the selection cache, as the
+// server does (ADR-0009, "a Pause holds until you act").
+function setClockPausedInCache(qc: QueryClient, at: string | null) {
+  qc.setQueryData<SelectionResult>(selectionKey, (prev) =>
+    prev && (prev.clockPausedAt ?? null) !== at
+      ? { ...prev, clockPausedAt: at }
+      : prev,
+  );
+}
+
 // Optimistic helpers ----------------------------------------------------
 // complete/snooze/delete update the active lists right now. Completing a
 // repeating task keeps it in place at its next due date (re-sorted); a
@@ -277,6 +287,8 @@ export function settleClockInCache(
   const prevSelection = qc.getQueryData<SelectionResult>(selectionKey);
   // No selection cache yet: nothing to predict against; the echo fills it.
   if (!prevSelection) return { prevOnes: [] };
+  // A task action ends any Pause: a clock runs again.
+  setClockPausedInCache(qc, null);
   const selectedId = prevSelection.selectedTaskId;
   if (selectedId && leaveIds.includes(selectedId)) {
     setSelectedInCache(qc, null);
@@ -946,9 +958,18 @@ export function useCreateTask() {
   return useMutation({
     mutationKey: taskMutationKeys.create,
     mutationFn: (input: TaskInput) => api.tasks.create(input),
-    onMutate: (input) => optimisticCreate(qc, input),
-    onError: (_e, _input, ctx) => rollback(qc, ctx),
-    onSettled: () => invalidateTaskCaches(qc),
+    onMutate: async (input) => {
+      const snap = await optimisticCreate(qc, input);
+      // Creating a task is a task action: keep a clock running, ending any
+      // Pause (ADR-0009).
+      const clock = settleClockInCache(qc);
+      return { ...snap, clock };
+    },
+    onError: (_e, _input, ctx) => {
+      rollbackClock(qc, ctx?.clock);
+      rollback(qc, ctx);
+    },
+    onSettled: () => invalidateTaskAndSelection(qc),
   });
 }
 
@@ -1451,8 +1472,13 @@ export function registerTimerMutationDefaults(qc: QueryClient, api: ApiClient) {
       // by then. Leaving the pointer stale until after an await lets the Focus
       // View mount, refetch, and race the not-yet-committed start.
       const prevSelection = qc.getQueryData<SelectionResult>(selectionKey);
+      if (vars.action.kind === "pause") {
+        // The Pause holds until the user acts (ADR-0009).
+        setClockPausedInCache(qc, vars.action.at ?? new Date().toISOString());
+      }
       if (vars.action.kind === "start") {
         setSelectedInCache(qc, vars.id);
+        setClockPausedInCache(qc, null);
         // Drop a poll already in flight — it predates this start. revert:false
         // so cancelling can't restore the pointer we just overwrote.
         void qc.cancelQueries({ queryKey: selectionKey }, { revert: false });
@@ -1688,6 +1714,7 @@ export function planClockFromCache(
     lentTaskId: selection.lentTaskId ?? null,
     editingTaskId,
     betweenRunning: !!selection.between?.startedAt,
+    paused: !!selection.clockPausedAt,
     runningTimerIds: cachedRunningTimerIds(qc),
     timerIdOf: (id) => cachedTask(qc, id)?.timekeeperId ?? id,
   });
@@ -1843,7 +1870,12 @@ export function useBetweenTimer() {
       const prev = qc.getQueryData<SelectionResult>(selectionKey);
       const now = action.at ? new Date(action.at) : new Date();
       const current = prev?.between ?? EMPTY_BETWEEN;
-      setBetweenInCache(qc, applyBetweenAction(current, action, now));
+      const next = applyBetweenAction(current, action, now);
+      setBetweenInCache(qc, next);
+      if (action.kind === "pause") setClockPausedInCache(qc, now.toISOString());
+      if (action.kind === "start" && next.startedAt) {
+        setClockPausedInCache(qc, null);
+      }
       return { prev, seconds: Math.round(betweenSeconds(current, now)) };
     },
     onError: (_e, _a, ctx) => {

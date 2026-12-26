@@ -93,6 +93,9 @@ export type SelectionResult = {
   // The task the clock is lent to while its editor is open (ADR-0009, clock
   // keeper): its timer runs without it being Selected.
   lentTaskId?: string | null
+  // When the user paused the clock, until an explicit action resumes it
+  // (ADR-0009): while set, the clock keeper starts nothing.
+  clockPausedAt?: string | null
   // Only on an unselect that auto-completed the task it left.
   autoCompleted?: AutoCompletion
 }

@@ -11,7 +11,8 @@ type Poke = () => void;
 // task timer or Between Time. Wraps the whole app: any touch anywhere (on
 // touch-down, which bubbles here before any press fires on release — so the
 // press on Pause itself finds the clock running) or the app coming back
-// to the foreground pokes it; it starts the right clock only when none runs.
+// to the foreground pokes it; it starts the right clock only when none runs
+// and the user didn't pause it (a Pause holds until they act).
 export function ClockKeeper({ children }: { children: ReactNode }) {
   const { isSignedIn } = useAuth();
   const pokeRef = useRef<Poke | null>(null);

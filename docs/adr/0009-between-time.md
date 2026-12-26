@@ -48,3 +48,20 @@ Task actions were only part of it: opening the app, coming back to it, navigatin
 - **Pause holds until the next interaction**, not the next task action. The tap on Pause itself finds the clock running (the keeper acts on touch-down, before the control fires), so it pauses. Any later tap, key press or return to the app restarts the clock. A Snooze pressed while paused therefore finds the clock running and flows.
 - **Writes from MCP / AI tools start no clock** (`withoutClock`). They aren't the user using the app. A running clock that loses its task still carries on as Between Time, and nothing paused is resumed. The lock-screen control and the user's other devices still count.
 - `settleClockTx` stays the safety net for task actions, from any device or entry point.
+
+## Amendment 2026-12-26: a Pause holds until you act
+
+"Pause holds until the next interaction" was too loose: a bare Cmd key, Cmd-click, Cmd-Tab, arrow-key scrolling, the start of a scroll on the phone, returning to the tab, or navigating into an editor all restarted a clock the user had just paused. Raw input can't tell "came back to work" from "touched the app". The keeper treated two different situations the same:
+
+1. **The clock is off by accident**: after a Clear, after an editor hands back its clock, on first open, after a delete. Nobody chose the gap, so any interaction fills it. This is still the keeper's job.
+2. **The clock is off on purpose**: the user pressed Pause. Only a deliberate action ends that.
+
+So:
+
+- **A Pause is recorded** (`user_state.clock_paused_at`): set by Pause on a task Timer (the Lock Screen control included, and a pause-at-target auto-complete) or on Between Time. It's cleared whenever a clock starts: a task action through `settleClockTx`, Start or Resume on a task, Resume on Between Time, a Return. Under `withoutClock` (MCP / AI tools) a paused clock stays paused, so the Pause stands.
+- **While paused, the keeper starts nothing.** `planClock` takes `paused`. While paused it can only give back a clock lent to an editor that has since closed. It never resumes the Selected Task, never starts Between Time, and **never lends the clock to an editor**: opening a task's editor while paused is navigation, not intent. Saving an edit is a task action and resumes the clock.
+- **What ends a Pause is the explicit list:** every task action already calling `settleClockTx` (Done, Snooze, Wake, Delete, Return, an edit or subtask tick, an Undo), **creating a task** (newly a task action: `createTask` now settles the clock too), and Start or Resume on a Timer or Between Time.
+- **It holds across devices.** The flag lives on the server and rides the selection poll (`clockPausedAt`). A device whose cache hasn't seen the Pause may still send a keep, and the server's `keepClock` reads the flag and does nothing.
+- **What it costs:** after a Pause, time spent only browsing (no task action, no Resume) isn't counted. The tap on Pause no longer needs to beat the keeper: the keeper still acts on touch-down, finds the clock running and does nothing.
+
+Supersedes the "Pause holds until the next interaction" bullet of the amendment above.

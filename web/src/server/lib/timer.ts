@@ -8,7 +8,12 @@ import { applyBetweenActionTx, takeBetweenTx } from './between'
 import { finalizeProgressSafely, stopTimerTx } from './completion'
 import { syncLockScreenSoon } from './lockscreen'
 import { setSelectionTx } from './selection'
-import { currentTimerSeconds, loadTask, resolveTimerTarget } from './timer-core'
+import {
+  currentTimerSeconds,
+  loadTask,
+  resolveTimerTarget,
+  setClockPausedTx,
+} from './timer-core'
 import type { AutoCompletion, StopTimerOpts } from './completion'
 import type { Conn } from './timer-core'
 import type { BetweenAction, BetweenState } from '@dtn/shared/between'
@@ -142,10 +147,11 @@ export async function applyTimerActionTx(
       // acted on (a child, not the resolved keeper) so the Focus View
       // shows what they picked. Committed with the timer in one tx.
       await setSelectionTx(tx, userId, id, now)
-      // An explicit Start ends any loan to an open editor (clock keeper).
+      // An explicit Start ends any loan to an open editor (clock keeper),
+      // and any Pause.
       await tx
         .update(userState)
-        .set({ lentTaskId: null })
+        .set({ lentTaskId: null, clockPausedAt: null })
         .where(eq(userState.userId, userId))
       if (isSnoozed(target)) {
         wakeFields = {
@@ -159,6 +165,9 @@ export async function applyTimerActionTx(
     case 'pause': {
       // Idempotent when already paused; at the target the stop completes.
       const done = await stopTimerTx(tx, userId, target, now, stop)
+      // The Pause holds until the user acts (ADR-0009): the clock keeper
+      // won't resume it on a mere tap or key press.
+      await setClockPausedTx(tx, userId, now)
       const after = await loadTask(tx, userId, target.id)
       const row = after ?? {
         ...target,

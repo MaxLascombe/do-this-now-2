@@ -130,7 +130,7 @@ export async function createTask(
       { isKeeper: false },
     ),
   )
-  return db.transaction(async (tx) => {
+  const created = await db.transaction(async (tx) => {
     if (input.timekeeperId) {
       await assertKeeperEligible(userId, input.timekeeperId, tx)
     }
@@ -138,8 +138,13 @@ export async function createTask(
       .insert(tasks)
       .values({ ...input, userId })
       .returning()
+    // Creating a task is a task action: keep a clock running, ending any
+    // Pause (ADR-0009, settleClockTx).
+    await settleClockTx(tx, userId, new Date())
     return ceilTaskTime(row)
   })
+  syncLockScreenSoon(userId)
+  return created
 }
 
 // A client that predates Repeat until sends no `repeatUntil`: keep the
@@ -254,8 +259,7 @@ export async function deleteTask(userId: string, id: string): Promise<void> {
     const now = new Date()
     const wasSelected = (await lockSelectedIdTx(tx, userId)) === id
     let carry = 0
-    const carryOn =
-      wasSelected && (await clockRunningForTx(tx, userId, id))
+    const carryOn = wasSelected && (await clockRunningForTx(tx, userId, id))
     if (wasSelected) {
       const rows = await tx
         .select()

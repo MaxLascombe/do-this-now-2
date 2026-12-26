@@ -92,6 +92,20 @@ export async function takeBetweenTx(
   return seconds
 }
 
+// Record (a Date) or end (null) a Pause the user made (ADR-0009, "a Pause
+// holds until you act"). Set by the Pause control of a task timer or Between
+// Time; cleared wherever a clock starts. While set, keepClock starts nothing.
+export async function setClockPausedTx(
+  conn: Conn,
+  userId: string,
+  at: Date | null,
+): Promise<void> {
+  await conn
+    .update(userState)
+    .set({ clockPausedAt: at })
+    .where(eq(userState.userId, userId))
+}
+
 // The Between Time widget's controls. `start` only resumes while nothing is
 // Selected — a Selected Task owns the clock then. Returns the new state.
 export async function applyBetweenActionTx(
@@ -126,5 +140,10 @@ export async function applyBetweenActionTx(
       break
   }
   if (next !== row) await writeBetweenTx(conn, userId, next)
+  // Pause holds until the user acts; Resume ends it (ADR-0009).
+  if (action.kind === 'pause') await setClockPausedTx(conn, userId, now)
+  if (action.kind === 'start' && next.betweenStartedAt) {
+    await setClockPausedTx(conn, userId, null)
+  }
   return next
 }

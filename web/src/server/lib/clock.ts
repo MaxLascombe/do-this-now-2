@@ -36,6 +36,7 @@ export async function keepClock(
         selectedTaskId: userState.selectedTaskId,
         lentTaskId: userState.lentTaskId,
         betweenStartedAt: userState.betweenStartedAt,
+        clockPausedAt: userState.clockPausedAt,
       })
       .from(userState)
       .where(eq(userState.userId, userId))
@@ -61,6 +62,7 @@ export async function keepClock(
       lentTaskId: state.lentTaskId,
       editingTaskId: editing,
       betweenRunning: state.betweenStartedAt !== null,
+      paused: state.clockPausedAt !== null,
       runningTimerIds: running.map((r) => r.id),
       timerIdOf: (id) => timerIds.get(id) ?? id,
     })
