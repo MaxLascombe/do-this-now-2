@@ -9,7 +9,8 @@ import type { KeyAction } from '../hooks/useKeyAction'
 // Casing rule lives here: bare letter keys are lowercase; named / modifier /
 // symbol keys keep their conventional form (Esc ⌫ ↵ ↑↓ ← → + / ? ⇧S).
 export type Shortcut = {
-  // Keycode name for useKeyAction. Absent on display-only rows (↑↓, 1–3, ?).
+  // Keycode name for useKeyAction, or a single symbol character ('+', '/')
+  // matched against e.key. Absent on display-only rows (↑↓, 1–3, ?).
   key?: string
   // Symbol rendered in the ? help (and available to chips that want to match).
   display: string
@@ -24,7 +25,9 @@ export const SHORTCUTS = {
   // Navigate — bound per route, excluding the current page.
   now: { key: 'n', display: 'n', label: 'Now' },
   tasks: { key: 't', display: 't', label: 'Tasks' },
-  newTask: { key: '=', shift: true, display: '+', label: 'New task' },
+  // Matched by the typed character, so it works however the layout produces
+  // '+' (Shift+= on US, its own key elsewhere, the numpad) — see useKeyAction.
+  newTask: { key: '+', display: '+', label: 'New task' },
   history: { key: 'h', display: 'h', label: 'History' },
   stats: { key: 'a', display: 'a', label: 'Stats' },
 
