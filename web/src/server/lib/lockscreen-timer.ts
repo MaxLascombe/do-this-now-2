@@ -6,6 +6,8 @@ import { buildLockScreenState } from './lockscreen'
 import { getSelection } from './selection'
 import { keepClock } from './clock'
 import { applyBetweenAction, applyTimerAction } from './timer'
+import { completeTask } from './actions'
+import { isCompletionGated } from '@dtn/shared/timer-utils'
 import type { LockScreenState } from './lockscreen'
 import type { Task } from '@dtn/shared/schema'
 
@@ -62,5 +64,34 @@ export async function applyLockScreenTimerAction(
 
   // No explicit sync here: applyTimerAction fires it from
   // the lib layer like every other entry point.
+  return buildLockScreenState(userId)
+}
+
+// Lock Screen Done: the same Done as the Focus View's, on whatever task the
+// face shows (a lent one first). It completes the task (or its next step),
+// and when the task leaves, flows to the next Top Task with its timer running
+// — or carries on as Between Time when there's none (ADR-0005, ADR-0009).
+// Refused (state returned unchanged) on the Between Time face, while the
+// timer is paused (no completing blind from a pocket), and while the timer
+// gates the task's Done; the button isn't drawn in those cases either.
+export async function applyLockScreenDone(
+  userId: string,
+  tzOffsetMin: number,
+  now: Date = new Date(),
+): Promise<LockScreenState | null> {
+  const { selectedTaskId: pointer, lentTaskId } = await getSelection(userId)
+  const faceId = lentTaskId ?? pointer
+  const face = faceId ? await loadTask(userId, faceId) : null
+  if (face) {
+    const timerTask = face.timekeeperId
+      ? await loadTask(userId, face.timekeeperId)
+      : face
+    const running = timerTask?.timerStartedAt != null
+    if (running && !isCompletionGated(face, now)) {
+      // flow: the explicit Done of the Focus View. completeTask fires the
+      // lock-screen sync itself, like every other entry point.
+      await completeTask(userId, face.id, tzOffsetMin, true, false, true)
+    }
+  }
   return buildLockScreenState(userId)
 }

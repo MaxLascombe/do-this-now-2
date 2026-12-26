@@ -49,6 +49,31 @@ struct PauseResumeButton: View {
   }
 }
 
+// Lock Screen Done: finishes the task and flows to the next, like Done in
+// the Focus View. Only while the timer runs and the task's Done can't be
+// gated by the timer (canDone) — a paused timer shows no Done, so nothing is
+// completed blind.
+struct DoneButton: View {
+  let pending: Bool
+
+  var body: some View {
+    Button(intent: DoneIntent()) {
+      Image(systemName: "checkmark")
+        .font(.title3.weight(.semibold))
+        .frame(width: 22, height: 22)
+    }
+    .buttonStyle(.bordered)
+    .tint(.white)
+    .disabled(pending)
+    .opacity(pending ? 0.6 : 1)
+    .accessibilityLabel("Done")
+  }
+}
+
+extension LockScreenTimerAttributes.ContentState {
+  var showsDone: Bool { running && (canDone ?? false) }
+}
+
 // Focus Pulse's lock-screen mirror: a hairline bar that the SYSTEM animates
 // to full exactly at the planned-time instant (timerBaseline + target) — no
 // pushes. Full bar = the task is paid for. Hidden while paused (the interval
@@ -115,7 +140,12 @@ struct LockScreenView: View {
           .padding(.top, 4)
       }
       Spacer()
-      PauseResumeButton(running: state.running, pending: state.pending ?? false)
+      HStack(spacing: 8) {
+        PauseResumeButton(running: state.running, pending: state.pending ?? false)
+        if state.showsDone {
+          DoneButton(pending: state.pending ?? false)
+        }
+      }
     }
     .padding(16)
   }
@@ -144,9 +174,14 @@ struct LockScreenTimerLiveActivity: Widget {
             .monospacedDigit()
         }
         DynamicIslandExpandedRegion(.bottom) {
-          PauseResumeButton(
-            running: context.state.running,
-            pending: context.state.pending ?? false)
+          HStack(spacing: 12) {
+            PauseResumeButton(
+              running: context.state.running,
+              pending: context.state.pending ?? false)
+            if context.state.showsDone {
+              DoneButton(pending: context.state.pending ?? false)
+            }
+          }
         }
       } compactLeading: {
         Text(context.state.emoji)

@@ -26,6 +26,7 @@ import { Route as TasksIdRouteImport } from './routes/tasks.$id'
 import { Route as ApiAdminBackfillEmojisRouteImport } from './routes/api/admin/backfill-emojis'
 import { Route as ApiHistoryDateRouteImport } from './routes/api/history.$date'
 import { Route as ApiLockscreenDeviceRouteImport } from './routes/api/lockscreen.device'
+import { Route as ApiLockscreenDoneRouteImport } from './routes/api/lockscreen.done'
 import { Route as ApiLockscreenProgressRouteImport } from './routes/api/lockscreen.progress'
 import { Route as ApiLockscreenPushTokenRouteImport } from './routes/api/lockscreen.push-token'
 import { Route as ApiLockscreenTimerRouteImport } from './routes/api/lockscreen.timer'
@@ -129,6 +130,11 @@ const ApiHistoryDateRoute = ApiHistoryDateRouteImport.update({
 const ApiLockscreenDeviceRoute = ApiLockscreenDeviceRouteImport.update({
   id: '/api/lockscreen/device',
   path: '/api/lockscreen/device',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiLockscreenDoneRoute = ApiLockscreenDoneRouteImport.update({
+  id: '/api/lockscreen/done',
+  path: '/api/lockscreen/done',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiLockscreenProgressRoute = ApiLockscreenProgressRouteImport.update({
@@ -241,6 +247,7 @@ export interface FileRoutesByFullPath {
   '/api/admin/backfill-emojis': typeof ApiAdminBackfillEmojisRoute
   '/api/history/$date': typeof ApiHistoryDateRoute
   '/api/lockscreen/device': typeof ApiLockscreenDeviceRoute
+  '/api/lockscreen/done': typeof ApiLockscreenDoneRoute
   '/api/lockscreen/progress': typeof ApiLockscreenProgressRoute
   '/api/lockscreen/push-token': typeof ApiLockscreenPushTokenRoute
   '/api/lockscreen/timer': typeof ApiLockscreenTimerRoute
@@ -277,6 +284,7 @@ export interface FileRoutesByTo {
   '/api/admin/backfill-emojis': typeof ApiAdminBackfillEmojisRoute
   '/api/history/$date': typeof ApiHistoryDateRoute
   '/api/lockscreen/device': typeof ApiLockscreenDeviceRoute
+  '/api/lockscreen/done': typeof ApiLockscreenDoneRoute
   '/api/lockscreen/progress': typeof ApiLockscreenProgressRoute
   '/api/lockscreen/push-token': typeof ApiLockscreenPushTokenRoute
   '/api/lockscreen/timer': typeof ApiLockscreenTimerRoute
@@ -315,6 +323,7 @@ export interface FileRoutesById {
   '/api/admin/backfill-emojis': typeof ApiAdminBackfillEmojisRoute
   '/api/history/$date': typeof ApiHistoryDateRoute
   '/api/lockscreen/device': typeof ApiLockscreenDeviceRoute
+  '/api/lockscreen/done': typeof ApiLockscreenDoneRoute
   '/api/lockscreen/progress': typeof ApiLockscreenProgressRoute
   '/api/lockscreen/push-token': typeof ApiLockscreenPushTokenRoute
   '/api/lockscreen/timer': typeof ApiLockscreenTimerRoute
@@ -354,6 +363,7 @@ export interface FileRouteTypes {
     | '/api/admin/backfill-emojis'
     | '/api/history/$date'
     | '/api/lockscreen/device'
+    | '/api/lockscreen/done'
     | '/api/lockscreen/progress'
     | '/api/lockscreen/push-token'
     | '/api/lockscreen/timer'
@@ -390,6 +400,7 @@ export interface FileRouteTypes {
     | '/api/admin/backfill-emojis'
     | '/api/history/$date'
     | '/api/lockscreen/device'
+    | '/api/lockscreen/done'
     | '/api/lockscreen/progress'
     | '/api/lockscreen/push-token'
     | '/api/lockscreen/timer'
@@ -427,6 +438,7 @@ export interface FileRouteTypes {
     | '/api/admin/backfill-emojis'
     | '/api/history/$date'
     | '/api/lockscreen/device'
+    | '/api/lockscreen/done'
     | '/api/lockscreen/progress'
     | '/api/lockscreen/push-token'
     | '/api/lockscreen/timer'
@@ -465,6 +477,7 @@ export interface RootRouteChildren {
   ApiAdminBackfillEmojisRoute: typeof ApiAdminBackfillEmojisRoute
   ApiHistoryDateRoute: typeof ApiHistoryDateRoute
   ApiLockscreenDeviceRoute: typeof ApiLockscreenDeviceRoute
+  ApiLockscreenDoneRoute: typeof ApiLockscreenDoneRoute
   ApiLockscreenProgressRoute: typeof ApiLockscreenProgressRoute
   ApiLockscreenPushTokenRoute: typeof ApiLockscreenPushTokenRoute
   ApiLockscreenTimerRoute: typeof ApiLockscreenTimerRoute
@@ -593,6 +606,13 @@ declare module '@tanstack/react-router' {
       path: '/api/lockscreen/device'
       fullPath: '/api/lockscreen/device'
       preLoaderRoute: typeof ApiLockscreenDeviceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/lockscreen/done': {
+      id: '/api/lockscreen/done'
+      path: '/api/lockscreen/done'
+      fullPath: '/api/lockscreen/done'
+      preLoaderRoute: typeof ApiLockscreenDoneRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/lockscreen/progress': {
@@ -804,6 +824,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAdminBackfillEmojisRoute: ApiAdminBackfillEmojisRoute,
   ApiHistoryDateRoute: ApiHistoryDateRoute,
   ApiLockscreenDeviceRoute: ApiLockscreenDeviceRoute,
+  ApiLockscreenDoneRoute: ApiLockscreenDoneRoute,
   ApiLockscreenProgressRoute: ApiLockscreenProgressRoute,
   ApiLockscreenPushTokenRoute: ApiLockscreenPushTokenRoute,
   ApiLockscreenTimerRoute: ApiLockscreenTimerRoute,

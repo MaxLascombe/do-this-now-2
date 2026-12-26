@@ -96,6 +96,19 @@ export function timerRunaway(
 //     enabled so a 60m one-off task doesn't get you stuck.
 //   - children of a timekeeper: own timer is irrelevant; the parent
 //     keeper's completion is what carries the time-tracking weight.
+// Can this task's Done ever be locked by the timer (isCompletionGated)? Only
+// a repeating fixed non-child task with a real target. The Lock Screen Timer
+// shows its Done button only for tasks where this is false: a gated task is
+// finished there by pausing at its target, which already auto-completes.
+export function completionCanBeGated(task: Task): boolean {
+  return (
+    task.timeframeType === 'fixed' &&
+    task.repeat !== 'No Repeat' &&
+    task.timekeeperId === null &&
+    task.timeFrame > 0
+  )
+}
+
 export function isCompletionGated(task: Task, now: Date): boolean {
   if (task.timeframeType !== 'fixed') return false
   if (task.repeat === 'No Repeat') return false

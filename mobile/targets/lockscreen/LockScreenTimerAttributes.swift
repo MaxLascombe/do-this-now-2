@@ -18,6 +18,10 @@ struct LockScreenTimerAttributes: ActivityAttributes {
     var startedAtEpoch: Double?
     var accumulatedSeconds: Double
     var targetMinutes: Double
+    // Draw the Done button (Lock Screen Done): false on the Between Time face
+    // and for tasks whose Done the timer gates. Optional so a payload from a
+    // server that predates it still decodes (no button).
+    var canDone: Bool?
     // Local-only: set by the button intent while its server call is in
     // flight (greys/disables the button). The server never sends it, so
     // any push naturally clears it.
@@ -59,5 +63,6 @@ extension LockScreenTimerAttributes.ContentState {
       && abs((startedAtEpoch ?? -1) - (other.startedAtEpoch ?? -1)) < 3
       && abs(accumulatedSeconds - other.accumulatedSeconds) < 3
       && targetMinutes == other.targetMinutes
+      && (canDone ?? false) == (other.canDone ?? false)
   }
 }
