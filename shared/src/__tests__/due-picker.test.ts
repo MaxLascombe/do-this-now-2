@@ -9,8 +9,13 @@ import {
   moveKeyFor,
   movedMessage,
   nextMonday,
+  moveSlot,
   planDueMove,
+  planDueTimeMove,
   shiftMonth,
+  timeSetMessage,
+  timeSlots,
+  timeTabLabel,
 } from '../due-picker'
 import { makeTask } from './_factories'
 
@@ -183,5 +188,48 @@ describe('planDueMove', () => {
     const plan = planDueMove(task, TODAY)
     expect(plan.ok).toBe(true)
     if (plan.ok) expect(plan.input.timekeeperId).toBe('keeper')
+  })
+})
+
+describe('time tab', () => {
+  it('offers half-hour slots from 8 AM to 11:30 PM', () => {
+    const slots = timeSlots(null)
+    expect(slots[0]).toBe('08:00')
+    expect(slots.at(-1)).toBe('23:30')
+    expect(slots).toHaveLength(32)
+  })
+
+  it('slots an off-grid current time in where it sorts', () => {
+    const slots = timeSlots('07:15')
+    expect(slots[0]).toBe('07:15')
+    expect(slots).toHaveLength(33)
+    expect(timeSlots('16:00')).toHaveLength(32)
+  })
+
+  it('moves a slot or a row, clamped', () => {
+    expect(moveSlot(4, 'right', 32)).toBe(5)
+    expect(moveSlot(4, 'down', 32)).toBe(7)
+    expect(moveSlot(1, 'up', 32)).toBe(0)
+    expect(moveSlot(31, 'right', 32)).toBe(31)
+  })
+
+  it('labels the tab, the header and the toast', () => {
+    expect(timeTabLabel('16:00')).toBe('Time · 4:00 PM')
+    expect(timeTabLabel(null)).toBe('Time · No time')
+    expect(dueSummary(TODAY, TODAY, '16:00')).toBe('Sat, Dec 26 · today · 4:00 PM')
+    expect(timeSetMessage(TODAY, '17:00', TODAY)).toBe('Due today at 5:00 PM')
+    expect(timeSetMessage(d(2026, 12, 28), '09:30', TODAY)).toBe(
+      'Due Mon Dec 28 at 9:30 AM',
+    )
+    expect(timeSetMessage(TODAY, null, TODAY)).toBe('Time cleared')
+  })
+
+  it('saves only the time, or clears it', () => {
+    const task = makeTask({ due: '2026-12-26', dueTime: '16:00', timeFrame: 5 })
+    expect(planDueTimeMove(task, '17:30')).toMatchObject({
+      due: '2026-12-26',
+      dueTime: '17:30',
+    })
+    expect(planDueTimeMove(task, null).dueTime).toBeNull()
   })
 })
