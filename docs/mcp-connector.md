@@ -7,9 +7,9 @@ The web app serves a remote MCP server at **`https://dothisnow.maxlascombe.com/a
 | Tool | Kind | What it does |
 | --- | --- | --- |
 | `what_to_do_now` | read | The task you're focused on, plus your ranked Top Tasks; a task snoozed far more than usual is marked `stuck: true` |
-| `list_tasks` | read | All tasks, with optional search by text or tag |
+| `list_tasks` | read | All tasks, with optional search over titles and subtasks |
 | `get_task` | read | Full details of one task |
-| `get_stats` | read | Streaks, minutes done, heatmap, tag time, on-time rate, snooze stats |
+| `get_stats` | read | Streaks, minutes done, heatmap, on-time rate, snooze stats |
 | `get_history` | read | Tasks completed on a given day |
 | `get_progress_today` | read | Today's minutes done and to do, streak, lives |
 | `create_task` | write | Add a task (due today unless a date is given) |
@@ -19,6 +19,8 @@ The web app serves a remote MCP server at **`https://dothisnow.maxlascombe.com/a
 | `unsnooze_task` | write | Bring a snoozed task back |
 
 Read tools carry `readOnlyHint`, so Claude can run them without asking first. There's no delete tool.
+
+Tags were removed from the app. Tool inputs no longer list `tags` (`create_task`, `update_task`) or `tag` (`list_tasks`), but a call that still passes them is accepted and the field is ignored, so older prompts keep working. Outputs no longer carry `tags`.
 
 Tools that depend on "today" take an optional `timeZone` (an IANA name such as `Europe/Paris`). Without it they use `MCP_DEFAULT_TIME_ZONE` from the environment, or UTC.
 

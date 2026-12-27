@@ -32,7 +32,6 @@ const task = (over: Partial<Task> = {}): Task => ({
   measurementCount: 0,
   snooze: null,
   snoozeCount: 0,
-  tags: [],
   subtasks: [],
   createdAt: new Date('2026-01-01T00:00:00Z'),
   updatedAt: new Date('2026-01-01T00:00:00Z'),
@@ -117,7 +116,6 @@ describe('useTaskEditSession', () => {
       rolling: false,
       repeatExceptions: [],
       subtasks: [{ title: 'a', done: false }],
-      tags: [],
     })
     expect(saved.timeFrame).toBe(45)
     expect(saved.title).toBe('Edited elsewhere')

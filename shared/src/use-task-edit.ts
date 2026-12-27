@@ -63,7 +63,7 @@ export function useTaskEditSession(id: string) {
 
 // For TaskForm (web and mobile): reports whether the form's values differ
 // from the ones it mounted with. `values` is any JSON-serializable
-// snapshot of the form state, including drafts (a half-typed tag) and
+// snapshot of the form state, including drafts (a half-typed subtask) and
 // open pickers, so a refill never wipes something the user is mid-way
 // through. Changing a value and changing it back counts as pristine.
 export function useReportDirty(

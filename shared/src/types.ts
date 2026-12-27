@@ -79,7 +79,6 @@ export type Task = {
   snooze: string | null
   // Snoozes of this occurrence; optional because older snapshots predate it.
   snoozeCount?: number
-  tags: string[]
   subtasks: SubTask[]
   createdAt: Date
   updatedAt: Date
@@ -139,7 +138,6 @@ export type StatsResult = {
   dayOfWeek: number[]
   topTasks: Array<{ title: string; emoji: string; count: number }>
   emojiFreq: Array<{ emoji: string; count: number }>
-  tagTime: Array<{ tag: string; minutes: number }>
   onTimeRate: number | null
   avgLatencyDays: number | null
   totalAllTime: number

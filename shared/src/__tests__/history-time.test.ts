@@ -41,7 +41,6 @@ describe('historySpentMinutes', () => {
         title: 'Wrap gifts',
         timeFrame: 300,
         timerAccumulatedSeconds: TEN_H_FORTY,
-        tags: ['xmas'],
       }),
     )
     expect(rows).toHaveLength(1)
@@ -49,7 +48,6 @@ describe('historySpentMinutes', () => {
     expect(historyDayTotals(rows)).toEqual({
       trackedMinutes: 640,
       countedMinutes: 640,
-      tagMinutes: [['xmas', 640]],
     })
   })
 
@@ -118,12 +116,11 @@ describe('historySpentMinutes', () => {
 
   it('a Child row records 0 — its time lives on the Keeper row', () => {
     const rows = completeRows(
-      makeTask({ timeFrame: 0, timekeeperId: 'keeper', tags: ['read'] }),
+      makeTask({ timeFrame: 0, timekeeperId: 'keeper' }),
     )
     expect(historyDayTotals(rows)).toEqual({
       trackedMinutes: 0,
       countedMinutes: 0,
-      tagMinutes: [],
     })
   })
 })
@@ -138,7 +135,7 @@ const row = (
   id: 'r',
   userId: 'u',
   taskId: null,
-  taskSnapshot: makeTask({ timeFrame, tags: ['t'] }),
+  taskSnapshot: makeTask({ timeFrame }),
   actualSeconds,
   completedAt: NOW,
 })
@@ -183,7 +180,7 @@ describe('historyRowTime', () => {
 })
 
 describe('historyDayTotals counted vs tracked', () => {
-  it('the Dec 25 day: 12h40 tracked, 15h05 counted, tags by counted time', () => {
+  it('the Dec 25 day: 12h40 tracked, 15h05 counted', () => {
     const day = [
       row(13, 4 * 60),
       row(1, 0),
@@ -196,6 +193,5 @@ describe('historyDayTotals counted vs tracked', () => {
     const totals = historyDayTotals(day)
     expect(totals.trackedMinutes).toBe(760)
     expect(totals.countedMinutes).toBe(905)
-    expect(totals.tagMinutes).toEqual([['t', 905]])
   })
 })

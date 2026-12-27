@@ -144,7 +144,6 @@ export function summarizeTask(task: Task) {
     repeat: task.repeat,
     timeFrameMinutes: Math.ceil(task.timeFrame),
     snoozed: isSnoozed(task),
-    tags: task.tags,
     subtasks: task.subtasks.map((s) => ({ title: s.title, done: s.done })),
   }
 }
@@ -268,15 +267,12 @@ export function registerTools(
     {
       title: 'List and search tasks',
       description:
-        "All of the user's tasks, optionally filtered by a search over titles, subtask titles and tags. Sorted by due date. Returns ids to use with the other tools.",
+        "All of the user's tasks, optionally filtered by a search over titles and subtask titles. Sorted by due date. Returns ids to use with the other tools.",
       inputSchema: z.object({
         query: z
           .string()
           .optional()
-          .describe(
-            'Case-insensitive text to match in title, subtasks or tags.',
-          ),
-        tag: z.string().optional().describe('Only tasks with this tag.'),
+          .describe('Case-insensitive text to match in title or subtasks.'),
         includeSnoozed: z
           .boolean()
           .optional()
@@ -291,19 +287,16 @@ export function registerTools(
       }),
       annotations: readOnly,
     },
-    ({ query, tag, includeSnoozed, limit }) =>
+    ({ query, includeSnoozed, limit }) =>
       guard(async () => {
         const q = query?.trim().toLowerCase()
-        const t = tag?.trim().toLowerCase()
         const matches = (await deps.listTasks(userId))
           .filter((task) => includeSnoozed !== false || !isSnoozed(task))
-          .filter((task) => !t || task.tags.some((x) => x.toLowerCase() === t))
           .filter(
             (task) =>
               !q ||
               task.title.toLowerCase().includes(q) ||
-              task.subtasks.some((s) => s.title.toLowerCase().includes(q)) ||
-              task.tags.some((x) => x.toLowerCase().includes(q)),
+              task.subtasks.some((s) => s.title.toLowerCase().includes(q)),
           )
           .sort((a, b) => padDate(a.due).localeCompare(padDate(b.due)))
         return ok({
@@ -334,7 +327,7 @@ export function registerTools(
     {
       title: 'Get stats',
       description:
-        "The user's productivity stats: streaks, minutes done (today, this week, this month, all time), a 6-month heatmap, busiest hours and weekdays, most-done tasks, time per tag, on-time rate, and snooze stats (snoozes all time and this week, median snoozes before a task gets done).",
+        "The user's productivity stats: streaks, minutes done (today, this week, this month, all time), a 6-month heatmap, busiest hours and weekdays, most-done tasks, on-time rate, and snooze stats (snoozes all time and this week, median snoozes before a task gets done).",
       inputSchema: z.object({ timeZone: timeZoneField }),
       annotations: readOnly,
     },
@@ -372,7 +365,6 @@ export function registerTools(
             minutesSpent: Math.round(historySpentMinutes(row)),
             plannedMinutes: Math.ceil(row.taskSnapshot.timeFrame),
             countedMinutes: historyRowTime(row).countedMinutes,
-            tags: row.taskSnapshot.tags ?? [],
           }))
         return ok({ date: padDate(date), completed })
       }),
@@ -450,7 +442,6 @@ export function registerTools(
           .describe(
             'For a repeating task: the last day an occurrence may fall on, YYYY-MM-DD, on or after the due date. Once the next occurrence would land after it, completing the task removes it like a one-off. Omit to repeat forever.',
           ),
-        tags: z.array(z.string()).optional(),
         subtasks: subtasksField.optional(),
         timeZone: timeZoneField,
       }),
@@ -486,7 +477,6 @@ export function registerTools(
               title: s.title,
               done: s.done ?? false,
             })),
-            tags: args.tags ?? [],
           }),
         )
         if (!parsed.success) return fail(zodMessage(parsed.error))
@@ -499,7 +489,7 @@ export function registerTools(
     {
       title: 'Update a task',
       description:
-        'Change fields of an existing task, such as its title, due date, time frame, repeat rule (including repeatUntil, the date it stops repeating), skipped date ranges, tags or subtasks. Only the fields you pass change. tags, subtasks and repeatExceptions replace the whole list. To skip a repeating task while the user is away (e.g. "skip my workouts Jul 1–14"), pass addRepeatExceptions: [{start:"2027-07-01",end:"2027-07-14"}]; occurrences inside the range are skipped, and if the task is currently due inside it, its due date moves past the range.',
+        'Change fields of an existing task, such as its title, due date, time frame, repeat rule (including repeatUntil, the date it stops repeating), skipped date ranges or subtasks. Only the fields you pass change. subtasks and repeatExceptions replace the whole list. To skip a repeating task while the user is away (e.g. "skip my workouts Jul 1–14"), pass addRepeatExceptions: [{start:"2027-07-01",end:"2027-07-14"}]; occurrences inside the range are skipped, and if the task is currently due inside it, its due date moves past the range.',
       inputSchema: z.object({
         id: idField,
         title: z.string().min(1).optional(),
@@ -538,7 +528,6 @@ export function registerTools(
           .describe(
             'Last day an occurrence may fall on, YYYY-MM-DD (on or after the due date), or null to repeat forever. Cleared when repeat is set to "No Repeat".',
           ),
-        tags: z.array(z.string()).optional(),
         subtasks: subtasksField.optional(),
       }),
       annotations: write(true),

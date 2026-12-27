@@ -312,9 +312,6 @@ const TaskRowBase = ({
                 Zz {task.snoozeCount}
               </span>
             )}
-            {task.tags.map((t) => (
-              <span key={t}>#{t}</span>
-            ))}
           </div>
         </div>
         {kbd && (

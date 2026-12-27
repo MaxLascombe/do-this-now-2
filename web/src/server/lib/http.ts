@@ -2,6 +2,7 @@ import { json } from '@tanstack/react-start'
 
 import { AUTO_COMPLETE_HEADER } from '@dtn/shared/api-client'
 
+import { legacyTagsResponse } from './legacy-tags'
 import { runWithLockScreenOrigin } from './lockscreen-origin'
 import { authedUserId } from './session'
 import { MAX_TZ_OFFSET_MIN } from './validate'
@@ -41,10 +42,11 @@ export function withAuth<TParams = Record<string, never>>(
     const userId = await authedUserId()
     if (!userId) return unauthenticated()
     const originToken = ctx.request.headers.get('x-lockscreen-device')
-    return runWithLockScreenOrigin(
+    const res = await runWithLockScreenOrigin(
       originToken ? { deviceToken: originToken } : null,
       () => handler({ userId, ...ctx }),
     )
+    return legacyTagsResponse(res)
   }
 }
 

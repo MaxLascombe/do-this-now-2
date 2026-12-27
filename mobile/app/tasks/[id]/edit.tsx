@@ -131,7 +131,6 @@ export default function EditTask() {
           repeatExceptions: seed.repeatExceptions ?? [],
           repeatUntil: seed.repeatUntil ?? null,
           subtasks: seed.subtasks,
-          tags: seed.tags,
         }}
         taskId={id}
         initialFocus={

@@ -18,7 +18,6 @@ import {
   ScrollView,
   Text,
   View,
-  type ViewStyle,
 } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 
@@ -87,10 +86,7 @@ export default function History() {
   const entries = historyQuery.data ?? []
   // Counted = what went to the progress bar (each row's plan or tracked
   // time, whichever is bigger); tracked = the time actually on the timers.
-  const { trackedMinutes, countedMinutes, tagMinutes } =
-    historyDayTotals(entries)
-
-  const maxTagMin = tagMinutes[0]?.[1] ?? 0
+  const { trackedMinutes, countedMinutes } = historyDayTotals(entries)
 
   const relLabel = formatDaysAgo(daysAgo)
 
@@ -238,74 +234,6 @@ export default function History() {
               </View>
             </View>
 
-            {!historyQuery.isLoading && tagMinutes.length > 0 && (
-              <View style={{ gap: 6, paddingHorizontal: 20, marginBottom: 20 }}>
-                <Text
-                  style={{
-                    fontFamily: 'JetBrainsMono_400Regular',
-                    fontSize: 11,
-                    letterSpacing: 2.5,
-                    textTransform: 'uppercase',
-                    color: '#71717a',
-                    marginBottom: 4,
-                  }}
-                >
-                  Time by tag
-                </Text>
-                {tagMinutes.map(([tag, m]) => (
-                  <View
-                    key={tag}
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 10,
-                    }}
-                  >
-                    <Text
-                      numberOfLines={1}
-                      style={{
-                        width: 96,
-                        color: '#d4d4d8',
-                        fontFamily: 'JetBrainsMono_400Regular',
-                        fontSize: 13,
-                      }}
-                    >
-                      #{tag}
-                    </Text>
-                    <View
-                      style={{
-                        flex: 1,
-                        height: 8,
-                        borderRadius: 999,
-                        backgroundColor: '#18181b',
-                        overflow: 'hidden',
-                      }}
-                    >
-                      <View
-                        style={{
-                          height: 8,
-                          borderRadius: 999,
-                          backgroundColor: ACCENT,
-                          width:
-                            `${maxTagMin > 0 ? (m / maxTagMin) * 100 : 0}%` as ViewStyle['width'],
-                        }}
-                      />
-                    </View>
-                    <Text
-                      style={{
-                        width: 56,
-                        textAlign: 'right',
-                        color: '#71717a',
-                        fontFamily: 'JetBrainsMono_400Regular',
-                        fontSize: 13,
-                      }}
-                    >
-                      {minutesToHours(m)}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            )}
             {historyQuery.isLoading ? (
               <TaskListSkeleton rows={5} />
             ) : historyQuery.isError && entries.length === 0 ? (
@@ -519,9 +447,6 @@ function CompletedRow({ entry }: { entry: HistoryEntry }) {
         >
           <MetaItem>at {completedLabel}</MetaItem>
           {task.dueTime && <MetaItem>due {task.dueTime}</MetaItem>}
-          {(task.tags ?? []).map((t) => (
-            <MetaItem key={t}>#{t}</MetaItem>
-          ))}
         </View>
       </View>
       <RowTime time={time} />

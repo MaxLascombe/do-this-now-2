@@ -173,7 +173,6 @@ export async function uncompleteTask(
       measurementCount: snap.measurementCount ?? 0,
       snooze: snap.snooze ?? null,
       snoozeCount: snap.snoozeCount ?? 0,
-      tags: snap.tags ?? [],
       subtasks: snap.subtasks ?? [],
       updatedAt: now,
     }

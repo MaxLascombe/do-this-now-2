@@ -252,7 +252,6 @@ export function TaskRow({
     snoozeLabel && stuck ? `${snoozeLabel}, stuck` : snoozeLabel,
     task.strictDeadline ? 'strict deadline' : null,
     task.timerStartedAt ? 'timer running' : null,
-    task.tags.length ? `tags ${task.tags.join(', ')}` : null,
   ]
     .filter(Boolean)
     .join(', ')
@@ -358,9 +357,6 @@ export function TaskRow({
                 Zz {task.snoozeCount}
               </Meta>
             ) : null}
-            {task.tags.map((t) => (
-              <Meta key={t}>#{t}</Meta>
-            ))}
           </View>
         </View>
       </Body>
