@@ -1,13 +1,28 @@
 import { useClerk, useUser } from '@clerk/tanstack-react-start'
 import { useSettings, useUpdateSettings } from '@dtn/shared/queries'
-import { minutesOfDayToHHMM, type UserSettings } from '@dtn/shared/settings'
+import {
+  AVAILABLE_ROWS,
+  AVAILABLE_STEP_MIN,
+  
+  availableForWeekday,
+  formatAvailable,
+  formatBedtime,
+  formatSleep,
+  minutesOfDayToHHMM,
+  wakingDayMin,
+  weeklyAvailableMin,
+  withAvailable
+} from '@dtn/shared/settings'
+import { minutesToHours } from '@dtn/shared/time'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 
 import { MobileChrome } from '../components/MobileChrome'
 import { PageHeading } from '../components/PageHeading'
 import { TopBar } from '../components/TopBar'
-import useKeyAction, { type KeyAction } from '../hooks/useKeyAction'
+import useKeyAction from '../hooks/useKeyAction'
+import type {UserSettings} from '@dtn/shared/settings';
+import type {KeyAction} from '../hooks/useKeyAction';
 
 export const Route = createFileRoute('/settings')({
   component: Settings,
@@ -27,7 +42,7 @@ const SettingsSelect = ({
 }: {
   label: string
   value: number
-  options: number[]
+  options: Array<number>
   format: (v: number) => string
   onChange: (v: number) => void
 }) => (
@@ -47,7 +62,8 @@ const SettingsSelect = ({
   </label>
 )
 
-// Workday window + target horizon. Saves on every change — no ceremony.
+// Sleep, Time Available per weekday, target horizon. Saves on every change —
+// no ceremony.
 const ProgressSettings = () => {
   const q = useSettings()
   const update = useUpdateSettings()
@@ -57,25 +73,61 @@ const ProgressSettings = () => {
   const save = (patch: Partial<UserSettings>) =>
     update.mutate({ ...s, ...patch })
 
+  const waking = wakingDayMin(s)
+  const week = weeklyAvailableMin(s)
+  const availableOptions = Array.from(
+    { length: Math.floor(waking / AVAILABLE_STEP_MIN) + 1 },
+    (_, i) => i * AVAILABLE_STEP_MIN,
+  )
+
   return (
     <div className="flex flex-col gap-4 rounded-2xl border border-zinc-800 bg-zinc-900/60 px-6 py-6">
       <div className="text-[10px] tracking-[0.25em] text-zinc-500 uppercase">
         Progress
       </div>
+      <div className="flex items-center justify-between gap-3 font-mono text-sm">
+        <span className="text-zinc-400">Sleep</span>
+        <span className="text-zinc-500 tabular-nums">{formatSleep(s)}</span>
+      </div>
       <SettingsSelect
-        label="Workday starts"
+        label="Bedtime"
+        value={s.workdayEndMin}
+        options={HALF_HOURS.filter((v) => v >= s.workdayStartMin + 30)}
+        format={formatBedtime}
+        onChange={(v) => save({ workdayEndMin: v })}
+      />
+      <SettingsSelect
+        label="Wake up"
         value={s.workdayStartMin}
         options={HALF_HOURS.filter((v) => v <= s.workdayEndMin - 30)}
         format={minutesOfDayToHHMM}
         onChange={(v) => save({ workdayStartMin: v })}
       />
-      <SettingsSelect
-        label="Workday ends"
-        value={s.workdayEndMin}
-        options={HALF_HOURS.filter((v) => v >= s.workdayStartMin + 30)}
-        format={minutesOfDayToHHMM}
-        onChange={(v) => save({ workdayEndMin: v })}
-      />
+      <div className="mt-2 text-[10px] tracking-[0.25em] text-zinc-500 uppercase">
+        Time available
+      </div>
+      {AVAILABLE_ROWS.map(({ weekday, label }) => {
+        const value = availableForWeekday(s, weekday)
+        // The week needs some time: the last day above 0 can't go to 0.
+        const options = availableOptions.filter(
+          (v) => v > 0 || week - value > 0,
+        )
+        return (
+          <SettingsSelect
+            key={weekday}
+            label={label}
+            value={value}
+            options={options}
+            format={(v) => formatAvailable(v, waking)}
+            onChange={(v) =>
+              save({ availableMinByWeekday: withAvailable(s, weekday, v) })
+            }
+          />
+        )
+      })}
+      <div className="flex justify-end font-mono text-xs text-zinc-500 tabular-nums">
+        {minutesToHours(week)} a week
+      </div>
       <SettingsSelect
         label="Target horizon"
         value={s.horizonDays}
@@ -84,8 +136,9 @@ const ProgressSettings = () => {
         onChange={(v) => save({ horizonDays: v })}
       />
       <p className="text-xs leading-relaxed text-zinc-500">
-        The daily target averages the next {s.horizonDays} days of due work;
-        pacing spreads it across the workday.
+        The daily target splits the next {s.horizonDays} days of due work by the
+        time each day has: days with more time ask for more, the total stays the
+        same. Pacing spreads it from wake-up to bedtime.
       </p>
     </div>
   )
@@ -101,7 +154,7 @@ function Settings() {
   const initial =
     user?.firstName?.[0]?.toUpperCase() ?? email?.[0]?.toUpperCase() ?? '?'
 
-  const keyActions: KeyAction[] = [
+  const keyActions: Array<KeyAction> = [
     { key: 'escape', description: 'Home', action: () => navigate({ to: '/' }) },
     { key: 'n', description: 'Home', action: () => navigate({ to: '/' }) },
     {

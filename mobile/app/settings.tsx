@@ -1,7 +1,19 @@
 import { useClerk, useUser } from '@clerk/clerk-expo'
 import { useSettings, useUpdateSettings } from '@dtn/shared/queries'
-import { minutesOfDayToHHMM, type UserSettings } from '@dtn/shared/settings'
-import { MINUTES_IN_DAY } from '@dtn/shared/time'
+import {
+  AVAILABLE_ROWS,
+  AVAILABLE_STEP_MIN,
+  availableForWeekday,
+  formatAvailable,
+  formatBedtime,
+  formatSleep,
+  minutesOfDayToHHMM,
+  type UserSettings,
+  wakingDayMin,
+  weeklyAvailableMin,
+  withAvailable,
+} from '@dtn/shared/settings'
+import { MINUTES_IN_DAY, minutesToHours } from '@dtn/shared/time'
 import * as Haptics from 'expo-haptics'
 import { Stack } from 'expo-router'
 import * as Updates from 'expo-updates'
@@ -96,7 +108,8 @@ const StepperRow = ({
   </View>
 )
 
-// Workday window + target horizon. Saves on every change — no ceremony.
+// Sleep, Time Available per weekday, target horizon. Saves on every change —
+// no ceremony.
 function ProgressSettings() {
   const q = useSettings()
   const update = useUpdateSettings()
@@ -104,6 +117,20 @@ function ProgressSettings() {
   const s = q.data
   const save = (patch: Partial<UserSettings>) =>
     update.mutate({ ...s, ...patch })
+  const waking = wakingDayMin(s)
+  const week = weeklyAvailableMin(s)
+  const label = {
+    fontFamily: 'JetBrainsMono_400Regular',
+    fontSize: 14,
+    color: '#a1a1aa',
+  } as const
+  const eyebrow = {
+    fontFamily: 'JetBrainsMono_400Regular',
+    fontSize: 11,
+    letterSpacing: 3,
+    color: '#71717a',
+    textTransform: 'uppercase',
+  } as const
 
   return (
     <View
@@ -128,22 +155,61 @@ function ProgressSettings() {
       >
         Progress
       </Text>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
+        <Text style={label}>Sleep</Text>
+        <Text
+          style={[label, { color: '#71717a', fontVariant: ['tabular-nums'] }]}
+        >
+          {formatSleep(s)}
+        </Text>
+      </View>
       <StepperRow
-        label="Workday starts"
+        label="Bedtime"
+        display={formatBedtime(s.workdayEndMin)}
+        canDec={s.workdayEndMin - 30 >= s.workdayStartMin + 30}
+        canInc={s.workdayEndMin + 30 <= MINUTES_IN_DAY}
+        onDec={() => save({ workdayEndMin: s.workdayEndMin - 30 })}
+        onInc={() => save({ workdayEndMin: s.workdayEndMin + 30 })}
+      />
+      <StepperRow
+        label="Wake up"
         display={minutesOfDayToHHMM(s.workdayStartMin)}
         canDec={s.workdayStartMin >= 30}
         canInc={s.workdayStartMin + 30 <= s.workdayEndMin - 30}
         onDec={() => save({ workdayStartMin: s.workdayStartMin - 30 })}
         onInc={() => save({ workdayStartMin: s.workdayStartMin + 30 })}
       />
-      <StepperRow
-        label="Workday ends"
-        display={minutesOfDayToHHMM(s.workdayEndMin)}
-        canDec={s.workdayEndMin - 30 >= s.workdayStartMin + 30}
-        canInc={s.workdayEndMin + 30 <= MINUTES_IN_DAY}
-        onDec={() => save({ workdayEndMin: s.workdayEndMin - 30 })}
-        onInc={() => save({ workdayEndMin: s.workdayEndMin + 30 })}
-      />
+      <Text style={[eyebrow, { marginTop: 8 }]}>Time available</Text>
+      {AVAILABLE_ROWS.map(({ weekday, label: day }) => {
+        const value = availableForWeekday(s, weekday)
+        const set = (v: number) =>
+          save({ availableMinByWeekday: withAvailable(s, weekday, v) })
+        return (
+          <StepperRow
+            key={weekday}
+            label={day}
+            display={formatAvailable(value, waking)}
+            // The week needs some time: the last day above 0 can't go to 0.
+            canDec={
+              value > 0 && (value > AVAILABLE_STEP_MIN || week - value > 0)
+            }
+            canInc={value + AVAILABLE_STEP_MIN <= waking}
+            onDec={() => set(value - AVAILABLE_STEP_MIN)}
+            onInc={() => set(value + AVAILABLE_STEP_MIN)}
+          />
+        )
+      })}
+      <Text
+        style={[label, { fontSize: 12, color: '#71717a', textAlign: 'right' }]}
+      >
+        {minutesToHours(week)} a week
+      </Text>
       <StepperRow
         label="Target horizon"
         display={`${s.horizonDays}d`}
@@ -160,8 +226,9 @@ function ProgressSettings() {
           color: '#71717a',
         }}
       >
-        The daily target averages the next {s.horizonDays} days of due work;
-        pacing spreads it across the workday.
+        The daily target splits the next {s.horizonDays} days of due work by the
+        time each day has: days with more time ask for more, the total stays the
+        same. Pacing spreads it from wake-up to bedtime.
       </Text>
     </View>
   )

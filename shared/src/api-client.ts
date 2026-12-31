@@ -69,6 +69,9 @@ export type ProgressTodayResult = {
   theoreticalMinimum: number
   daysUntilAllDone: number
   minutesToReduceTomorrowDays: number
+  // Tomorrow's Daily Target from today's state, for the Morning Brief:
+  // with Time Available per weekday, tomorrow can ask for more or less.
+  tomorrowTodo?: number
   // The user's Workday window, echoed so every client paces with the same
   // settings the server targeted with — no separate settings fetch needed.
   workdayStartMin: number
