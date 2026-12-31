@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { normalizeTitle } from '../emojis'
+import { normalizeTitle } from '../normalize-title'
 
 describe('normalizeTitle', () => {
   it('lowercases and trims', () => {

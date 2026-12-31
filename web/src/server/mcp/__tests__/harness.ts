@@ -1,6 +1,11 @@
 import { vi } from 'vitest'
 
+import { aggregateTimeBreakdown } from '../../lib/time-breakdown-aggregate'
 import { createMcpEndpoint } from '../handler'
+import type {
+  BreakdownPeriod,
+  TimeBreakdown,
+} from '../../lib/time-breakdown-aggregate'
 import type { McpDeps } from '../tools'
 import type { HistoryEntry, Task } from '@dtn/shared/types'
 
@@ -130,6 +135,18 @@ export function fakeDeps(tasks: Array<Task> = [makeTask()]) {
       typicalSnoozes: 1 as number | null,
     })),
     getHistory: vi.fn(async (): Promise<Array<HistoryEntry>> => []),
+    getTimeBreakdown: vi.fn(
+      async (
+        _u: string,
+        period: BreakdownPeriod,
+        limit: number,
+      ): Promise<TimeBreakdown> =>
+        aggregateTimeBreakdown(
+          { rows: [], liveTasks: [], snoozes: [] },
+          period,
+          limit,
+        ),
+    ),
     getProgressToday: vi.fn(async () => ({ done: 30, todo: 60, streak: 3 })),
     isNotFound: (e: unknown) => e instanceof NotFound,
   } satisfies McpDeps
