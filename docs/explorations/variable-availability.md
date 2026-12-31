@@ -13,18 +13,18 @@ ADR-0009 (Between Time and its amendments), and `docs/feature-ideas-2026-12.md`
 **Build a smaller version.** Don't build a weekly availability calendar with
 blocked windows. Do this instead:
 
-1. **A Workday window per weekday** (e.g. Mon–Fri 17:30–22:30, Sat–Sun
-   07:00–22:30). It fixes the problem you see first: on a workday the Pacing
-   Tick says you're behind all day. It's one setting, and nearly every reader
-   picks it up for free. On its own it does **not** change the Daily Target
-   (see §6).
+1. **Seven "Time available" inputs, one per weekday** (e.g. Mon–Fri 5h,
+   Sat–Sun 15h30). Each is a duration from 0 to the Workday's length (24h
+   minus sleep). The Workday window itself stays one window for every day.
 2. **Split the Daily Target by available time.** Each day gets the 14-day
    total in proportion to its share of the 14 days' available time. A 3h day
    among 15h days asks for much less than 3h; a long day asks for more than
    an even share. The total stays the same, so the tracking stays honest.
    Work done past a short day's target banks as Lives, as today.
 
-Decided 2026-12-31: (2) ships with (1), not gated on data. "Snooze until
+Decided 2026-12-31: (2) ships with (1), not gated on data. Availability
+is a duration per weekday, not a window: no per-weekday start/end, no busy
+blocks. "Snooze until
 free time" is dropped. Daily tasks are **not** pinned to their own day: on
 short days they simply overshoot the target and the surplus becomes Lives.
 
@@ -181,11 +181,12 @@ Knock-on effects:
   work. The weighting makes explicit what Lives approximate. The difference
   shows when you *lose* a weekend: under the even split the bank is wiped and
   Monday is hard; under the weighting Monday was never as hard.
-- **Zero-capacity days** (a day with no windows) give target 0, which settles
-  as an automatic Won Day: a free streak tick and an untouched bank. That
-  undermines what a Streak means. Require every day to have some window
-  (≥ 30 min, as today), or define "day off" explicitly as "target 0, streak
-  holds but doesn't extend". The latter is a new Streak rule.
+- **Zero-capacity days** (0h available) give target 0, which settles as a
+  Won Day under the existing rules: the streak extends and anything done
+  banks as Lives. *Decided 2026-12-31: allowed.* It's a planned day off, not
+  a dodge: its share of the work has already moved to the other days, so the
+  total asked is unchanged. The week must have some available time (at least
+  one day above 0).
 - **History comparisons**: past `daily_progress` rows don't store targets, so
   nothing old is rewritten. Lazy settlement recomputes absent days with the
   *current* schedule. Changing the schedule mid-gap shifts those verdicts,
@@ -296,39 +297,37 @@ narrower and has nothing to do with schedules.
   mobile that's a stepper-heavy screen (the current mobile editor uses
   ± steppers per value, `mobile/app/settings.tsx`). It's the biggest piece of
   UI in Settings by far.
-- **Per-weekday Workday (recommended):** reuse the existing Workday
-  controls in the Settings "Progress" card.
-  - A **"Same hours every day"** toggle, on by default. On: today's two
-    controls, unchanged.
-  - Off: **seven rows, Mon–Sun**, each with the start and end controls used
-    today (selects on web, ± steppers on mobile), in half-hour steps, with
-    the same ≥ 30 min rule.
-  - **Each row shows its total** beside it ("5h", "15h30"), because that
-    number is what the target split uses. A footer shows the week ("56h a
-    week") and, in the card's existing hint line, what it means for the
-    target ("Weekdays ask for less, weekends for more; the total stays the
-    same").
-  - Switching the toggle back on keeps the seven rows stored but unused;
-    switching it off again starts from the stored rows, or from today's
-    single window copied to every day.
+- **Seven "Time available" inputs (decided 2026-12-31):** a new block in
+  the Settings "Progress" card, under the Workday controls, which stay as
+  they are (one window for every day).
+  - **One row per weekday, Mon–Sun**, each a duration: "Mon 5h". Selects on
+    web, ± steppers on mobile (the existing `SettingsSelect` and stepper
+    patterns), in half-hour steps.
+  - **Min 0, max the Workday's length**, i.e. 24h minus sleep (07:00–22:30 →
+    15h30). There's no separate sleep setting: the Workday is already the
+    waking day. The max reads "15h30 · all day". Shortening the Workday
+    clamps any row above the new length.
+  - **Defaults are the max on every day**, which is exactly today's target.
+    So there's no "Same hours every day" toggle: untouched rows are today's
+    behaviour.
+  - A footer shows the week ("56h a week"), and the card's hint line says
+    what it does: "Days with more time ask for more; the total stays the
+    same."
   - Saves on every change, as the card does today. No Save button.
-  - Optional, only if time before work should count: a **"Busy"** block per
-    row (e.g. 09:00–17:00), subtracted from that day's total and skipped by
-    pacing. Without it, it stays one window per day.
-  - Not doing: grouped Weekdays / Weekend presets, a drag-to-paint week grid,
-    or copy/paste between days. Seven plain rows are simpler to build and to
-    read, on both platforms (ADR-0005).
+  - Validation: each row 0 … Workday length; the week above 0.
 
   ```
   Progress
-  Same hours every day        [ off ]
-  Mon   17:30 – 22:30    5h
-  Tue   17:30 – 22:30    5h
-  Wed   17:30 – 22:30    5h
-  Thu   17:30 – 22:30    5h
-  Fri   17:30 – 22:30    5h
-  Sat   07:00 – 22:30    15h30
-  Sun   07:00 – 22:30    15h30
+  Workday starts          07:00
+  Workday ends            22:30
+  Time available
+    Mon                   5h
+    Tue                   5h
+    Wed                   5h
+    Thu                   5h
+    Fri                   5h
+    Sat                   15h30 · all day
+    Sun                   15h30 · all day
                           56h a week
   Target horizon          14 days
   ```
@@ -354,9 +353,10 @@ credits. The Pacing Tick just reads "ahead".
 
 | Alternative | Verdict |
 | --- | --- |
-| **Per-weekday Workday window** (one start/end per weekday) | **Do it.** It fixes pacing, the Win ETA, the at-risk alert, the brief time and the target cap. Server-resolved, so most clients need no change. S–M. |
+| **Per-weekday Workday window** (one start/end per weekday) | **No (decided 2026-12-31): a duration per weekday instead.** A window would also fix pacing, but the target split only needs the number of hours, and seven durations are a simpler input. |
+| **Time available per weekday** (seven durations, 0 … Workday length) | **Do it.** The input the target split reads. S. |
 | **Per-weekday Daily Target (set by hand)** | **No.** It breaks "derived, never set" and stops tracking real due work. Capacity *weighting* of the derived target gets the same feel honestly. |
-| **Capacity-weighted target** (from the per-weekday Workday lengths) | **Do it, with phase 1.** On real data the per-weekday Workday alone leaves weekday targets unchanged (§6); the weighting is what makes short days lighter and long days heavier. |
+| **Capacity-weighted target** (from the per-weekday available time) | **Do it, with phase 1.** On real data a per-weekday Workday alone leaves weekday targets unchanged (§6); the weighting is what makes short days lighter and long days heavier. |
 | **Daily tasks pinned to their day** ("routines stay put": dailies count on their own day, the rest is spread by the time left after them) | **No.** More accurate on short days, but more rules. On short days the routines just overshoot the target and the surplus banks as Lives. |
 | **A single "focus window" per weekday** | It's the per-weekday Workday under another name. Don't introduce a second concept next to the Workday. |
 | **"Work hours" that pause Between Time and dim the Now page** | **No.** It fights ADR-0009's clock keeper and the recorded Pause, which already covers deliberate stops. If capture-at-work Between Time is the real itch, fix that narrowly. |
@@ -368,8 +368,8 @@ credits. The Pacing Tick just reads "ahead".
 
 ## 5. Recommendation
 
-**Do a smaller version: a Workday per weekday, and a Daily Target split by
-available time. Don't build blocked windows, an at-work Now state, holiday
+**Do a smaller version: seven "Time available" inputs, and a Daily Target
+split by available time. Don't build blocked windows, an at-work Now state, holiday
 exceptions or snooze presets.**
 
 Why, in this codebase's terms:
@@ -380,17 +380,15 @@ Why, in this codebase's terms:
   *does* get better, "what fits before I stop tonight", comes from
   fits-the-gap with the Workday end as a boundary.
 - **Low friction.** A weekly calendar editor is the heaviest Settings screen
-  imaginable, on two platforms. A "same hours every day" toggle that opens
-  seven rows is one more control, and off by default.
+  imaginable, on two platforms. Seven duration rows that default to
+  "all day" are one more block, and change nothing until touched.
 - **Honest tracking.** The Daily Target is derived from due work. Weighting
   it by capacity keeps it derived and keeps the total. A hand-set per-day
-  target, or zero-capacity "free" days, would make the streak lie. Pacing
-  that says "behind" while you're at work is itself dishonest, and that's the
-  cheapest thing to fix.
+  target would make the streak lie. A 0h day is allowed because its work has
+  already moved to the other days.
 - **Minimum blast radius.** The ranking, Top Tasks visibility, clock keeper,
   settlement, repeats and Except all stay unchanged. The one new input is
-  "today's window", resolved on the server from `tzOffsetMin` and served in
-  fields clients already read.
+  today's available time, resolved on the server from `tzOffsetMin`.
 - **The existing rule absorbs the edge cases**: "minutes done outside the
   Workday still count". A free hour before work, a lunch-break task, a late
   night all still credit.
@@ -399,13 +397,20 @@ Why, in this codebase's terms:
 
 | Phase | What | Size |
 | --- | --- | --- |
-| **1. Workday per weekday** | `user_settings.workday_by_weekday jsonb null` (7 × `{startMin,endMin}`, indexed by `getDay()`; null = the existing single pair, so the migration is additive). `settingsInputSchema` validates each pair like today (≥ 30 min, end ≤ 24:00). One resolver, `workdayFor(settings, date)`, in `shared/src/settings.ts`. `ProgressTodayResult.workdayStartMin/EndMin` become **today's** resolved window, so TopBar, MobileChrome, TopProgress, Win ETA, the at-risk alert and MCP need no change. Mobile Morning Brief uses `workdayFor(settings, tomorrow)`. Settings on web and mobile: a "Same hours every day" toggle; off shows seven rows of the existing selects/steppers. CONTEXT.md: amend **Workday** ("a window per weekday…"). Tests: the resolver. | S–M |
+| **1. Time available per weekday** | `user_settings.available_min_by_weekday jsonb null`: 7 integers (minutes, multiples of 30, indexed by `getDay()`); null = every day at the Workday's length, so the migration is additive and nothing changes until it's set. `settingsInputSchema`: each 0 … workday length, sum > 0; saving a shorter Workday clamps the rows. One resolver, `availableFor(settings, date)`, in `shared/src/settings.ts`. Settings on web and mobile: the seven rows (§3.9). CONTEXT.md: a new **Time Available** entry. Tests: the resolver and the clamping. | S |
 | **2. Daily Target split by available time** | See "The split" below. `calculateTodoForDays` divides by Σ available time instead of days; the floor and cap use today's share; `findMinimumDaysNeeded` / `findMinutesOnTargetDay` get the same weighting. Settlement of past days uses each day's own weekday (ADR-0004 drift if the schedule changes mid-gap). The Morning Brief asks for the target day's target, not today's. CONTEXT.md: amend **Daily Target**. Short ADR: the split, Lives absorbing short-day surplus, streak implications. Unit tests in progress-math: equal days reproduce today's target exactly; a 3h day among 15h days; the floor scaling. | M |
 | **3. Fits-the-gap with the Workday end** | When idea #4 ships, `nextBoundary` also considers today's Workday end, giving "fits before 22:30". No blocked-window model needed. | XS on top of #4 (S) |
 | *Not planned* | Snooze until free time, daily tasks pinned to their day, several windows per day, blocked-hours Now state, Workday-aware clock keeper, schedule exceptions/holidays, calendar import. | (L–XL avoided) |
 
-Ship 1 and 2 together: phase 1 alone makes the bar say "behind" against a
-target that no longer fits the evening.
+Ship 1 and 2 together: phase 1 is only the input; phase 2 is what reads it.
+
+**Pacing stays on the Workday window.** With a duration and no window, the
+app doesn't know *when* the free time is, so the Pacing Tick, Win ETA and
+at-risk alert keep spreading the (now smaller) target across the whole
+Workday. On a 5h weekday the target is about 3h10, so mid-afternoon the tick
+says about 1h30 "should" be done while you're at work. If that reads wrong in
+practice, the follow-up is to pace short days into the *last* N available
+hours before Workday end (an "evening" assumption), not to add windows.
 
 ### The split
 
@@ -420,7 +425,8 @@ where `dueInHorizon` is every occurrence due on or before today + H (overdue
 included), `steady` is the recurring load per day (`theoreticalMinimum`), and
 H = `horizonDays` (14).
 
-Proposed, with `avail(d)` = the length of day d's Workday:
+Proposed, with `avail(d)` = day d's Time available (default: the Workday's
+length):
 
 ```
 share      = avail(today) / Σ avail(d) for d in today … today+H−1
@@ -439,6 +445,9 @@ cappedTodo = min(todo, max(floor, avail(today)))
 - **Doing more than a short day's target is fine.** The surplus banks as
   Lives and shrinks the long days. A lost long day still wipes the bank, per
   the existing Lives rules.
+- **A 0h day** has share 0, so its target is 0 (the floor's +60 never
+  applies because `todo` is already 0). See §3.3 for what that does to the
+  streak.
 - A horizon of 14 days holds exactly two of each weekday, so with a fixed
   weekly schedule `share` is simply `avail(today) / (2 × weekly hours)`.
 
@@ -455,16 +464,17 @@ Sat–Sun 07:00–22:30 (15h30), 56h a week.
 - Recurring load: **5h31 a day on average, 38h37 a week** (69% of the 56h).
 - Tasks that repeat daily or nearly daily: about **3h50 a day**.
 
-| Day | Available | Target today | Phase 1 only | Phase 1 + 2 |
+| Day | Available | Target today | Shorter Workday only | Split by available time |
 | --- | --- | --- | --- | --- |
 | Mon–Fri | 5h00 | ~5h20 | ~5h20 | ~3h10 |
 | Sat | 15h30 | 5h41 | 5h41 | ~11h25 |
 | Sun | 15h30 | 5h39 | 5h39 | ~10h30 |
 | Week | 56h | 38h19 | 38h19 | 37h59 |
 
-- **Phase 1 alone changes nothing.** The cap `max(steady + 60, workdayLen)`
-  is about 6h30 here, above a 5h evening, so weekdays still ask for about
-  5h20 in 5h. That's why phase 2 ships with it.
+- **A shorter weekday Workday alone changes nothing** (the alternative
+  considered first). The cap `max(steady + 60, workdayLen)` is about 6h30
+  here, above a 5h evening, so weekdays still ask for about 5h20 in 5h. Only
+  the split moves the target.
 - **With the split**, weekdays ask for about 3h10 and weekend days for about
   11h. Daily tasks (about 3h50) overshoot the weekday target by about 40 min,
   which banks roughly 3h20 of Lives a week and brings the effective weekend
