@@ -4,7 +4,7 @@ import { minutesToHours } from '@dtn/shared/time'
 import { Link, useLocation } from '@tanstack/react-router'
 import { User } from 'lucide-react'
 import { useEffect } from 'react'
-import {  activeNavFromPath } from '../lib/nav'
+import { activeNavFromPath, type NavId } from '../lib/nav'
 import {
   ACCENT,
   LIVES,
@@ -14,7 +14,6 @@ import {
   useComputedProgress,
 } from './ProgressBar'
 import { FocusReturnBar } from './FocusReturnBar'
-import type {NavId} from '../lib/nav';
 import type { ReactNode } from 'react'
 
 type ActiveTab = NavId

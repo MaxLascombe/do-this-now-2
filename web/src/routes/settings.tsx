@@ -3,15 +3,15 @@ import { useSettings, useUpdateSettings } from '@dtn/shared/queries'
 import {
   AVAILABLE_ROWS,
   AVAILABLE_STEP_MIN,
-  
   availableForWeekday,
   formatAvailable,
   formatBedtime,
   formatSleep,
   minutesOfDayToHHMM,
+  type UserSettings,
   wakingDayMin,
   weeklyAvailableMin,
-  withAvailable
+  withAvailable,
 } from '@dtn/shared/settings'
 import { minutesToHours } from '@dtn/shared/time'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
@@ -20,9 +20,7 @@ import { useState } from 'react'
 import { MobileChrome } from '../components/MobileChrome'
 import { PageHeading } from '../components/PageHeading'
 import { TopBar } from '../components/TopBar'
-import useKeyAction from '../hooks/useKeyAction'
-import type {UserSettings} from '@dtn/shared/settings';
-import type {KeyAction} from '../hooks/useKeyAction';
+import useKeyAction, { type KeyAction } from '../hooks/useKeyAction'
 
 export const Route = createFileRoute('/settings')({
   component: Settings,
@@ -42,7 +40,7 @@ const SettingsSelect = ({
 }: {
   label: string
   value: number
-  options: Array<number>
+  options: number[]
   format: (v: number) => string
   onChange: (v: number) => void
 }) => (
@@ -154,7 +152,7 @@ function Settings() {
   const initial =
     user?.firstName?.[0]?.toUpperCase() ?? email?.[0]?.toUpperCase() ?? '?'
 
-  const keyActions: Array<KeyAction> = [
+  const keyActions: KeyAction[] = [
     { key: 'escape', description: 'Home', action: () => navigate({ to: '/' }) },
     { key: 'n', description: 'Home', action: () => navigate({ to: '/' }) },
     {

@@ -2,20 +2,9 @@ import { z } from 'zod'
 
 import { MINUTES_IN_DAY, minutesToHours, START_OF_DAY_MINUTES } from './time'
 
-// Per-user progress settings.
-//
-// Sleep is the window outside [workdayStartMin, workdayEndMin): wake time is
-// `workdayStartMin`, bedtime is `workdayEndMin` (the columns keep their old
-// names). The waking day between them is what pacing spreads the Daily Target
-// across.
-//
-// Time Available (`availableMinByWeekday`) is how much of each weekday's
-// waking day is free for tasks, indexed by `Date.getDay()` (0 = Sunday). The
-// Daily Target splits upcoming work across days in proportion to it. Null =
-// every day is all of its waking day, which is exactly the even split.
-//
-// horizonDays is the rolling window the target averages upcoming due work
-// over.
+// Sleep is the window outside wake-up (workdayStartMin) to bedtime
+// (workdayEndMin). availableMinByWeekday: Time Available per getDay(), null =
+// the whole waking day every day.
 export type UserSettings = {
   workdayStartMin: number
   workdayEndMin: number
@@ -65,9 +54,7 @@ export const wakingDayMin = (
   s: Pick<UserSettings, 'workdayStartMin' | 'workdayEndMin'>,
 ): number => Math.max(0, s.workdayEndMin - s.workdayStartMin)
 
-// Time Available on a weekday (0 = Sunday), in minutes: never more than the
-// waking day (a row saved before Sleep grew is clamped here, so every reader
-// agrees without rewriting the stored rows). Unset = the whole waking day.
+// Clamped to the waking day, so a row saved before Sleep grew reads right.
 export const availableForWeekday = (
   s: UserSettings,
   weekday: number,
@@ -93,9 +80,7 @@ export const AVAILABLE_ROWS: ReadonlyArray<{ weekday: number; label: string }> =
     { weekday: 0, label: 'Sun' },
   ]
 
-// The week's Time Available after setting one weekday to `min` (clamped to
-// 0 … the waking day). Every day at its whole waking day is stored as null,
-// so the rows keep following Sleep until one is changed.
+// All days at the full waking day store as null, so rows follow Sleep.
 export const withAvailable = (
   s: UserSettings,
   weekday: number,

@@ -4,8 +4,7 @@ import {
   projectNextOccurrence,
   repeatFrequencyDays,
 } from '@dtn/shared/helpers'
-import {  availableFor } from '@dtn/shared/settings'
-import type {UserSettings} from '@dtn/shared/settings';
+import { availableFor, type UserSettings } from '@dtn/shared/settings'
 import type { Task } from '@dtn/shared/schema'
 import type { ProgressTimer } from '@dtn/shared/progress-display'
 import type { RecapDay } from '@dtn/shared/types'
@@ -57,11 +56,8 @@ export type ProgressComputation = {
   rolloverStreak: number
 }
 
-// Today's share of the next `days` days' Time Available (CONTEXT.md, Daily
-// Target), as `x * today / total`: the target hands each day the window's
-// work in proportion to the time it has. Kept as a ratio of integers so
-// equal days give exactly the plain average (x / days), bit for bit. A day
-// with no time gets none.
+// x × today's Time Available / the window's total. Integer ratio, so equal
+// days give exactly x / days.
 export function shareOf(
   x: number,
   today: Date,
@@ -116,12 +112,9 @@ function calculateTodoForDays(
   return { todo, theoreticalMinimum: Math.ceil(theoreticalMinimum) }
 }
 
-// The Daily Target for one day: due work over the horizon, split across the
-// days in proportion to each day's Time Available (with every day the same,
-// the plain average), capped so it never exceeds the day's Time Available
-// unless recurring load alone demands more (then today's share of the
-// steady-state + buffer, so backlog still drains). The steady-state is scaled
-// by the same share — unscaled, it would override every short day.
+// The Daily Target for one day: the horizon's due work split by Time
+// Available, capped at the day's own time unless its share of the recurring
+// load (+ buffer) needs more (ADR-0010).
 export function computeDayTarget(
   day: Date,
   allTasks: Array<Task>,

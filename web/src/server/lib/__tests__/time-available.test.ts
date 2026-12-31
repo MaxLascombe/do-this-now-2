@@ -1,15 +1,14 @@
 import { newSafeDate } from '@dtn/shared/helpers'
+import { type Task } from '@dtn/shared/schema'
 import {
-  
   availableFor,
   settingsInputSchema,
-  withAvailable
+  type UserSettings,
+  withAvailable,
 } from '@dtn/shared/settings'
 import { describe, expect, it } from 'vitest'
 
 import { computeDayTarget, computeProgress } from '../progress-math'
-import type {UserSettings} from '@dtn/shared/settings';
-import type {Task} from '@dtn/shared/schema';
 
 const makeTask = (over: Partial<Task> = {}): Task => ({
   id: 'task-test',

@@ -1,9 +1,8 @@
 import { eq } from 'drizzle-orm'
 
 import { userSettings } from '@dtn/shared/schema'
-import { DEFAULT_SETTINGS  } from '@dtn/shared/settings'
+import { DEFAULT_SETTINGS, type UserSettings } from '@dtn/shared/settings'
 import { db } from '../../db'
-import type {UserSettings} from '@dtn/shared/settings';
 
 export async function getUserSettings(userId: string): Promise<UserSettings> {
   const row = (
