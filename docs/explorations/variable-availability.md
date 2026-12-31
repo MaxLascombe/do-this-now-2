@@ -13,9 +13,10 @@ ADR-0009 (Between Time and its amendments), and `docs/feature-ideas-2026-12.md`
 **Build a smaller version.** Don't build a weekly availability calendar with
 blocked windows. Do this instead:
 
-1. **Seven "Time available" inputs, one per weekday** (e.g. Mon–Fri 5h,
-   Sat–Sun 15h30). Each is a duration from 0 to the Workday's length (24h
-   minus sleep). The Workday window itself stays one window for every day.
+1. **A Sleep setting, then seven "Time available" inputs, one per weekday**
+   (e.g. sleep 22:30–07:00; Mon–Fri 5h, Sat–Sun 15h30). Each is a duration
+   from 0 to the waking day (24h minus sleep). Sleep replaces the Workday
+   start/end in Settings.
 2. **Split the Daily Target by available time.** Each day gets the 14-day
    total in proportion to its share of the 14 days' available time. A 3h day
    among 15h days asks for much less than 3h; a long day asks for more than
@@ -24,7 +25,8 @@ blocked windows. Do this instead:
 
 Decided 2026-12-31: (2) ships with (1), not gated on data. Availability
 is a duration per weekday, not a window: no per-weekday start/end, no busy
-blocks. "Snooze until
+blocks. The Workday controls go; Sleep (bedtime and wake time) sits at the
+top of the card instead. "Snooze until
 free time" is dropped. Daily tasks are **not** pinned to their own day: on
 short days they simply overshoot the target and the surplus becomes Lives.
 
@@ -297,29 +299,12 @@ narrower and has nothing to do with schedules.
   mobile that's a stepper-heavy screen (the current mobile editor uses
   ± steppers per value, `mobile/app/settings.tsx`). It's the biggest piece of
   UI in Settings by far.
-- **Seven "Time available" inputs (decided 2026-12-31):** a new block in
-  the Settings "Progress" card, under the Workday controls, which stay as
-  they are (one window for every day).
-  - **One row per weekday, Mon–Sun**, each a duration: "Mon 5h". Selects on
-    web, ± steppers on mobile (the existing `SettingsSelect` and stepper
-    patterns), in half-hour steps.
-  - **Min 0, max the Workday's length**, i.e. 24h minus sleep (07:00–22:30 →
-    15h30). There's no separate sleep setting: the Workday is already the
-    waking day. The max reads "15h30 · all day". Shortening the Workday
-    clamps any row above the new length.
-  - **Defaults are the max on every day**, which is exactly today's target.
-    So there's no "Same hours every day" toggle: untouched rows are today's
-    behaviour.
-  - A footer shows the week ("56h a week"), and the card's hint line says
-    what it does: "Days with more time ask for more; the total stays the
-    same."
-  - Saves on every change, as the card does today. No Save button.
-  - Validation: each row 0 … Workday length; the week above 0.
+- **Sleep, then seven "Time available" inputs (decided 2026-12-31).** The
+  Settings "Progress" card becomes:
 
   ```
   Progress
-  Workday starts          07:00
-  Workday ends            22:30
+  Sleep                   22:30 – 07:00    8h30
   Time available
     Mon                   5h
     Tue                   5h
@@ -331,6 +316,34 @@ narrower and has nothing to do with schedules.
                           56h a week
   Target horizon          14 days
   ```
+
+  - **Sleep is first and replaces the Workday start/end.** Two controls,
+    bedtime and wake time, in half-hour steps (selects on web, ± steppers on
+    mobile), with the length beside them. The waking day is everything
+    outside it.
+  - **Why a window and not a single "8h" number:** four readers need clock
+    times, not just a length. The Pacing Tick and Win ETA start at wake time;
+    the at-risk alert counts down to bedtime; the Morning Brief fires at wake
+    time. A duration alone would leave all four without an anchor.
+  - **Storage doesn't change.** Wake time is today's `workday_start_min` and
+    bedtime is `workday_end_min`; Sleep is the same window read from the
+    other side. No migration, and every existing reader (TopBar,
+    MobileChrome, TopProgress, notifications, MCP `get_progress_today`) keeps
+    working. Only the Settings labels and the glossary change: CONTEXT.md's
+    **Workday** becomes **Sleep** / the waking day. Renaming the columns can
+    wait or never happen.
+  - **Bedtime is 24:00 at the latest for now.** The day boundary is midnight,
+    and pacing works in minutes since midnight. A bedtime after midnight
+    (e.g. 01:00) needs pacing to wrap past 24:00, a follow-up.
+  - **Time available rows:** one per weekday, a duration in half-hour steps,
+    **min 0, max the waking day** (07:00–22:30 → 15h30, shown as "15h30 ·
+    all day"). Defaults are the max, which is exactly today's target, so no
+    toggle is needed. Changing Sleep clamps any row above the new waking day.
+  - A footer shows the week ("56h a week"), and the hint line says "Days with
+    more time ask for more; the total stays the same."
+  - Saves on every change, as the card does today. No Save button.
+  - Validation: sleep ≥ 30 min and leaving at least 30 min awake (today's
+    rule, mirrored); each row 0 … waking day; the week above 0.
 
 ### 3.10 Cost against benefit
 
@@ -354,7 +367,7 @@ credits. The Pacing Tick just reads "ahead".
 | Alternative | Verdict |
 | --- | --- |
 | **Per-weekday Workday window** (one start/end per weekday) | **No (decided 2026-12-31): a duration per weekday instead.** A window would also fix pacing, but the target split only needs the number of hours, and seven durations are a simpler input. |
-| **Time available per weekday** (seven durations, 0 … Workday length) | **Do it.** The input the target split reads. S. |
+| **Time available per weekday** (seven durations, 0 … waking day), under a **Sleep** setting that replaces the Workday | **Do it.** The input the target split reads. S. |
 | **Per-weekday Daily Target (set by hand)** | **No.** It breaks "derived, never set" and stops tracking real due work. Capacity *weighting* of the derived target gets the same feel honestly. |
 | **Capacity-weighted target** (from the per-weekday available time) | **Do it, with phase 1.** On real data a per-weekday Workday alone leaves weekday targets unchanged (§6); the weighting is what makes short days lighter and long days heavier. |
 | **Daily tasks pinned to their day** ("routines stay put": dailies count on their own day, the rest is spread by the time left after them) | **No.** More accurate on short days, but more rules. On short days the routines just overshoot the target and the surplus banks as Lives. |
@@ -397,20 +410,20 @@ Why, in this codebase's terms:
 
 | Phase | What | Size |
 | --- | --- | --- |
-| **1. Time available per weekday** | `user_settings.available_min_by_weekday jsonb null`: 7 integers (minutes, multiples of 30, indexed by `getDay()`); null = every day at the Workday's length, so the migration is additive and nothing changes until it's set. `settingsInputSchema`: each 0 … workday length, sum > 0; saving a shorter Workday clamps the rows. One resolver, `availableFor(settings, date)`, in `shared/src/settings.ts`. Settings on web and mobile: the seven rows (§3.9). CONTEXT.md: a new **Time Available** entry. Tests: the resolver and the clamping. | S |
+| **1. Sleep and Time available** | Settings: Sleep (bedtime / wake) replaces the Workday start/end, stored in the existing `workday_end_min` / `workday_start_min` (no migration). New `user_settings.available_min_by_weekday jsonb null`: 7 integers (minutes, multiples of 30, indexed by `getDay()`); null = every day at the waking day's length, so nothing changes until it's set. `settingsInputSchema`: each row 0 … waking day, sum > 0; a shorter waking day clamps the rows. One resolver, `availableFor(settings, date)`, in `shared/src/settings.ts`. Web and mobile Settings: the card in §3.9. CONTEXT.md: **Workday** → **Sleep** (and the waking day), new **Time Available**. Tests: the resolver and the clamping. | S |
 | **2. Daily Target split by available time** | See "The split" below. `calculateTodoForDays` divides by Σ available time instead of days; the floor and cap use today's share; `findMinimumDaysNeeded` / `findMinutesOnTargetDay` get the same weighting. Settlement of past days uses each day's own weekday (ADR-0004 drift if the schedule changes mid-gap). The Morning Brief asks for the target day's target, not today's. CONTEXT.md: amend **Daily Target**. Short ADR: the split, Lives absorbing short-day surplus, streak implications. Unit tests in progress-math: equal days reproduce today's target exactly; a 3h day among 15h days; the floor scaling. | M |
 | **3. Fits-the-gap with the Workday end** | When idea #4 ships, `nextBoundary` also considers today's Workday end, giving "fits before 22:30". No blocked-window model needed. | XS on top of #4 (S) |
 | *Not planned* | Snooze until free time, daily tasks pinned to their day, several windows per day, blocked-hours Now state, Workday-aware clock keeper, schedule exceptions/holidays, calendar import. | (L–XL avoided) |
 
 Ship 1 and 2 together: phase 1 is only the input; phase 2 is what reads it.
 
-**Pacing stays on the Workday window.** With a duration and no window, the
-app doesn't know *when* the free time is, so the Pacing Tick, Win ETA and
-at-risk alert keep spreading the (now smaller) target across the whole
-Workday. On a 5h weekday the target is about 3h10, so mid-afternoon the tick
+**Pacing stays on the waking day** (wake time to bedtime). With a duration
+and no window, the app doesn't know *when* the free time is, so the Pacing
+Tick, Win ETA and at-risk alert keep spreading the (now smaller) target
+across the whole waking day. On a 5h weekday the target is about 3h10, so mid-afternoon the tick
 says about 1h30 "should" be done while you're at work. If that reads wrong in
 practice, the follow-up is to pace short days into the *last* N available
-hours before Workday end (an "evening" assumption), not to add windows.
+hours before bedtime (an "evening" assumption), not to add windows.
 
 ### The split
 
@@ -425,8 +438,8 @@ where `dueInHorizon` is every occurrence due on or before today + H (overdue
 included), `steady` is the recurring load per day (`theoreticalMinimum`), and
 H = `horizonDays` (14).
 
-Proposed, with `avail(d)` = day d's Time available (default: the Workday's
-length):
+Proposed, with `avail(d)` = day d's Time available (default: the waking
+day's length, 24h minus sleep):
 
 ```
 share      = avail(today) / Σ avail(d) for d in today … today+H−1
