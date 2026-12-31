@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm'
 
 import { emojiSuggestions } from '@dtn/shared/schema'
 import { db } from '../../db'
+import { normalizeTitle } from './normalize-title'
 
 // Lazy singleton — instantiating at import time would crash any code path
 // that imports this lib in an environment where the key isn't set (tests,
@@ -33,12 +34,6 @@ export function extractEmojis(text: string): Array<string> {
 }
 
 const MODEL = 'claude-haiku-4-5-20251001'
-
-// Cache key: case- and whitespace-insensitive so "Buy milk", "buy  milk",
-// and "buy milk " all share one cached entry.
-export function normalizeTitle(title: string): string {
-  return title.trim().toLowerCase().replace(/\s+/g, ' ')
-}
 
 /** Suggest 5 emoji for a task title. Returns at most 5 strings. */
 export async function suggestEmojis(title: string): Promise<Array<string>> {

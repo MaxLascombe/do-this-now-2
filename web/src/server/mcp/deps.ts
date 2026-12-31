@@ -10,6 +10,7 @@ import { getSelection } from '../lib/selection'
 import { getSnoozeBaseline } from '../lib/snooze-stats'
 import { getStats } from '../lib/stats'
 import { withoutClock } from '../lib/timer'
+import { getTimeBreakdown } from '../lib/time-breakdown'
 import {
   createTask,
   getTask,
@@ -37,6 +38,7 @@ export const serverDeps: McpDeps = {
   getStats,
   getSnoozeBaseline,
   getHistory,
+  getTimeBreakdown,
   getProgressToday,
   isNotFound: (e) => e instanceof TaskNotFoundError,
 }
