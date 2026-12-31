@@ -96,6 +96,7 @@ describe('MCP endpoint auth', () => {
       get_task: true,
       get_stats: true,
       get_history: true,
+      get_time_breakdown: true,
       get_progress_today: true,
       create_task: false,
       update_task: false,

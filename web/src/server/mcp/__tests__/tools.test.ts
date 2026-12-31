@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { aggregateTimeBreakdown } from '../../lib/time-breakdown-aggregate'
 import { padDate } from '../tools'
-import { resolveTimeZone, tzOffsetMinFor } from '../time-zone'
+import { resolveTimeZone, tzOffsetMinFor, zonedDayStart } from '../time-zone'
 import { callTool, fakeDeps, makeEndpoint, makeTask } from './harness'
 
 const ID = '11111111-1111-4111-8111-111111111111'
@@ -139,6 +140,143 @@ describe('read tools', () => {
       plannedMinutes: 30,
     })
     expect(data.completed[0]).not.toHaveProperty('tags')
+  })
+})
+
+describe('get_time_breakdown', () => {
+  const periodOf = (deps: ReturnType<typeof setup>['deps']) => {
+    const [, period] = deps.getTimeBreakdown.mock.calls[0]
+    return [period.previousStart, period.start, period.end].map((d) =>
+      d.toISOString(),
+    )
+  }
+
+  it('defaults to the 90 days ending today in the user time zone', async () => {
+    // Already Dec 16 in Tokyo.
+    vi.useFakeTimers({ now: new Date('2026-12-15T23:30:00Z') })
+    const { deps, call } = setup()
+    const { data } = await call('get_time_breakdown', {
+      timeZone: 'Asia/Tokyo',
+    })
+    expect(data).toMatchObject({
+      startDate: '2026-09-18',
+      endDate: '2026-12-16',
+      days: 90,
+      timeZone: 'Asia/Tokyo',
+      notes: [],
+      previousPeriod: { startDate: '2026-06-20', endDate: '2026-09-17' },
+    })
+    expect(periodOf(deps)).toEqual([
+      '2026-06-19T15:00:00.000Z',
+      '2026-09-17T15:00:00.000Z',
+      '2026-12-16T15:00:00.000Z',
+    ])
+    expect(deps.getTimeBreakdown.mock.calls[0][2]).toBe(50)
+  })
+
+  it('uses the offset of each boundary day across a clock change', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-15T12:00:00Z') })
+    const { deps, call } = setup()
+    // New York leaves daylight time on Nov 1, 2026.
+    await call('get_time_breakdown', {
+      startDate: '2026-10-31',
+      endDate: '2026-11-02',
+      timeZone: 'America/New_York',
+    })
+    expect(periodOf(deps)).toEqual([
+      '2026-10-28T04:00:00.000Z',
+      '2026-10-31T04:00:00.000Z',
+      '2026-11-03T05:00:00.000Z',
+    ])
+  })
+
+  it('rejects a reversed range and days that do not exist', async () => {
+    const { deps, call } = setup()
+    const reversed = await call('get_time_breakdown', {
+      startDate: '2026-12-02',
+      endDate: '2026-12-01',
+    })
+    expect(reversed.isError).toBe(true)
+    expect(reversed.text).toMatch(/startDate must be on or before endDate/)
+    const missing = await call('get_time_breakdown', {
+      startDate: '2026-02-30',
+      endDate: '2026-12-01',
+    })
+    expect(missing.isError).toBe(true)
+    expect(missing.text).toMatch(/startDate: not a real calendar day/)
+    expect(deps.getTimeBreakdown).not.toHaveBeenCalled()
+  })
+
+  it('returns the rows and notes what is incomplete', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-15T12:00:00Z') })
+    const { deps, call } = setup()
+    const row = {
+      taskId: ID,
+      snapshotId: ID,
+      title: 'Write report',
+      emoji: '📝',
+      repeat: 'Daily' as const,
+      timeFrame: 30,
+    }
+    deps.getTimeBreakdown.mockImplementation(async (_u, period, limit) =>
+      aggregateTimeBreakdown(
+        {
+          rows: [
+            {
+              ...row,
+              actualSeconds: null,
+              completedAt: new Date('2026-04-20T12:00:00Z'),
+            },
+            {
+              ...row,
+              actualSeconds: null,
+              completedAt: new Date('2026-05-10T12:00:00Z'),
+            },
+            {
+              ...row,
+              actualSeconds: 5,
+              completedAt: new Date('2026-05-20T12:00:00Z'),
+            },
+          ],
+          liveTasks: [],
+          snoozes: [],
+        },
+        period,
+        limit,
+      ),
+    )
+    const { data } = await call('get_time_breakdown', {
+      startDate: '2026-05-01',
+      endDate: '2026-05-31',
+    })
+    expect(data.tasks[0]).toMatchObject({
+      title: 'Write report',
+      completions: 2,
+      nearZeroCompletions: 1,
+      estimatedCompletions: 1,
+    })
+    const notes = data.notes.join('\n')
+    expect(data.notes).toHaveLength(4)
+    expect(notes).toMatch(/1 of 2 completions have under 30 seconds/)
+    expect(notes).toMatch(/1 of 2 completions are from before time tracking/)
+    expect(notes).toMatch(/previous period use planned time/)
+    expect(notes).toMatch(/Snoozes were not logged before/)
+  })
+})
+
+describe('zonedDayStart', () => {
+  it.each([
+    ['UTC', 2026, 7, 1, '2026-07-01T00:00:00.000Z'],
+    ['America/New_York', 2026, 3, 8, '2026-03-08T05:00:00.000Z'],
+    ['America/New_York', 2026, 3, 9, '2026-03-09T04:00:00.000Z'],
+    // Midnight is skipped on these days: they start at 01:00.
+    ['Africa/Cairo', 2026, 4, 24, '2026-04-23T22:00:00.000Z'],
+    // Midnight happens twice: the day starts at the first one.
+    ['America/Havana', 2026, 11, 1, '2026-11-01T04:00:00.000Z'],
+    // Day 0 is the last day of the previous month.
+    ['Asia/Kolkata', 2026, 3, 0, '2026-02-27T18:30:00.000Z'],
+  ])('%s %i-%i-%i', (zone, y, m, d, iso) => {
+    expect(zonedDayStart(zone, y, m, d).toISOString()).toBe(iso)
   })
 })
 

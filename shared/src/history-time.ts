@@ -1,4 +1,10 @@
-import type { HistoryEntry } from './types'
+import type { HistoryEntry, Task } from './types'
+
+// The part of a history row the time math reads, so callers can select just
+// these fields instead of whole snapshots.
+export type HistoryTimeInput = Pick<HistoryEntry, 'actualSeconds'> & {
+  taskSnapshot: Pick<Task, 'timeFrame'>
+}
 
 // counted = Done Minutes credit (CONTEXT.md): ceil(max(planned, tracked)).
 export type HistoryRowTime = {
@@ -8,7 +14,7 @@ export type HistoryRowTime = {
   vsPlan: 'over' | 'under' | 'on' | 'untracked'
 }
 
-export function historyRowTime(entry: HistoryEntry): HistoryRowTime {
+export function historyRowTime(entry: HistoryTimeInput): HistoryRowTime {
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- snapshots predate this column; may be undefined at runtime
   const plannedMinutes = entry.taskSnapshot.timeFrame ?? 0
   if (entry.actualSeconds === null) {
@@ -31,7 +37,7 @@ export function historyRowTime(entry: HistoryEntry): HistoryRowTime {
 }
 
 // Legacy rows (pre-timer, actualSeconds null) fall back to their plan.
-export function historySpentMinutes(entry: HistoryEntry): number {
+export function historySpentMinutes(entry: HistoryTimeInput): number {
   const { trackedMinutes, plannedMinutes } = historyRowTime(entry)
   return trackedMinutes ?? plannedMinutes
 }

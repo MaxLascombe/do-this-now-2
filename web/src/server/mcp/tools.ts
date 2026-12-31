@@ -12,8 +12,17 @@ import {
 } from '@dtn/shared/task-input'
 import { isSnoozed, waitsForDue } from '@dtn/shared/task-sorting'
 import { isStuck } from '@dtn/shared/stuck'
-import { resolveTimeZone, tzOffsetMinFor } from './time-zone'
+import { DAY_MS } from '@dtn/shared/time'
+import {
+  NEAR_ZERO_SECONDS,
+  SNOOZE_LOG_START,
+} from '../lib/time-breakdown-aggregate'
+import { resolveTimeZone, tzOffsetMinFor, zonedDayStart } from './time-zone'
 import type { CallToolResult } from '@modelcontextprotocol/server'
+import type {
+  BreakdownPeriod,
+  TimeBreakdown,
+} from '../lib/time-breakdown-aggregate'
 import type { TaskInput } from '@dtn/shared/task-input'
 import type { HistoryEntry, Task } from '@dtn/shared/types'
 
@@ -49,6 +58,11 @@ export type McpDeps = {
     date: string,
     tz: number,
   ) => Promise<Array<HistoryEntry>>
+  getTimeBreakdown: (
+    userId: string,
+    period: BreakdownPeriod,
+    limit: number,
+  ) => Promise<TimeBreakdown>
   getProgressToday: (userId: string, tz: number) => Promise<unknown>
   isNotFound: (e: unknown) => boolean
 }
@@ -133,6 +147,20 @@ export function padDate(ymd: string): string {
   return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`
 }
 
+// YYYY-M-D → its parts, or null for a day that doesn't exist (Feb 30).
+function parseDay(ymd: string) {
+  const [year, month, day] = ymd.split('-').map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day))
+  const real =
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  return real ? { year, month, day, utcMs: date.getTime() } : null
+}
+
+const shiftDay = (utcMs: number, days: number) =>
+  new Date(utcMs + days * DAY_MS).toISOString().slice(0, 10)
+
 export function summarizeTask(task: Task) {
   return {
     id: task.id,
@@ -193,6 +221,8 @@ function zodMessage(error: z.ZodError): string {
     )
     .join('; ')
 }
+
+const DEFAULT_BREAKDOWN_DAYS = 90
 
 const NOT_FOUND = 'No task with that id. Use list_tasks to find the right id.'
 
@@ -367,6 +397,105 @@ export function registerTools(
             countedMinutes: historyRowTime(row).countedMinutes,
           }))
         return ok({ date: padDate(date), completed })
+      }),
+  )
+
+  server.registerTool(
+    'get_time_breakdown',
+    {
+      title: 'Get time breakdown by task',
+      description:
+        'Where the user\'s time went over a date range: one row per task, most tracked minutes first, with completions, planned minutes, share and cumulative share of all tracked time, snoozes, and the change against the period of the same length just before. Use it for 80/20 questions such as "which tasks take most of my time?". Totals cover the whole range, not just the rows returned. ' +
+        'Read notes in the result: they say when figures are incomplete. ' +
+        `nearZeroCompletions were marked done with under ${NEAR_ZERO_SECONDS} seconds tracked, so that task's time may be undercounted (a task whose time is tracked by another task always counts here). estimatedCompletions have no tracked time and use the planned time instead. ` +
+        'Grouping: a task keeps its history when renamed, under its latest title; tasks with the same title, ignoring case and extra spaces, are one row, so a deleted and recreated task is counted together. taskId is null when the task no longer exists. ' +
+        'A snooze is counted each time the user snoozes a task or just one of its subtasks; the log does not tell them apart, and an undone snooze still counts. Snoozes of tasks that no longer exist (deleted, or one-offs since completed) cannot be tied to a task: they are only in totals.unattributedSnoozes, and snoozes is null on those rows. ' +
+        'A repeating fixed-time task finished after several times its target logs one completion per target reached.',
+      inputSchema: z.object({
+        startDate: dateField
+          .optional()
+          .describe(
+            `First day, YYYY-MM-DD, inclusive. Defaults to ${DEFAULT_BREAKDOWN_DAYS} days ending on endDate.`,
+          ),
+        endDate: dateField
+          .optional()
+          .describe('Last day, YYYY-MM-DD, inclusive. Defaults to today.'),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(500)
+          .optional()
+          .describe('Maximum tasks to return (default 50).'),
+        timeZone: timeZoneField,
+      }),
+      annotations: readOnly,
+    },
+    ({ startDate, endDate, limit, timeZone }) =>
+      guard(async () => {
+        const zone = resolveTimeZone(timeZone)
+        const today = getUserToday(tzOffsetMinFor(zone)).todayKey
+        const end = parseDay(endDate ?? today)
+        if (!end) return fail('endDate: not a real calendar day')
+        const start = parseDay(
+          startDate ?? shiftDay(end.utcMs, 1 - DEFAULT_BREAKDOWN_DAYS),
+        )
+        if (!start) return fail('startDate: not a real calendar day')
+        if (start.utcMs > end.utcMs)
+          return fail('startDate must be on or before endDate')
+
+        const days = (end.utcMs - start.utcMs) / DAY_MS + 1
+        const dayStart = (d: typeof start, plusDays: number) =>
+          zonedDayStart(zone, d.year, d.month, d.day + plusDays)
+        const period = {
+          previousStart: dayStart(start, -days),
+          start: dayStart(start, 0),
+          end: dayStart(end, 1),
+        }
+        const breakdown = await deps.getTimeBreakdown(
+          userId,
+          period,
+          limit ?? 50,
+        )
+        const { totals, previousPeriod } = breakdown
+
+        const notes: Array<string> = []
+        if (totals.nearZeroCompletions > 0)
+          notes.push(
+            `${totals.nearZeroCompletions} of ${totals.completions} completions have under ${NEAR_ZERO_SECONDS} seconds tracked, so time may be undercounted.`,
+          )
+        if (totals.estimatedCompletions > 0)
+          notes.push(
+            `${totals.estimatedCompletions} of ${totals.completions} completions are from before time tracking began (mid-May 2026); their planned time is used as tracked time.`,
+          )
+        if (previousPeriod.estimatedCompletions > 0)
+          notes.push(
+            `${previousPeriod.estimatedCompletions} of ${previousPeriod.completions} completions in the previous period use planned time, so trends compare tracked time with estimates.`,
+          )
+        if (period.start < SNOOZE_LOG_START)
+          notes.push(
+            'Snoozes were not logged before 12 May 2026, so snooze counts miss the earlier part of this range.',
+          )
+        if (end.utcMs > (parseDay(today)?.utcMs ?? 0))
+          notes.push(
+            'The range runs past today, so trends compare an unfinished period with a full one.',
+          )
+
+        return ok({
+          startDate: shiftDay(start.utcMs, 0),
+          endDate: shiftDay(end.utcMs, 0),
+          days,
+          timeZone: zone,
+          notes,
+          totals,
+          previousPeriod: {
+            startDate: shiftDay(start.utcMs, -days),
+            endDate: shiftDay(start.utcMs, -1),
+            ...previousPeriod,
+          },
+          omittedByLimit: breakdown.omittedByLimit,
+          tasks: breakdown.tasks,
+        })
       }),
   )
 
