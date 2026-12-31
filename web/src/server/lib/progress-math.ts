@@ -192,8 +192,7 @@ export function findMinutesOnTargetDay(
       }
       due = projectNextOccurrence(task, due, today)
     }
-    if (due !== undefined && due.getTime() === targetMs)
-      minutes += task.timeFrame
+    if (due !== undefined && due.getTime() === targetMs) minutes += task.timeFrame
   }
 
   return minutes
@@ -269,11 +268,7 @@ export function collectTimers(allTasks: Array<Task>): Array<ProgressTimer> {
   for (const t of allTasks) {
     const startedAtMs = t.timerStartedAt ? t.timerStartedAt.getTime() : null
     if (t.timerAccumulatedSeconds <= 0 && startedAtMs === null) continue
-    timers.push({
-      taskId: t.id,
-      seconds: t.timerAccumulatedSeconds,
-      startedAtMs,
-    })
+    timers.push({ taskId: t.id, seconds: t.timerAccumulatedSeconds, startedAtMs })
   }
   return timers
 }
