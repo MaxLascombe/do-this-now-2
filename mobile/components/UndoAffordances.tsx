@@ -36,9 +36,7 @@ export function UndoAffordances() {
 
   useEffect(() => {
     Accelerometer.setUpdateInterval(SAMPLE_MS)
-    // Only a shake in the foreground counts. The sensor can still report
-    // while the app is leaving or returning, and an alert presented then has
-    // no active window to sit in.
+    // The sensor can report mid-transition, when an alert has no active window.
     const appSub = AppState.addEventListener('change', (state) => {
       lastSpike.current = 0
       if (state === 'active') coolUntil.current = Date.now() + RESUME_SETTLE_MS
