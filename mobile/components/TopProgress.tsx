@@ -13,7 +13,7 @@ import {
   useProgressToday,
 } from '@dtn/shared/queries'
 import { useTimedMinutes } from '@dtn/shared/use-timed-minutes'
-import { minutesOfDayToHHMM } from '@dtn/shared/settings'
+import { formatBedtime, minutesOfDayToHHMM } from '@dtn/shared/settings'
 import { minutesToHours } from '@dtn/shared/time'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
@@ -430,9 +430,9 @@ function ProgressSheet({ onClose }: { onClose: () => void }) {
           />
           <SheetStat
             icon="◷"
-            label="Workday"
+            label="Awake"
             value={minutesOfDayToHHMM(workdayStartMin)}
-            unit={`– ${minutesOfDayToHHMM(workdayEndMin)}`}
+            unit={`– ${formatBedtime(workdayEndMin)}`}
           />
         </View>
       </View>

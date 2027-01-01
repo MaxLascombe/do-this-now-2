@@ -13,6 +13,7 @@ export async function getUserSettings(userId: string): Promise<UserSettings> {
     workdayStartMin: row.workdayStartMin,
     workdayEndMin: row.workdayEndMin,
     horizonDays: row.horizonDays,
+    availableMinByWeekday: row.availableMinByWeekday ?? null,
   }
 }
 
@@ -20,6 +21,8 @@ export async function saveUserSettings(
   userId: string,
   input: UserSettings,
 ): Promise<UserSettings> {
+  // An older client that doesn't send availableMinByWeekday leaves the stored
+  // rows alone (undefined keys are dropped from the insert and the update).
   await db
     .insert(userSettings)
     .values({ userId, ...input, updatedAt: new Date() })
@@ -27,5 +30,5 @@ export async function saveUserSettings(
       target: userSettings.userId,
       set: { ...input, updatedAt: new Date() },
     })
-  return input
+  return getUserSettings(userId)
 }

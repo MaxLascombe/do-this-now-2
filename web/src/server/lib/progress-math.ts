@@ -4,9 +4,9 @@ import {
   projectNextOccurrence,
   repeatFrequencyDays,
 } from '@dtn/shared/helpers'
+import { availableFor, type UserSettings } from '@dtn/shared/settings'
 import type { Task } from '@dtn/shared/schema'
 import type { ProgressTimer } from '@dtn/shared/progress-display'
-import type { UserSettings } from '@dtn/shared/settings'
 import type { RecapDay } from '@dtn/shared/types'
 
 // Pure scheduling/target math behind the progress bar. Kept free of any DB or
@@ -32,6 +32,9 @@ export type ProgressTodayResult = {
   theoreticalMinimum: number
   daysUntilAllDone: number
   minutesToReduceTomorrowDays: number
+  // Tomorrow's Daily Target from today's state, for the Morning Brief:
+  // with Time Available per weekday, tomorrow can ask for more or less.
+  tomorrowTodo: number
   workdayStartMin: number
   workdayEndMin: number
   horizonDays: number
@@ -53,11 +56,34 @@ export type ProgressComputation = {
   rolloverStreak: number
 }
 
+// x × today's Time Available / the window's total. Integer ratio, so equal
+// days give exactly x / days.
+export function shareOf(
+  x: number,
+  today: Date,
+  days: number,
+  available: (d: Date) => number,
+): number {
+  const todayAvail = available(today)
+  if (todayAvail <= 0) return 0
+  let sum = 0
+  for (let i = 0; i < days; i++) {
+    sum += available(
+      new Date(today.getFullYear(), today.getMonth(), today.getDate() + i),
+    )
+  }
+  return (x * todayAvail) / sum
+}
+
+// Every day the same → the plain average over the window.
+const EVEN = () => 1
+
 function calculateTodoForDays(
   today: Date,
   days: number,
   allTasks: Array<Task>,
   done: number,
+  available: (d: Date) => number = EVEN,
 ) {
   const endDate = new Date(today)
   endDate.setDate(endDate.getDate() + days)
@@ -80,29 +106,39 @@ function calculateTodoForDays(
     }
   }
 
-  const todo = Math.ceil((totalTimeInPeriod + done) / days)
+  const todo = Math.ceil(
+    shareOf(totalTimeInPeriod + done, today, days, available),
+  )
   return { todo, theoreticalMinimum: Math.ceil(theoreticalMinimum) }
 }
 
-// The Daily Target for one day: due work averaged over the horizon, capped so
-// it never exceeds the Workday's length unless recurring load alone demands
-// more (then steady-state + buffer, so backlog still drains).
+// The Daily Target for one day: the horizon's due work split by Time
+// Available, capped at the day's own time unless its share of the recurring
+// load (+ buffer) needs more (ADR-0010).
 export function computeDayTarget(
   day: Date,
   allTasks: Array<Task>,
   done: number,
   settings: UserSettings,
 ) {
+  const available = (d: Date) => availableFor(settings, d)
   const { todo, theoreticalMinimum } = calculateTodoForDays(
     day,
     settings.horizonDays,
     allTasks,
     done,
+    available,
   )
-  const workdayLen = Math.max(1, settings.workdayEndMin - settings.workdayStartMin)
+  const dayAvail = available(day)
+  const floor = shareOf(
+    theoreticalMinimum * settings.horizonDays,
+    day,
+    settings.horizonDays,
+    available,
+  )
   const cappedTodo = Math.min(
     todo,
-    Math.max(theoreticalMinimum + TODO_BUFFER_MIN, workdayLen),
+    Math.max(Math.ceil(floor) + TODO_BUFFER_MIN, dayAvail),
   )
   return { cappedTodo, theoreticalMinimum }
 }
@@ -113,21 +149,22 @@ function findMinimumDaysNeeded(
   done: number,
   cappedTodo: number,
   horizonDays: number,
+  available: (d: Date) => number = EVEN,
 ): number {
   let days = horizonDays
-  let { todo } = calculateTodoForDays(today, days, allTasks, done)
+  let { todo } = calculateTodoForDays(today, days, allTasks, done, available)
   if (todo <= cappedTodo) return horizonDays
 
   while (todo > cappedTodo) {
     days *= 2
-    todo = calculateTodoForDays(today, days, allTasks, done).todo
+    todo = calculateTodoForDays(today, days, allTasks, done, available).todo
   }
 
   let lo = days / 2
   let hi = days
   while (hi - lo > 1) {
     const mid = Math.floor((lo + hi) / 2)
-    todo = calculateTodoForDays(today, mid, allTasks, done).todo
+    todo = calculateTodoForDays(today, mid, allTasks, done, available).todo
     if (todo <= cappedTodo) hi = mid
     else lo = mid
   }
@@ -261,6 +298,7 @@ export function computeProgress(
     done,
     cappedTodo,
     settings.horizonDays,
+    (d) => availableFor(settings, d),
   )
   const minutesOnTargetDay = findMinutesOnTargetDay(
     today,
@@ -283,6 +321,12 @@ export function computeProgress(
       theoreticalMinimum,
       daysUntilAllDone,
       minutesToReduceTomorrowDays: minutesOnTargetDay,
+      tomorrowTodo: computeDayTarget(
+        new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1),
+        allTasks,
+        0,
+        settings,
+      ).cappedTodo,
       workdayStartMin: settings.workdayStartMin,
       workdayEndMin: settings.workdayEndMin,
       horizonDays: settings.horizonDays,
