@@ -68,6 +68,10 @@ export type Task = {
   // day like `due`) an occurrence may fall on. Null = repeats forever.
   // Optional: cached/legacy rows predate the column (→ null).
   repeatUntil?: string | null
+  // What the task is for (CONTEXT.md, Goal): a Goal, Upkeep, or neither =
+  // Unclassified. Never both. Optional: cached/legacy rows predate them.
+  goalId?: string | null
+  upkeep?: boolean
   // Per-task timer state. The current value is
   //   timerAccumulatedSeconds + (now - timerStartedAt) when running,
   //   timerAccumulatedSeconds                            when paused.

@@ -1,11 +1,13 @@
 import { and, eq, gte, lt, sql } from 'drizzle-orm'
 
 import { history, taskEvents, tasks, userState } from '@dtn/shared/schema'
+import { linkOf } from '@dtn/shared/goals'
 import { isSnoozed } from '@dtn/shared/task-sorting'
 import { snoozeTaskTransition } from '@dtn/shared/task-transitions'
 import { HOUR_MS } from '@dtn/shared/time'
 import { db } from '../../db'
 import { syncLockScreenSoon } from './lockscreen'
+import { goalExists } from './goals'
 import {
   TaskNotFoundError,
   completeTaskTx,
@@ -176,9 +178,14 @@ export async function uncompleteTask(
       subtasks: snap.subtasks ?? [],
       updatedAt: now,
     }
+    // The link only matters when the row is gone: a surviving repeating task
+    // keeps its current one, which may be newer than the snapshot.
+    const link = linkOf(snap)
+    if (link.goalId && !(await goalExists(tx, userId, link.goalId)))
+      link.goalId = null
     await tx
       .insert(tasks)
-      .values(values)
+      .values({ ...values, ...link })
       .onConflictDoUpdate({ target: tasks.id, set: values })
     // A repeating-fixed completion may have written N sibling rows in one
     // batch (same instant, same snapshot) — undo removes the whole batch.

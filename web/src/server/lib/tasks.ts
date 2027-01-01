@@ -8,6 +8,8 @@ import {
   repeatUntilBeforeDue,
 } from '@dtn/shared/task-input'
 import { showsInTopTasks, sortTasks } from '@dtn/shared/task-sorting'
+import { UNCLASSIFIED, linkOf, resolveLink } from '@dtn/shared/goals'
+import { assertGoal } from './goals'
 import { getUserSettings } from './settings'
 import { ceilTaskTime } from '@dtn/shared/timer-utils'
 import { db } from '../../db'
@@ -18,6 +20,7 @@ import {
   currentTimerSeconds,
   settleClockTx,
 } from './timer'
+import type { TaskLink } from '@dtn/shared/goals'
 import type { TaskInput } from '@dtn/shared/task-input'
 import type { Task } from '@dtn/shared/schema'
 import type { Conn } from './timer-core'
@@ -134,9 +137,11 @@ export async function createTask(
     if (input.timekeeperId) {
       await assertKeeperEligible(userId, input.timekeeperId, tx)
     }
+    const link = resolveLink(input, UNCLASSIFIED)
+    if (link.goalId) await assertGoal(tx, userId, link.goalId)
     const [row] = await tx
       .insert(tasks)
-      .values({ ...input, userId })
+      .values({ ...input, ...link, userId })
       .returning()
     // Creating a task is a task action: keep a clock running, ending any
     // Pause (ADR-0009, settleClockTx).
@@ -167,6 +172,28 @@ async function resolveRepeatUntil(
   ).at(0)
   const kept = { ...input, repeatUntil: row?.repeatUntil ?? null }
   return repeatUntilBeforeDue(kept) ? { ...kept, repeatUntil: null } : kept
+}
+
+// Only reads the row when the client sent a link: one that predates goals
+// sends neither field, and the stored link stays (resolveLink).
+async function resolveLinkTx(
+  conn: Conn,
+  userId: string,
+  id: string,
+  input: TaskInput,
+): Promise<TaskLink | undefined> {
+  if (input.goalId === undefined && input.upkeep === undefined) return undefined
+  const row = (
+    await conn
+      .select({ goalId: tasks.goalId, upkeep: tasks.upkeep })
+      .from(tasks)
+      .where(and(eq(tasks.userId, userId), eq(tasks.id, id)))
+      .limit(1)
+  ).at(0)
+  const link = resolveLink(input, linkOf(row ?? {}))
+  if (link.goalId && link.goalId !== row?.goalId)
+    await assertGoal(conn, userId, link.goalId)
+  return link
 }
 
 export async function updateTask(
@@ -206,6 +233,7 @@ export async function updateTask(
       }
       await assertKeeperEligible(userId, input.timekeeperId, tx)
     }
+    const link = await resolveLinkTx(tx, userId, id, input)
     // If this task is itself a keeper (has children), block transitions
     // that would invalidate the keeper rules: can't go fluid, can't go
     // zero-time. Force the user to detach children first.
@@ -224,7 +252,7 @@ export async function updateTask(
     const row = (
       await tx
         .update(tasks)
-        .set({ ...input, updatedAt: new Date() })
+        .set({ ...input, ...link, updatedAt: new Date() })
         .where(and(eq(tasks.userId, userId), eq(tasks.id, id)))
         .returning()
     ).at(0)

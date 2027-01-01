@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { linkOf } from './goals'
 import {
   dateString,
   isAfterRepeatUntil,
@@ -115,6 +116,10 @@ export const taskInputSchema = z
     // wipe a stored value on edit — create treats absent as null, update
     // keeps the stored one. Forced null for non-repeating tasks.
     repeatUntil: ymdSchema.nullable().optional(),
+    // What the task is for (CONTEXT.md, Goal). Both absent = keep the stored
+    // link (Unclassified on create) — see resolveLink.
+    goalId: z.string().uuid().nullable().optional(),
+    upkeep: z.boolean().optional(),
     subtasks: z.array(subTaskSchema),
   })
   .superRefine((data, ctx) => {
@@ -135,6 +140,13 @@ export const taskInputSchema = z
         path: ['timekeeperId'],
         message:
           'Remove the timekeeper, or set the time frame back to 0.',
+      })
+    }
+    if (data.upkeep && data.goalId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['goalId'],
+        message: 'A task is either upkeep or linked to a goal, not both.',
       })
     }
     if (repeatUntilBeforeDue(data)) {
@@ -273,6 +285,10 @@ export function taskToInput(task: Task): TaskInput {
     rolling: task.rolling ?? false,
     repeatExceptions: task.repeatExceptions ?? [],
     repeatUntil: task.repeatUntil ?? null,
+    // Left undefined on a row cached before goals existed, so saving it
+    // keeps the stored link instead of clearing it.
+    goalId: task.goalId,
+    upkeep: task.upkeep,
     subtasks: task.subtasks,
   }
 }
@@ -426,6 +442,10 @@ const MERGE_GROUPS: ReadonlyArray<MergeGroup> = [
         : sameDue(a.repeatUntil, b.repeatUntil)),
   },
   { keys: ['timeFrame', 'timekeeperId', 'timeframeType'] },
+  {
+    keys: ['goalId', 'upkeep'],
+    equal: (a, b) => same(linkOf(a), linkOf(b)),
+  },
   // Merged as a set below when both sides changed them; listed here so
   // sameTaskInput sees them.
   { keys: ['repeatExceptions'] },

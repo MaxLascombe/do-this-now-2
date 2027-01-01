@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 
 import { getUserToday } from '@dtn/shared/helpers'
+import { goalNameSchema, linkOf } from '@dtn/shared/goals'
 import { historyRowTime, historySpentMinutes } from '@dtn/shared/history-time'
 import {
   repeatOptionSchema,
@@ -23,6 +24,8 @@ import type {
   BreakdownPeriod,
   TimeBreakdown,
 } from '../lib/time-breakdown-aggregate'
+import type { TaskLinkInput } from '../lib/goals'
+import type { Goal, GoalUpdate, TaskLink } from '@dtn/shared/goals'
 import type { TaskInput } from '@dtn/shared/task-input'
 import type { HistoryEntry, Task } from '@dtn/shared/types'
 
@@ -64,7 +67,20 @@ export type McpDeps = {
     limit: number,
   ) => Promise<TimeBreakdown>
   getProgressToday: (userId: string, tz: number) => Promise<unknown>
+  listGoals: (userId: string) => Promise<Array<Goal>>
+  createGoal: (userId: string, name: string) => Promise<Goal>
+  updateGoal: (userId: string, id: string, patch: GoalUpdate) => Promise<Goal>
+  setTaskLinks: (
+    userId: string,
+    links: ReadonlyArray<TaskLinkInput>,
+  ) => Promise<{
+    live: Array<string>
+    finished: Array<string>
+    notFound: Array<string>
+  }>
   isNotFound: (e: unknown) => boolean
+  // A goal that doesn't exist, or a name already taken.
+  isGoalError: (e: unknown) => boolean
 }
 
 export const SERVER_INFO = { name: 'do-this-now', version: '1.0.0' }
@@ -72,6 +88,8 @@ export const SERVER_INFO = { name: 'do-this-now', version: '1.0.0' }
 const INSTRUCTIONS =
   'Do This Now is a personal task manager that ranks tasks by urgency so the user always knows what to do next. ' +
   'Use what_to_do_now for "what should I do?", and list_tasks to find a task id before acting on it. ' +
+  'Goals say what the time is for: each task links to one goal, or is "upkeep" (necessary, but not goal work), or is "unclassified" (nobody has decided yet). ' +
+  'When tasks are unclassified, propose a link for each and save with set_task_goals only what the user approves. ' +
   'Dates are YYYY-MM-DD. Pass timeZone (an IANA name such as "Europe/Paris") when you know where the user is, so "today" matches their day.'
 
 const readOnly = {
@@ -105,6 +123,22 @@ const dateField = z
       .map((p, i) => (i === 0 ? p : String(parseInt(p, 10))))
       .join('-'),
   )
+
+// A task's link as the tools read and write it: one value, so a task can't be
+// given two.
+const goalField = z
+  .union([z.enum(['upkeep', 'unclassified']), z.string().uuid()])
+  .describe(
+    'What the task is for: a goal id from list_goals, "upkeep" (necessary, but not work on any goal), or "unclassified" (not decided).',
+  )
+const toLink = (goal: z.infer<typeof goalField>): TaskLink => ({
+  goalId: goal === 'upkeep' || goal === 'unclassified' ? null : goal,
+  upkeep: goal === 'upkeep',
+})
+const goalOf = (task: Task): string => {
+  const link = linkOf(task)
+  return link.upkeep ? 'upkeep' : (link.goalId ?? 'unclassified')
+}
 
 const waitsUntilDueField = z.boolean()
 
@@ -171,6 +205,7 @@ export function summarizeTask(task: Task) {
     strictDeadline: task.strictDeadline,
     repeat: task.repeat,
     timeFrameMinutes: Math.ceil(task.timeFrame),
+    goal: goalOf(task),
     snoozed: isSnoozed(task),
     subtasks: task.subtasks.map((s) => ({ title: s.title, done: s.done })),
   }
@@ -224,6 +259,9 @@ function zodMessage(error: z.ZodError): string {
 
 const DEFAULT_BREAKDOWN_DAYS = 90
 
+const GOAL_TIME_RULE =
+  "Time counts toward each task's current goal, including completions from before it was linked, so relinking a task moves its past time too. A task that no longer exists (a finished one-off or a deleted task) takes the goal of a current task with the same title if there is one, else the goal it had when it was last done or was given since."
+
 const NOT_FOUND = 'No task with that id. Use list_tasks to find the right id.'
 
 export function registerTools(
@@ -243,6 +281,7 @@ export function registerTools(
     } catch (e) {
       if (deps.isNotFound(e)) return fail(NOT_FOUND)
       if (e instanceof z.ZodError) return fail(zodMessage(e))
+      if (deps.isGoalError(e)) return fail((e as Error).message)
       // The lib throws plain Errors for rule violations; driver errors are subclasses and stay 500s.
       if (e instanceof Error && e.constructor === Error) return fail(e.message)
       throw e
@@ -297,7 +336,7 @@ export function registerTools(
     {
       title: 'List and search tasks',
       description:
-        "All of the user's tasks, optionally filtered by a search over titles and subtask titles. Sorted by due date. Returns ids to use with the other tools.",
+        'All of the user\'s tasks, optionally filtered by a search over titles and subtask titles. Sorted by due date. Returns ids to use with the other tools. goal is a goal id (named in list_goals), "upkeep" or "unclassified".',
       inputSchema: z.object({
         query: z
           .string()
@@ -307,6 +346,10 @@ export function registerTools(
           .boolean()
           .optional()
           .describe('Include snoozed tasks (default true).'),
+        unclassifiedOnly: z
+          .boolean()
+          .optional()
+          .describe('Only tasks with no goal that are not upkeep either.'),
         limit: z
           .number()
           .int()
@@ -317,11 +360,14 @@ export function registerTools(
       }),
       annotations: readOnly,
     },
-    ({ query, includeSnoozed, limit }) =>
+    ({ query, includeSnoozed, unclassifiedOnly, limit }) =>
       guard(async () => {
         const q = query?.trim().toLowerCase()
         const matches = (await deps.listTasks(userId))
           .filter((task) => includeSnoozed !== false || !isSnoozed(task))
+          .filter(
+            (task) => !unclassifiedOnly || goalOf(task) === 'unclassified',
+          )
           .filter(
             (task) =>
               !q ||
@@ -406,9 +452,10 @@ export function registerTools(
       title: 'Get time breakdown by task',
       description:
         'Where the user\'s time went over a date range: one row per task, most tracked minutes first, with completions, planned minutes, share and cumulative share of all tracked time, snoozes, and the change against the period of the same length just before. Use it for 80/20 questions such as "which tasks take most of my time?". Totals cover the whole range, not just the rows returned. ' +
+        'goals has the same minutes per goal, with every active goal listed even at zero, plus "upkeep" and "unclassified"; goalTimeRule says how past time was assigned. Do not read unclassified time as wasted: nobody has said what it is for. If much of it is unclassified, offer to propose links. ' +
         'Read notes in the result: they say when figures are incomplete. ' +
         `nearZeroCompletions were marked done with under ${NEAR_ZERO_SECONDS} seconds tracked, so that task's time may be undercounted (a task whose time is tracked by another task always counts here). estimatedCompletions have no tracked time and use the planned time instead. ` +
-        'Grouping: a task keeps its history when renamed, under its latest title; tasks with the same title, ignoring case and extra spaces, are one row, so a deleted and recreated task is counted together. taskId is null when the task no longer exists. ' +
+        'Grouping: a task keeps its history when renamed, under its latest title; tasks with the same title, ignoring case and extra spaces, are one row, so a deleted and recreated task is counted together. taskId is null when the task no longer exists; finishedTaskId is then the id it had, which set_task_goals accepts. ' +
         'A snooze is counted each time the user snoozes a task or just one of its subtasks; the log does not tell them apart, and an undone snooze still counts. Snoozes of tasks that no longer exist (deleted, or one-offs since completed) cannot be tied to a task: they are only in totals.unattributedSnoozes, and snoozes is null on those rows. ' +
         'A repeating fixed-time task finished after several times its target logs one completion per target reached.',
       inputSchema: z.object({
@@ -487,6 +534,7 @@ export function registerTools(
           days,
           timeZone: zone,
           notes,
+          goalTimeRule: GOAL_TIME_RULE,
           totals,
           previousPeriod: {
             startDate: shiftDay(start.utcMs, -days),
@@ -494,6 +542,7 @@ export function registerTools(
             ...previousPeriod,
           },
           omittedByLimit: breakdown.omittedByLimit,
+          goals: breakdown.goals,
           tasks: breakdown.tasks,
         })
       }),
@@ -571,6 +620,11 @@ export function registerTools(
           .describe(
             'For a repeating task: the last day an occurrence may fall on, YYYY-MM-DD, on or after the due date. Once the next occurrence would land after it, completing the task removes it like a one-off. Omit to repeat forever.',
           ),
+        goal: goalField
+          .optional()
+          .describe(
+            'What the task is for: a goal id from list_goals, or "upkeep". Pass it only when the user said so or approved your suggestion; otherwise omit it (the task starts unclassified) and say which one you would pick.',
+          ),
         subtasks: subtasksField.optional(),
         timeZone: timeZoneField,
       }),
@@ -602,6 +656,7 @@ export function registerTools(
             repeatUntil: args.repeatUntil ?? null,
             timeFrame: args.timeFrameMinutes,
             repeatExceptions: args.repeatExceptions ?? [],
+            ...(args.goal ? toLink(args.goal) : {}),
             subtasks: (args.subtasks ?? []).map((s) => ({
               title: s.title,
               done: s.done ?? false,
@@ -657,6 +712,11 @@ export function registerTools(
           .describe(
             'Last day an occurrence may fall on, YYYY-MM-DD (on or after the due date), or null to repeat forever. Cleared when repeat is set to "No Repeat".',
           ),
+        goal: goalField
+          .optional()
+          .describe(
+            'A goal id from list_goals, "upkeep", or "unclassified" to clear. Only with the user\'s approval. For several tasks use set_task_goals.',
+          ),
         subtasks: subtasksField.optional(),
       }),
       annotations: write(true),
@@ -669,6 +729,7 @@ export function registerTools(
       waitsUntilDue,
       repeatExceptions,
       addRepeatExceptions,
+      goal,
       ...fields
     }) =>
       guard(async () => {
@@ -681,6 +742,7 @@ export function registerTools(
           ...taskToInput(task),
           ...defined,
           ...surfaceFields(waitsUntilDue),
+          ...(goal ? toLink(goal) : {}),
           ...(repeatWeekdays ? { repeatWeekdays } : {}),
           ...(repeatExceptions || addRepeatExceptions
             ? {
@@ -776,6 +838,93 @@ export function registerTools(
     },
     ({ id }) =>
       guard(async () => ok(summarizeTask(await deps.unsnoozeTask(userId, id)))),
+  )
+
+  server.registerTool(
+    'list_goals',
+    {
+      title: 'List goals',
+      description:
+        "The user's goals: the short list of things their time is meant for. Use the ids as the goal of a task. Archived goals are left out unless you ask for them; they still name past time.",
+      inputSchema: z.object({
+        includeArchived: z.boolean().optional(),
+      }),
+      annotations: readOnly,
+    },
+    ({ includeArchived }) =>
+      guard(async () => {
+        const goals = await deps.listGoals(userId)
+        return ok({
+          goals: goals.filter((g) => includeArchived || !g.archived),
+        })
+      }),
+  )
+
+  server.registerTool(
+    'create_goal',
+    {
+      title: 'Create a goal',
+      description:
+        'Add a goal. Goals are the user\'s to name: create one only when they ask for it, in their words. Keep the list short (a handful); a goal is a lasting aim, not a label or a project folder. Work that is necessary but serves no goal is "upkeep", which needs no goal.',
+      inputSchema: z.object({ name: goalNameSchema }),
+      annotations: write(false),
+    },
+    ({ name }) => guard(async () => ok(await deps.createGoal(userId, name))),
+  )
+
+  server.registerTool(
+    'update_goal',
+    {
+      title: 'Rename, archive or restore a goal',
+      description:
+        'Change a goal when the user asks. archived: true retires it: it leaves the list, its tasks keep their link, and its past time still shows under its name. archived: false brings it back. Goals cannot be deleted.',
+      inputSchema: z.object({
+        id: z.string().uuid().describe('The goal id, from list_goals.'),
+        name: goalNameSchema.optional(),
+        archived: z.boolean().optional(),
+      }),
+      annotations: write(true),
+    },
+    ({ id, ...patch }) =>
+      guard(async () => ok(await deps.updateGoal(userId, id, patch))),
+  )
+
+  server.registerTool(
+    'set_task_goals',
+    {
+      title: 'Link tasks to goals',
+      description:
+        'Save what many tasks are for, in one call. First show the user your proposed link for each task, ask about the ones you are unsure of, and wait for their approval; then pass only the links they approved. Leave a task unclassified rather than guess. ' +
+        'Find candidates with list_tasks (unclassifiedOnly) and, for finished or deleted tasks, the finishedTaskId rows of get_time_breakdown, biggest first. Linking a finished task also covers other finished tasks with the same title. ' +
+        'Nothing is saved if a goal id is wrong. Task ids that match nothing are returned in notFound; the rest are saved.',
+      inputSchema: z.object({
+        links: z
+          .array(
+            z.object({
+              taskId: z
+                .string()
+                .uuid()
+                .describe('A task id, or a finishedTaskId.'),
+              goal: goalField,
+            }),
+          )
+          .min(1)
+          .max(200),
+      }),
+      annotations: write(true),
+    },
+    ({ links }) =>
+      guard(async () => {
+        const result = await deps.setTaskLinks(
+          userId,
+          links.map(({ taskId, goal }) => ({ taskId, ...toLink(goal) })),
+        )
+        return ok({
+          saved: result.live.length + result.finished.length,
+          savedOnFinishedTasks: result.finished.length,
+          notFound: result.notFound,
+        })
+      }),
   )
 }
 

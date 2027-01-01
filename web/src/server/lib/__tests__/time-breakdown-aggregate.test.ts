@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { aggregateTimeBreakdown } from '../time-breakdown-aggregate'
+import type { TaskLink } from '@dtn/shared/goals'
 import type { BreakdownInput, BreakdownRow } from '../time-breakdown-aggregate'
 
 const period = {
@@ -17,20 +18,25 @@ const row = (id: string | null, title: string, over = {}): BreakdownRow => ({
   title,
   emoji: '📝',
   repeat: 'Daily',
+  goalId: null,
+  upkeep: false,
   timeFrame: 10,
   actualSeconds: 600,
   completedAt: NOW,
   ...over,
 })
-const live = (id: string, title: string) => ({
+const live = (id: string, title: string, link: Partial<TaskLink> = {}) => ({
   id,
   title,
   emoji: '🌟',
   repeat: 'Weekly' as const,
+  goalId: null,
+  upkeep: false,
+  ...link,
 })
 const run = (input: Partial<BreakdownInput>, limit = 50) =>
   aggregateTimeBreakdown(
-    { rows: [], liveTasks: [], snoozes: [], ...input },
+    { rows: [], liveTasks: [], snoozes: [], goals: [], ...input },
     period,
     limit,
   )
@@ -178,5 +184,101 @@ describe('aggregateTimeBreakdown', () => {
     const result = run({})
     expect(result.tasks).toEqual([])
     expect(result.totals.trackedMinutes).toBe(0)
+  })
+})
+
+describe('time per goal', () => {
+  const goal = (id: string, archived = false) => ({
+    id,
+    name: `Goal ${id}`,
+    archived,
+  })
+  const minutes = (result: ReturnType<typeof run>) =>
+    Object.fromEntries(result.goals.map((g) => [g.goal, g.trackedMinutes]))
+
+  it('uses the current link for time from before the task was linked', () => {
+    const result = run({
+      rows: [
+        row('a', 'A'),
+        row('a', 'A', { completedAt: BEFORE, actualSeconds: 300 }),
+        row('b', 'B', { actualSeconds: 1200 }),
+        row('c', 'C', { actualSeconds: 1800 }),
+      ],
+      liveTasks: [
+        live('a', 'A', { goalId: 'g1' }),
+        live('b', 'B', { upkeep: true }),
+        live('c', 'C'),
+      ],
+      goals: [goal('g1'), goal('g2'), goal('old', true)],
+    })
+    // An active goal with no time still shows; an unused archived one doesn't.
+    expect(minutes(result)).toEqual({
+      g1: 10,
+      upkeep: 20,
+      unclassified: 30,
+      g2: 0,
+    })
+    expect(result.goals.find((g) => g.goal === 'g1')).toMatchObject({
+      goalName: 'Goal g1',
+      completions: 1,
+      sharePercent: 16.7,
+      previousTrackedMinutes: 5,
+      changeMinutes: 5,
+    })
+    expect(result.tasks.map((t) => t.goal)).toEqual([
+      'unclassified',
+      'upkeep',
+      'g1',
+    ])
+  })
+
+  it('ignores the old link of a live task that was unlinked since', () => {
+    const result = run({
+      rows: [row('a', 'A', { goalId: 'g1' })],
+      liveTasks: [live('a', 'A')],
+      goals: [goal('g1')],
+    })
+    expect(minutes(result)).toMatchObject({ g1: 0, unclassified: 10 })
+  })
+
+  it('uses the saved link of a task that is gone, for all its rows', () => {
+    const result = run({
+      rows: [row('a', 'A'), row('a', 'A', { goalId: 'old' })],
+      goals: [goal('old', true)],
+    })
+    expect(minutes(result)).toMatchObject({ old: 20, unclassified: 0 })
+    expect(result.tasks[0]).toMatchObject({
+      taskId: null,
+      finishedTaskId: 'a',
+      goal: 'old',
+      goalName: 'Goal old',
+    })
+    expect(result.goals.find((g) => g.goal === 'old')?.archived).toBe(true)
+  })
+
+  it('gives a gone task the link of a live one with its title', () => {
+    const result = run({
+      rows: [row('a', 'Plan week')],
+      liveTasks: [live('b', 'plan  week', { goalId: 'g1' })],
+      goals: [goal('g1')],
+    })
+    expect(minutes(result)).toMatchObject({ g1: 10 })
+  })
+
+  it('keeps two live tasks with one title on their own goals', () => {
+    const result = run({
+      rows: [row('a', 'Read'), row('b', 'Read', { actualSeconds: 1200 })],
+      liveTasks: [
+        live('a', 'Read', { goalId: 'g1' }),
+        live('b', 'Read', { goalId: 'g2' }),
+      ],
+      goals: [goal('g1'), goal('g2')],
+    })
+    expect(minutes(result)).toMatchObject({ g1: 10, g2: 20 })
+  })
+
+  it('counts a link to a goal that no longer exists as unclassified', () => {
+    const result = run({ rows: [row('a', 'A', { goalId: 'ghost' })] })
+    expect(minutes(result)).toEqual({ unclassified: 10, upkeep: 0 })
   })
 })

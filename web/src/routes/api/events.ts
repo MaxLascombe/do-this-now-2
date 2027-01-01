@@ -22,6 +22,7 @@ async function fingerprint(userId: string): Promise<string> {
       || '|' || (select count(*)::text from tasks where user_id = ${userId})
       || '|' || (select count(*)::text from history where user_id = ${userId})
       || '|' || coalesce((select updated_at::text from user_state where user_id = ${userId}), '')
+      || '|' || coalesce((select max(updated_at)::text from goals where user_id = ${userId}), '')
       as fp
   `)
   return String((res.rows[0] as { fp: string } | undefined)?.fp ?? '')

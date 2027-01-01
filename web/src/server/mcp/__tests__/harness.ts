@@ -7,6 +7,7 @@ import type {
   TimeBreakdown,
 } from '../../lib/time-breakdown-aggregate'
 import type { McpDeps } from '../tools'
+import type { Goal } from '@dtn/shared/goals'
 import type { HistoryEntry, Task } from '@dtn/shared/types'
 
 // pk_test_ + base64("example.clerk.accounts.dev$"): a well-formed key for a made-up instance.
@@ -142,12 +143,30 @@ export function fakeDeps(tasks: Array<Task> = [makeTask()]) {
         limit: number,
       ): Promise<TimeBreakdown> =>
         aggregateTimeBreakdown(
-          { rows: [], liveTasks: [], snoozes: [] },
+          { rows: [], liveTasks: [], snoozes: [], goals: [] },
           period,
           limit,
         ),
     ),
     getProgressToday: vi.fn(async () => ({ done: 30, todo: 60, streak: 3 })),
+    listGoals: vi.fn(async (): Promise<Array<Goal>> => []),
+    createGoal: vi.fn(async (_u: string, name: string) => ({
+      id: '33333333-3333-4333-8333-333333333333',
+      name,
+      archived: false,
+    })),
+    updateGoal: vi.fn(async (_u: string, id: string, patch) => ({
+      id,
+      name: 'Goal A',
+      archived: false,
+      ...patch,
+    })),
+    setTaskLinks: vi.fn(async (_u: string, links) => ({
+      live: links.map((l: { taskId: string }) => l.taskId),
+      finished: [] as Array<string>,
+      notFound: [] as Array<string>,
+    })),
+    isGoalError: () => false,
     isNotFound: (e: unknown) => e instanceof NotFound,
   } satisfies McpDeps
   return { deps, store }

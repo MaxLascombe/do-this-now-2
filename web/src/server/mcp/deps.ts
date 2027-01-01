@@ -5,6 +5,14 @@ import {
   snoozeTask,
   unsnoozeTask,
 } from '../lib/actions'
+import {
+  GoalNameTakenError,
+  GoalNotFoundError,
+  createGoal,
+  listGoals,
+  setTaskLinks,
+  updateGoal,
+} from '../lib/goals'
 import { getProgressToday } from '../lib/progress'
 import { getSelection } from '../lib/selection'
 import { getSnoozeBaseline } from '../lib/snooze-stats'
@@ -40,5 +48,11 @@ export const serverDeps: McpDeps = {
   getHistory,
   getTimeBreakdown,
   getProgressToday,
+  listGoals,
+  createGoal,
+  updateGoal,
+  setTaskLinks,
   isNotFound: (e) => e instanceof TaskNotFoundError,
+  isGoalError: (e) =>
+    e instanceof GoalNotFoundError || e instanceof GoalNameTakenError,
 }

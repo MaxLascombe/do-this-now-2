@@ -1,6 +1,7 @@
 import { and, asc, eq, gte, lt, sql } from 'drizzle-orm'
 
 import { history, taskEvents, tasks } from '@dtn/shared/schema'
+import { listGoals } from './goals'
 import { db } from '../../db'
 import { aggregateTimeBreakdown } from './time-breakdown-aggregate'
 import type { RepeatOption } from '@dtn/shared/types'
@@ -14,7 +15,7 @@ export async function getTimeBreakdown(
   limit: number,
 ): Promise<TimeBreakdown> {
   const snapshot = history.taskSnapshot
-  const [rows, liveTasks, snoozes] = await Promise.all([
+  const [rows, liveTasks, snoozes, goals] = await Promise.all([
     db
       .select({
         taskId: history.taskId,
@@ -25,6 +26,8 @@ export async function getTimeBreakdown(
         timeFrame: sql<
           number | null
         >`(${snapshot}->>'timeFrame')::double precision`,
+        goalId: sql<string | null>`${snapshot}->>'goalId'`,
+        upkeep: sql<boolean>`coalesce((${snapshot}->>'upkeep')::boolean, false)`,
         actualSeconds: history.actualSeconds,
         completedAt: history.completedAt,
       })
@@ -43,6 +46,8 @@ export async function getTimeBreakdown(
         title: tasks.title,
         emoji: tasks.emoji,
         repeat: tasks.repeat,
+        goalId: tasks.goalId,
+        upkeep: tasks.upkeep,
       })
       .from(tasks)
       .where(eq(tasks.userId, userId)),
@@ -61,6 +66,11 @@ export async function getTimeBreakdown(
         ),
       )
       .groupBy(taskEvents.taskId),
+    listGoals(userId),
   ])
-  return aggregateTimeBreakdown({ rows, liveTasks, snoozes }, period, limit)
+  return aggregateTimeBreakdown(
+    { rows, liveTasks, snoozes, goals },
+    period,
+    limit,
+  )
 }
