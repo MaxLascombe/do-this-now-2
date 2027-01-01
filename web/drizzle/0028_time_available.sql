@@ -1,0 +1,1 @@
+ALTER TABLE "user_settings" ADD COLUMN "available_min_by_weekday" jsonb;

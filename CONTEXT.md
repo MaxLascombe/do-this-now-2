@@ -65,12 +65,16 @@ Today's completion-credited work: each completed task credits its planned time o
 _Avoid_: elapsed, time worked, in-flight time
 
 **Daily Target**:
-The minutes of work the day asks for. It is the Progress Bar's max — displayed unchanged regardless of Lives — and the line at which the day is won. It is derived, never set directly: upcoming due work (overdue included) averaged over a rolling window (user-tunable, 14 days by default), capped so it never exceeds the Workday unless recurring load alone demands more.
+The minutes of work the day asks for. It is the Progress Bar's max — displayed unchanged regardless of Lives — and the line at which the day is won. It is derived, never set directly: upcoming due work (overdue included) over a rolling window (user-tunable, 14 days by default), split across the window's days in proportion to each day's Time Available — so a short day asks for less than an even share, often much less than its own time, and a long day asks for more; with every day the same, it is the plain average. Capped so it never exceeds the day's Time Available unless recurring load alone demands more (that load scaled by the same share). A day with no Time Available asks for nothing, so it is won, and anything done on it banks as Lives. Work done past a short day's target banks as Lives too.
 _Avoid_: todo, goal, quota, lives target
 
-**Workday**:
-The user-set window of the day (08:30–24:00 by default) that pacing spreads the Daily Target across. Only pacing reads it — minutes done outside the Workday still count.
-_Avoid_: business hours, working hours
+**Sleep / Waking Day**:
+Sleep is the user-set part of the day spent asleep, a bedtime and a wake-up time (00:00–08:30 by default); the Waking Day is everything else, wake-up to bedtime (stored as `workday_start_min` / `workday_end_min`). Pacing spreads the Daily Target across the Waking Day, the Morning Brief fires at wake-up, and the streak-at-risk alert counts down to bedtime. Bedtime is midnight at the latest. Minutes done while "asleep" still count.
+_Avoid_: workday (the old name), business hours, working hours
+
+**Time Available**:
+How much of each weekday's Waking Day is free for tasks — seven durations, Mon–Sun, from 0 to the Waking Day, in half-hour steps (all of the Waking Day by default). It's an amount, not a window: it says how much time a day has, not when. The Daily Target splits work across days by it; pacing still runs across the whole Waking Day. At least one day of the week must have some.
+_Avoid_: capacity, free time (in UI copy), work hours, schedule
 
 **Won Day**:
 A day whose done minutes plus Lives reached the Daily Target by day's end. A win banks the surplus as Lives and extends the Streak; anything short is a lost day.
@@ -85,7 +89,7 @@ The bar tracking today's minutes toward the Daily Target. Done minutes fill from
 _Avoid_: streak bar
 
 **Pacing Tick**:
-The marker on the Progress Bar showing where done minutes alone should be by now, pacing linearly across the workday toward the Daily Target — never past it. Ahead/behind compares done minutes to the Pacing Tick; Lives never count as pace, so Lives-colored fill may sit beyond the tick while the label still reads behind.
+The marker on the Progress Bar showing where done minutes alone should be by now, pacing linearly across the Waking Day toward the Daily Target — never past it. Ahead/behind compares done minutes to the Pacing Tick; Lives never count as pace, so Lives-colored fill may sit beyond the tick while the label still reads behind.
 _Avoid_: should-be marker, schedule marker
 
 **Lives**:
