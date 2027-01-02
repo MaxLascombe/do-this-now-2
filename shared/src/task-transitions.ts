@@ -241,8 +241,8 @@ export function applyFullCompletion(
   // Advance N times by iterating nextDueDate so Weekdays / Custom-week
   // repeats step through the right calendar — adding completions*interval
   // days directly would skip those rules.
-  // Rolling is fluid-only (ADR-0008), so this anchored N-step walk never
-  // meets a Rolling task; nextOccurrence keeps it honest if that changes.
+  // Rolling (ADR-0008): only the first step counts from today; the rest
+  // follow on from it, so N targets' worth of time still buys N intervals.
   let advanced = task
   for (let i = 0; i < completions; i++) {
     const due =

@@ -739,40 +739,38 @@ export function TaskForm({
           </Field>
         )}
 
-        {timeFrame > 0 &&
-          repeat !== 'No Repeat' &&
-          timeframeType === 'fluid' && (
-            <Field label="Rolling?">
-              <View
+        {timeFrame > 0 && repeat !== 'No Repeat' && (
+          <Field label="Rolling?">
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 12,
+                paddingVertical: 4,
+              }}
+            >
+              <RNSwitch
+                accessibilityLabel="Rolling"
+                value={rolling}
+                onValueChange={setRolling}
+                trackColor={{ false: '#27272a', true: ACCENT }}
+                thumbColor="#fafafa"
+              />
+              <Text
                 style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 12,
-                  paddingVertical: 4,
+                  fontFamily: 'JetBrainsMono_400Regular',
+                  fontSize: 13,
+                  color: '#71717a',
+                  flexShrink: 1,
                 }}
               >
-                <RNSwitch
-                  accessibilityLabel="Rolling"
-                  value={rolling}
-                  onValueChange={setRolling}
-                  trackColor={{ false: '#27272a', true: ACCENT }}
-                  thumbColor="#fafafa"
-                />
-                <Text
-                  style={{
-                    fontFamily: 'JetBrainsMono_400Regular',
-                    fontSize: 13,
-                    color: '#71717a',
-                    flexShrink: 1,
-                  }}
-                >
-                  {rolling
-                    ? 'next repeat counts from when you finish — running late never adds debt'
-                    : 'next repeat counts from the due date — missed time stays owed'}
-                </Text>
-              </View>
-            </Field>
-          )}
+                {rolling
+                  ? 'next repeat counts from when you finish — running late never adds debt'
+                  : 'next repeat counts from the due date — missed time stays owed'}
+              </Text>
+            </View>
+          </Field>
+        )}
 
         {repeat !== 'No Repeat' && (
           <Field label="Except">

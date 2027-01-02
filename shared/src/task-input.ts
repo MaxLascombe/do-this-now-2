@@ -291,7 +291,7 @@ export function isDueToday(task: Pick<Task, 'due'>, now: Date = new Date()) {
 
 // ADR-0008: one-off tasks don't choose Fluid/Fixed — they're stored fluid,
 // except a Keeper, which must stay fixed for its children. Rolling only
-// applies to fluid, repeating tasks with a time frame of their own (never a
+// applies to repeating tasks with a time frame of their own (never a
 // Child); anywhere else it's forced off so a stale flag can never act.
 // Repeat until only means something on a repeating task: "No Repeat"
 // clears it (left alone when absent, so update can keep the stored value).
@@ -304,11 +304,7 @@ export function normalizeRepeatMode<
   const repeating = input.repeat !== 'No Repeat'
   const timeframeType =
     !repeating && !opts.isKeeper ? 'fluid' : input.timeframeType
-  const rolling =
-    input.rolling === true &&
-    repeating &&
-    timeframeType === 'fluid' &&
-    input.timeFrame > 0
+  const rolling = input.rolling === true && repeating && input.timeFrame > 0
   const repeatUntil = repeating ? input.repeatUntil : null
   return { ...input, timeframeType, rolling, repeatUntil }
 }

@@ -116,7 +116,7 @@ export const tasks = pgTable(
       .default('fluid'),
     // Rolling (CONTEXT.md): the next occurrence counts from the day the task
     // is finished, not from its previous due date. Only meaningful on
-    // fluid, repeating, non-child tasks — the save path forces it false
+    // repeating, non-child tasks — the save path forces it false
     // everywhere else.
     rolling: boolean('rolling').notNull().default(false),
     // "Except" ranges (CONTEXT.md): inclusive YYYY-M-D day ranges during

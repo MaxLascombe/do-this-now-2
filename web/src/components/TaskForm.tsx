@@ -805,20 +805,18 @@ const TaskForm = ({
             </Field>
           )}
 
-          {timeFrame > 0 &&
-            repeat !== 'No Repeat' &&
-            timeframeType === 'fluid' && (
-              <Field label="Rolling?">
-                <div className="flex items-center gap-3 font-mono">
-                  <Toggle label="Rolling" on={rolling} onChange={setRolling} />
-                  <span className="text-xs text-zinc-500">
-                    {rolling
-                      ? 'next repeat counts from when you finish — running late never adds debt'
-                      : 'next repeat counts from the due date — missed time stays owed'}
-                  </span>
-                </div>
-              </Field>
-            )}
+          {timeFrame > 0 && repeat !== 'No Repeat' && (
+            <Field label="Rolling?">
+              <div className="flex items-center gap-3 font-mono">
+                <Toggle label="Rolling" on={rolling} onChange={setRolling} />
+                <span className="text-xs text-zinc-500">
+                  {rolling
+                    ? 'next repeat counts from when you finish — running late never adds debt'
+                    : 'next repeat counts from the due date — missed time stays owed'}
+                </span>
+              </div>
+            </Field>
+          )}
 
           {repeat !== 'No Repeat' && (
             <Field label="Except">

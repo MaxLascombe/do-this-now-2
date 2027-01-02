@@ -111,6 +111,33 @@ describe('completion with Rolling', () => {
     expect(result.nextTask?.due).toBe('2026-12-20')
   })
 
+  it.each([
+    // minutes worked, rows written, next due, seconds carried over
+    [30, 1, '2026-12-14', 0],
+    [45, 1, '2026-12-14', 900],
+    [70, 2, '2026-12-15', 600],
+  ])(
+    'fixed rolling, 5 days late: %i min of a 30 min daily',
+    (minutes, completions, due, carryover) => {
+      const task = makeTask({
+        repeat: 'Daily',
+        due: '2026-12-8',
+        timeFrame: 30,
+        timeframeType: 'fixed',
+        rolling: true,
+      })
+      const result = applyFullCompletion({
+        task,
+        actualSeconds: minutes * 60,
+        now,
+        today,
+      })
+      expect(result.completions).toBe(completions)
+      expect(result.nextTask?.due).toBe(due)
+      expect(result.nextTask?.timerAccumulatedSeconds).toBe(carryover)
+    },
+  )
+
   it('completeTaskTransition (optimistic path) agrees', () => {
     const task = makeTask({
       repeat: 'Weekly',
@@ -153,12 +180,12 @@ describe('normalizeRepeatMode', () => {
     expect(normalizeRepeatMode(base, { isKeeper: false }).rolling).toBe(true)
   })
 
-  it('forces rolling off for fixed', () => {
+  it('keeps rolling on a fixed repeating task', () => {
     const out = normalizeRepeatMode(
       { ...base, timeframeType: 'fixed' as const },
       { isKeeper: false },
     )
-    expect(out.rolling).toBe(false)
+    expect(out).toMatchObject({ timeframeType: 'fixed', rolling: true })
   })
 
   it('forces rolling off for a child (zero time frame)', () => {
