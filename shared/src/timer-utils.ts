@@ -6,7 +6,7 @@ export type TimerFields = Pick<
   'timerStartedAt' | 'timerAccumulatedSeconds'
 >
 
-// Round at the API boundary so EMA decimals don't leak to the UI / aggregates; DB keeps full precision for internal math.
+// Round at the API boundary so averaged decimals don't leak to the UI / aggregates; DB keeps full precision for internal math.
 export function ceilTaskTime<T extends Pick<Task, 'timeFrame'>>(task: T): T {
   return { ...task, timeFrame: Math.ceil(task.timeFrame) }
 }
@@ -46,7 +46,7 @@ export function currentTimerSeconds(task: TimerFields, now: Date): number {
 
 // The Focus Pulse moment: the elapsed timer has reached the planned time —
 // the task is "paid for". Fixed tasks: the instant Done unlocks; fluid: the
-// instant you pass the usual (EMA) time. One boolean; the UIs beat on its
+// instant you pass the usual (estimated) time. One boolean; the UIs beat on its
 // rising edge only.
 export function timerAtPlan(
   task: Task,
@@ -139,7 +139,7 @@ export function completesWhenStopped(task: Task, now: Date): boolean {
 // in either direction. Note: actual = 0 is intentionally NOT excluded —
 // the user may legitimately complete an instance with zero time because
 // they front-loaded the work on a prior overdue day, and counting those
-// zeros pulls the EMA average down so it reflects reality.
+// zeros pulls the average down so it reflects reality.
 //   - 'over' when actual > 1.5× planned
 //   - 'under' when actual < 0.5× planned (including actual = 0)
 export function completionConfirmKind(
@@ -147,7 +147,7 @@ export function completionConfirmKind(
   now: Date,
 ): 'over' | 'under' | null {
   if (task.timeframeType !== 'fluid') return null
-  // One-shot fluid: nothing to update — task disappears on Done, EMA never runs.
+  // One-shot fluid: nothing to update — task disappears on Done.
   if (task.repeat === 'No Repeat') return null
   const plannedSec = task.timeFrame * 60
   if (plannedSec <= 0) return null
@@ -160,7 +160,7 @@ export function completionConfirmKind(
 // Prompt copy for the count/don't-count dialog. The action isn't really
 // "are you sure you want to complete?" — both choices complete the task.
 // The user is deciding whether this session's recorded time should
-// update the running 14-period EMA estimate or be skipped as a non-
+// update the 14-day average estimate or be skipped as a non-
 // measurement.
 export function confirmMessage(
   task: Task,

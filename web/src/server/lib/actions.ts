@@ -126,7 +126,7 @@ export async function completeTask(
 // Reverse a completion (the global undo stack's inverse of Done): restore
 // the task from its history snapshot — paused, with the recorded time back
 // on the clock — delete the completion's history row(s), and re-finalize
-// today's progress. Restoring the snapshot also reverts a fluid task's EMA
+// today's progress. Restoring the snapshot also reverts a fluid task's estimate
 // and measurement count, since both were captured pre-completion. Legacy
 // snapshots may predate newer columns, hence the ?? defaults.
 export async function uncompleteTask(

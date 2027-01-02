@@ -82,6 +82,10 @@ export function completeTaskTransition(
   }
 }
 
+// A fluid task's estimate is the average of its sessions over this many
+// calendar days, today included.
+export const ESTIMATE_WINDOW_DAYS = 14
+
 // "Full" completion — the user pressed Done with no remaining subtasks
 // to advance. This is the path that consumes the timer value and writes
 // 1+ history rows. Subtask-advance keeps using completeTaskTransition.
@@ -89,11 +93,15 @@ export type FullCompletionInput = {
   task: Task
   actualSeconds: number
   now: Date
-  // When false, skip the fluid EMA update entirely — the user explicitly
+  // When false, skip the fluid estimate update entirely — the user explicitly
   // chose "don't count this measurement" in the over/under confirm. The
   // task still completes, history rows still write; only the running
   // estimate is preserved as-is. Default true (normal completion path).
   countMeasurement?: boolean
+  // Fluid only: seconds of this task's earlier counted sessions inside the
+  // estimate window (ESTIMATE_WINDOW_DAYS). The server reads them from
+  // history; callers that don't use the new estimate can leave them out.
+  recentSeconds?: readonly number[]
   // The user's calendar day; Rolling tasks reschedule from it. Defaults to
   // the local day of `now` (right on clients; servers pass the tz day).
   today?: Date
@@ -160,29 +168,27 @@ export function applyFullCompletion(
     }
   }
 
-  // Fluid: 1 completion. Update the time-frame via the 14-period EMA
-  // bootstrap (n<14 = true running avg, n≥14 = 13/14 EMA) and bump the
-  // measurement counter. The user-facing "don't count" choice in the
-  // over/under confirm sets countMeasurement=false to skip the update —
-  // useful when the timer ran wrong (forgot to pause / forgot to start)
-  // and recording it would pollute the estimate. Zero seconds DOES count
-  // when countMeasurement is true: completing an overdue instance with 0
-  // pulls the average down to reflect that the work was front-loaded.
+  // Fluid: 1 completion. The time frame becomes the plain average of the
+  // sessions finished in the last ESTIMATE_WINDOW_DAYS days, this one
+  // included. The user-facing "don't count" choice in the over/under confirm
+  // sets countMeasurement=false to skip the update — useful when the timer
+  // ran wrong (forgot to pause / forgot to start) and recording it would
+  // pollute the estimate. Zero seconds DOES count when countMeasurement is
+  // true: completing an overdue instance with 0 pulls the average down to
+  // reflect that the work was front-loaded.
   if (task.timeframeType === 'fluid') {
     let newTimeFrame = task.timeFrame
     let newMeasurementCount = task.measurementCount
-    // A first measurement of zero would seed a 0-minute estimate, which the
-    // DB forbids for a task with no timekeeper (tasks_timeframe_timekeeper_xor)
-    // and which carries no information anyway — skip it, keep the estimate.
-    const emptyFirst = task.measurementCount === 0 && actualSeconds === 0
-    if (countMeasurement && !emptyFirst) {
-      const actualMinutes = actualSeconds / 60
-      const n = task.measurementCount
-      if (n === 0) newTimeFrame = actualMinutes
-      else if (n < 14)
-        newTimeFrame = (task.timeFrame * n + actualMinutes) / (n + 1)
-      else newTimeFrame = (task.timeFrame * 13 + actualMinutes) / 14
-      newMeasurementCount = Math.min(14, n + 1)
+    if (countMeasurement) {
+      const sessions = [...(input.recentSeconds ?? []), actualSeconds]
+      const average = sessions.reduce((sum, v) => sum + v, 0) / sessions.length
+      // All zeros would give a 0-minute estimate, which the DB forbids for a
+      // task with no timekeeper (tasks_timeframe_timekeeper_xor) and which
+      // carries no information anyway — keep the estimate.
+      if (average > 0) {
+        newTimeFrame = average / 60
+        newMeasurementCount = sessions.length
+      }
     }
     const nextDue = repeating ? nextOccurrence(task, today) : undefined
     if (!nextDue) {

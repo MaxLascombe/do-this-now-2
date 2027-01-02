@@ -368,7 +368,7 @@ describe("applyFullCompletion", () => {
       });
     });
 
-    it("first measurement (n=0) seeds the time frame from actual", () => {
+    it("first session in the window sets the time frame from actual", () => {
       const t = makeTask({
         timeFrame: 10,
         timeframeType: "fluid",
@@ -397,28 +397,38 @@ describe("applyFullCompletion", () => {
       expect(r.nextTask?.due).toBe("2026-5-2");
     });
 
-    it("running average while n<14", () => {
+    it("averages the window's sessions with this one, ignoring the old estimate", () => {
       const t = makeTask({
-        timeFrame: 10,
-        timeframeType: "fluid",
-        measurementCount: 1,
-        repeat: "Daily",
-      });
-      const r = applyFullCompletion({ task: t, actualSeconds: 1200, now });
-      expect(r.nextTask?.timeFrame).toBe(15); // (10*1 + 20) / 2
-      expect(r.nextTask?.measurementCount).toBe(2);
-    });
-
-    it("EMA (13/14) once n>=14 and caps measurementCount at 14", () => {
-      const t = makeTask({
-        timeFrame: 14,
+        timeFrame: 100,
         timeframeType: "fluid",
         measurementCount: 14,
         repeat: "Daily",
       });
-      const r = applyFullCompletion({ task: t, actualSeconds: 1680, now });
-      expect(r.nextTask?.timeFrame).toBe(15); // (14*13 + 28) / 14
-      expect(r.nextTask?.measurementCount).toBe(14);
+      const r = applyFullCompletion({
+        task: t,
+        actualSeconds: 1800,
+        now,
+        recentSeconds: [600, 0, 1200],
+      });
+      expect(r.nextTask?.timeFrame).toBe(15); // (10 + 0 + 20 + 30) / 4
+      expect(r.nextTask?.measurementCount).toBe(4);
+    });
+
+    it("an all-zero window keeps the estimate", () => {
+      const t = makeTask({
+        timeFrame: 30,
+        timeframeType: "fluid",
+        measurementCount: 5,
+        repeat: "Daily",
+      });
+      const r = applyFullCompletion({
+        task: t,
+        actualSeconds: 0,
+        now,
+        recentSeconds: [0, 0],
+      });
+      expect(r.nextTask?.timeFrame).toBe(30);
+      expect(r.nextTask?.measurementCount).toBe(5);
     });
 
     it("countMeasurement=false leaves the estimate untouched", () => {

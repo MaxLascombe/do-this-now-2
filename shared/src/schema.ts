@@ -53,7 +53,7 @@ export const taskSurfaceEnum = pgEnum('task_surface', [
 ])
 
 // Fixed: target time per repetition; over/under carries forward.
-// Fluid: actual time, self-tuning via 14-period EMA bootstrap.
+// Fluid: actual time, self-tuning to the average of the last 14 days' sessions.
 export const timeframeTypeEnum = pgEnum('timeframe_type', ['fixed', 'fluid'])
 
 import type { SubTask, Task } from './types'
@@ -99,7 +99,7 @@ export const tasks = pgTable(
       .$type<[boolean, boolean, boolean, boolean, boolean, boolean, boolean]>()
       .notNull()
       .default([false, false, false, false, false, false, false]),
-    // Decimal minutes. Stored as double precision so the EMA / fractional
+    // Decimal minutes. Stored as double precision so averaged / fractional
     // measurements (e.g. 30.42 min) round-trip without truncation. When 0,
     // `timekeeperId` must be set (CHECK constraint in the migration).
     timeFrame: doublePrecision('time_frame').notNull().default(0),
@@ -137,8 +137,7 @@ export const tasks = pgTable(
     timerAccumulatedSeconds: doublePrecision('timer_accumulated_seconds')
       .notNull()
       .default(0),
-    // Fluid-task EMA bootstrap counter; capped at 14. <14 ⇒ true running
-    // average of all measurements so far; ≥14 ⇒ 13/14 exponential decay.
+    // Fluid tasks: how many sessions the current estimate averages.
     measurementCount: integer('measurement_count').notNull().default(0),
     snooze: text('snooze'),
     // Snoozes of the current occurrence — reset when it's completed.
@@ -173,6 +172,11 @@ export const history = pgTable(
     // Timer value at completion, in seconds. Null on legacy rows pre-timer
     // feature — readers fall back to `taskSnapshot.timeFrame * 60`.
     actualSeconds: doublePrecision('actual_seconds'),
+    // False when the user chose "don't count" in the over/under confirm: the
+    // session still credits the day but stays out of the fluid estimate.
+    countsTowardEstimate: boolean('counts_toward_estimate')
+      .notNull()
+      .default(true),
     completedAt: timestamp('completed_at', { withTimezone: true })
       .notNull()
       .defaultNow(),

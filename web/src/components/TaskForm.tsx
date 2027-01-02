@@ -351,7 +351,7 @@ const TaskForm = ({
     return { ...o, due: dateString(d) }
   })
   // Time frame is stored as decimal minutes after the timer redesign; UI
-  // rounds up so a 30.4-min EMA still reads "31 min" rather than "30".
+  // rounds up so a 30.4-min average still reads "31 min" rather than "30".
   const displayedMinutes = Math.ceil(timeFrame)
   const stepMins = (delta: number) => {
     const next = Math.max(0, Math.round(timeFrame) + delta)
@@ -736,7 +736,7 @@ const TaskForm = ({
                   <TimeframeTypeOption
                     active={timeframeType === 'fluid'}
                     label="Fluid — measured time"
-                    description="The time frame is a live estimate. Each completion self-tunes the value via a 14-day rolling average. Best when you want a realistic recurring estimate (workout, design review)."
+                    description="The time frame is a live estimate. Each completion sets it to the average of your sessions from the last 14 days. Best when you want a realistic recurring estimate (workout, design review)."
                     isDefault
                     onClick={() => setTimeframeType('fluid')}
                   />

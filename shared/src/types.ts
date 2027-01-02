@@ -28,8 +28,8 @@ export type SubTask = { title: string; done: boolean; snooze?: string }
 export type TaskSurface = 'anytime' | 'counting' | 'due'
 
 // Fixed: timeFrame is the target; over/under-runs carry into the next instance.
-// Fluid: timeFrame is the latest estimate; on completion we update it via a
-// 14-period EMA bootstrap (see shared/queries / server completion logic).
+// Fluid: timeFrame is the latest estimate; on completion we update it to
+// the average of the last 14 days' sessions (applyFullCompletion).
 export type TimeframeType = 'fixed' | 'fluid'
 
 export type Task = {
@@ -73,8 +73,7 @@ export type Task = {
   //   timerAccumulatedSeconds                            when paused.
   timerStartedAt: Date | null
   timerAccumulatedSeconds: number
-  // How many fluid completions have fed into timeFrame so far, capped at
-  // 14. Drives the EMA bootstrap: <14 = true running average, ≥14 = EMA.
+  // Fluid tasks: how many sessions the current timeFrame averages.
   measurementCount: number
   snooze: string | null
   // Snoozes of this occurrence; optional because older snapshots predate it.
@@ -98,6 +97,9 @@ export type HistoryEntry = {
   // The timer value at completion, in seconds. Null on legacy rows from
   // before the timer feature — read those as `taskSnapshot.timeFrame * 60`.
   actualSeconds: number | null
+  // False: a fluid session the user left out of the estimate. Optional:
+  // cached rows predate the column (→ true).
+  countsTowardEstimate?: boolean
   completedAt: Date
 }
 

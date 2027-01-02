@@ -1,6 +1,6 @@
 export const minutesToHours = (minutes: number): string => {
   const twoDigit = (n: number) => (n < 10 ? '0' : '') + n
-  // fluid timeFrames carry EMA decimals — round before splitting
+  // fluid timeFrames carry averaged decimals — round before splitting
   const rounded = Math.round(minutes)
   const hours = Math.floor(rounded / 60)
   const minutesLeft = rounded % 60

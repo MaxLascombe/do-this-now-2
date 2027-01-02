@@ -1,9 +1,10 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, gte } from 'drizzle-orm'
 
 import { staysInJumpBackOnComplete } from '@dtn/shared/jump-back'
 import { history, tasks } from '@dtn/shared/schema'
 import { isSnoozed } from '@dtn/shared/task-sorting'
 import {
+  ESTIMATE_WINDOW_DAYS,
   applyFullCompletion,
   completeTaskTransition,
 } from '@dtn/shared/task-transitions'
@@ -75,6 +76,43 @@ export type CompleteTxResult = {
   deleted: boolean
 }
 
+// Seconds of a fluid task's earlier sessions that its estimate averages: the
+// user's last ESTIMATE_WINDOW_DAYS calendar days, today included. Skips
+// sessions the user left out, rows from before the timer (no seconds), and
+// completions from when the task was fixed or a Child — those record a target
+// or zero, not a measured time.
+async function recentSessionSecondsTx(
+  tx: Conn,
+  userId: string,
+  task: Task,
+  now: Date,
+  tzOffsetMin: number,
+): Promise<number[]> {
+  const since = new Date(getUserToday(tzOffsetMin, now).todayUtcStart)
+  since.setUTCDate(since.getUTCDate() - (ESTIMATE_WINDOW_DAYS - 1))
+  const rows = await tx
+    .select({
+      seconds: history.actualSeconds,
+      snapshot: history.taskSnapshot,
+    })
+    .from(history)
+    .where(
+      and(
+        eq(history.userId, userId),
+        eq(history.taskId, task.id),
+        gte(history.completedAt, since),
+        eq(history.countsTowardEstimate, true),
+      ),
+    )
+  return rows.flatMap(({ seconds, snapshot }) =>
+    seconds !== null &&
+    snapshot.timeframeType === 'fluid' &&
+    !snapshot.timekeeperId
+      ? [seconds]
+      : [],
+  )
+}
+
 // The transactional heart of a completion, shared by Done and stopTimerTx.
 export async function completeTaskTx(
   tx: Conn,
@@ -138,6 +176,10 @@ export async function completeTaskTx(
     actualSeconds,
     now,
     countMeasurement,
+    recentSeconds:
+      task.timeframeType === 'fluid' && countMeasurement
+        ? await recentSessionSecondsTx(tx, userId, task, now, tzOffsetMin)
+        : [],
     today,
   })
 
@@ -148,6 +190,7 @@ export async function completeTaskTx(
     taskId: task.id,
     taskSnapshot: result.snapshot,
     actualSeconds: result.actualSecondsPerRow,
+    countsTowardEstimate: countMeasurement,
     completedAt: now,
   }))
   const inserted = await tx

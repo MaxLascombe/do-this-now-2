@@ -138,7 +138,7 @@ describe('completionConfirmKind', () => {
 
   it('fires "under" at zero seconds — front-load workflow', () => {
     // Completing an overdue fluid instance with 0 min should still prompt
-    // so the user can choose to count the zero (pulling the EMA down) or
+    // so the user can choose to count the zero (pulling the average down) or
     // skip it. Earlier versions short-circuited at actual <= 0; the fix
     // restored the prompt path.
     expect(completionConfirmKind({ ...base, timerAccumulatedSeconds: 0 }, NOW)).toBe(
@@ -168,7 +168,7 @@ describe('completionConfirmKind', () => {
     ).toBeNull()
   })
 
-  it('returns null for one-shot fluid tasks (EMA never runs)', () => {
+  it('returns null for one-shot fluid tasks (no estimate to update)', () => {
     expect(
       completionConfirmKind(
         { ...base, repeat: 'No Repeat', timerAccumulatedSeconds: 0 },

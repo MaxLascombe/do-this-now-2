@@ -1,0 +1,1 @@
+ALTER TABLE "history" ADD COLUMN "counts_toward_estimate" boolean DEFAULT true NOT NULL;
