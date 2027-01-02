@@ -201,8 +201,15 @@
     {
       "idx": 28,
       "version": "7",
-      "when": 1798847464764,
-      "tag": "0028_goals",
+      "when": 1798748266515,
+      "tag": "0028_time_available",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798848333772,
+      "tag": "0029_goals",
       "breakpoints": true
     }
   ]

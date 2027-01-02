@@ -26,7 +26,7 @@ const ROWS: Array<{ key: keyof NotificationToggles; label: string; hint: string 
   {
     key: 'morningBrief',
     label: 'Morning brief',
-    hint: 'the day’s terms at workday start',
+    hint: 'the day’s terms when you wake up',
   },
   {
     key: 'runawayTimer',

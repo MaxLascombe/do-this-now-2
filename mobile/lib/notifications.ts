@@ -18,7 +18,7 @@ import * as Notifications from 'expo-notifications'
 //   snoozeWake  — a snoozed task comes back
 //   streakRisk  — pace-based: the projected moment remaining-to-win becomes
 //                 uncoverable at tick pace (the pace formula is a tunable)
-//   morningBrief — Workday start: today's terms, always sent (a pre-won day
+//   morningBrief — wake-up time: today's terms, always sent (a pre-won day
 //                 says so)
 
 export type NotificationToggles = {
@@ -143,7 +143,7 @@ export async function replanNotifications(args: {
             title: '▲ Streak at risk',
             body: `${minutesToHours(remaining)} still to win · ${minutesToHours(
               Math.round(leftAtRisk),
-            )} of workday left`,
+            )} before bedtime`,
           },
           trigger: at(risk),
         })
@@ -201,7 +201,13 @@ export async function replanNotifications(args: {
     const brief = new Date(now)
     brief.setHours(0, settings.workdayStartMin, 0, 0)
     if (brief <= now) brief.setDate(brief.getDate() + 1)
-    const { todo, lives } = progress
+    // The brief usually fires tomorrow morning: with Time Available per
+    // weekday, tomorrow's target can differ from today's.
+    const forTomorrow = brief.getDate() !== now.getDate()
+    const { lives } = progress
+    const todo = forTomorrow
+      ? (progress.tomorrowTodo ?? progress.todo)
+      : progress.todo
     const top = tasks.find((t) => !t.snooze)
     const won = todo > 0 && lives >= todo
     const body = won

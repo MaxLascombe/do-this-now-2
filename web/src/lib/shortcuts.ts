@@ -103,7 +103,10 @@ export const HELP_GROUPS: ReadonlyArray<{
   title: string
   items: ReadonlyArray<Shortcut>
 }> = [
-  { title: 'Navigate', items: [S.now, S.tasks, S.newTask, S.history, S.stats, S.goals] },
+  {
+    title: 'Navigate',
+    items: [S.now, S.tasks, S.newTask, S.history, S.stats, S.goals],
+  },
   {
     title: 'Now — a task is selected',
     // Timer lists both keys: Space is primary, p the fallback for when a

@@ -1,5 +1,5 @@
 import { progressCells, splitBarUnits } from '@dtn/shared/progress-display'
-import { minutesOfDayToHHMM } from '@dtn/shared/settings'
+import { formatBedtime, minutesOfDayToHHMM } from '@dtn/shared/settings'
 import { minutesToHours } from '@dtn/shared/time'
 import { Link, useLocation } from '@tanstack/react-router'
 import { User } from 'lucide-react'
@@ -367,9 +367,9 @@ export const MobileProgressSheet = ({ onClose }: { onClose: () => void }) => {
           />
           <SheetStat
             icon="◷"
-            label="Workday"
+            label="Awake"
             value={minutesOfDayToHHMM(p.workdayStartMin)}
-            unit={`– ${minutesOfDayToHHMM(p.workdayEndMin)}`}
+            unit={`– ${formatBedtime(p.workdayEndMin)}`}
           />
         </div>
       </div>

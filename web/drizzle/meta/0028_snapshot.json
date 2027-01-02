@@ -1,5 +1,5 @@
 {
-  "id": "3bee4b59-599c-4b03-bca8-a7d1001ee01c",
+  "id": "a3e81919-71d4-4c41-a3cb-d577a19daf4f",
   "prevId": "83ff8289-97ff-4abd-911f-7d984ec26afd",
   "version": "7",
   "dialect": "postgresql",
@@ -76,74 +76,6 @@
         }
       },
       "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.goals": {
-      "name": "goals",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "archived_at": {
-          "name": "archived_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "goals_user_id_idx": {
-          "name": "goals_user_id_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
@@ -640,19 +572,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "goal_id": {
-          "name": "goal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "upkeep": {
-          "name": "upkeep",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "timer_started_at": {
           "name": "timer_started_at",
           "type": "timestamp with time zone",
@@ -753,30 +672,12 @@
           ],
           "onDelete": "restrict",
           "onUpdate": "no action"
-        },
-        "tasks_goal_id_goals_id_fk": {
-          "name": "tasks_goal_id_goals_id_fk",
-          "tableFrom": "tasks",
-          "tableTo": "goals",
-          "columnsFrom": [
-            "goal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "tasks_one_link_check": {
-          "name": "tasks_one_link_check",
-          "value": "NOT (\"tasks\".\"upkeep\" AND \"tasks\".\"goal_id\" IS NOT NULL)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.user_settings": {
@@ -809,6 +710,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": 14
+        },
+        "available_min_by_weekday": {
+          "name": "available_min_by_weekday",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "updated_at": {
           "name": "updated_at",

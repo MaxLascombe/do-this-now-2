@@ -2,7 +2,7 @@ import { useUndo } from '@dtn/shared/undo'
 import { Accelerometer } from 'expo-sensors'
 import * as Haptics from 'expo-haptics'
 import { useEffect, useRef } from 'react'
-import { Alert } from 'react-native'
+import { Alert, AppState } from 'react-native'
 
 import { useToast } from './ToastProvider'
 
@@ -18,6 +18,8 @@ const SPIKE_G = 2.3
 const DOUBLE_SPIKE_MS = 600
 const COOLDOWN_MS = 1500
 const SAMPLE_MS = 80
+// Picking the phone up to open the app is motion too, not a shake.
+const RESUME_SETTLE_MS = 1000
 
 export function UndoAffordances() {
   const undoStack = useUndo()
@@ -34,7 +36,13 @@ export function UndoAffordances() {
 
   useEffect(() => {
     Accelerometer.setUpdateInterval(SAMPLE_MS)
+    // The sensor can report mid-transition, when an alert has no active window.
+    const appSub = AppState.addEventListener('change', (state) => {
+      lastSpike.current = 0
+      if (state === 'active') coolUntil.current = Date.now() + RESUME_SETTLE_MS
+    })
     const sub = Accelerometer.addListener(({ x, y, z }) => {
+      if (AppState.currentState !== 'active') return
       const now = Date.now()
       if (dialogOpen.current || now < coolUntil.current) return
       const magnitude = Math.sqrt(x * x + y * y + z * z)
@@ -66,7 +74,10 @@ export function UndoAffordances() {
         },
       ])
     })
-    return () => sub.remove()
+    return () => {
+      appSub.remove()
+      sub.remove()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [undoStack])
 

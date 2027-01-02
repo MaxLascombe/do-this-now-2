@@ -251,6 +251,9 @@ export const userSettings = pgTable('user_settings', {
   workdayStartMin: integer('workday_start_min').notNull().default(510),
   workdayEndMin: integer('workday_end_min').notNull().default(1440),
   horizonDays: integer('horizon_days').notNull().default(14),
+  // Time Available per weekday in minutes, indexed by getDay() (0 = Sunday).
+  // Null = every day is its whole waking day (the plain even split).
+  availableMinByWeekday: jsonb('available_min_by_weekday').$type<number[]>(),
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .notNull()
     .defaultNow(),
