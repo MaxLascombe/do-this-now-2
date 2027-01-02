@@ -33,6 +33,7 @@ const ALL_NAV: ReadonlyArray<NavItem> = [
   { id: 'new', label: 'New', to: '/new-task', kbd: '+' },
   { id: 'history', label: 'History', to: '/history', kbd: 'h' },
   { id: 'stats', label: 'Stats', to: '/stats', kbd: 'a' },
+  { id: 'goals', label: 'Goals', to: '/goals', kbd: 'g' },
 ] as const
 
 const Kbd = ({ children }: { children: string }) => (

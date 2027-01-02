@@ -30,6 +30,7 @@ export const SHORTCUTS = {
   newTask: { key: '+', display: '+', label: 'New task' },
   history: { key: 'h', display: 'h', label: 'History' },
   stats: { key: 'a', display: 'a', label: 'Stats' },
+  goals: { key: 'g', display: 'g', label: 'Goals' },
 
   // Focus View — act on the Selected Task.
   done: { key: 'd', display: 'd', label: 'Done' },
@@ -102,7 +103,10 @@ export const HELP_GROUPS: ReadonlyArray<{
   title: string
   items: ReadonlyArray<Shortcut>
 }> = [
-  { title: 'Navigate', items: [S.now, S.tasks, S.newTask, S.history, S.stats] },
+  {
+    title: 'Navigate',
+    items: [S.now, S.tasks, S.newTask, S.history, S.stats, S.goals],
+  },
   {
     title: 'Now — a task is selected',
     // Timer lists both keys: Space is primary, p the fallback for when a
@@ -149,6 +153,7 @@ export const HELP_GROUPS: ReadonlyArray<{
   },
   { title: 'History', items: [S.prevDay, S.nextDay, S.home] },
   { title: 'Stats', items: [S.home] },
+  { title: 'Goals', items: [S.home] },
   {
     title: 'Due date picker',
     items: [S.dueDay, S.dueWeek, S.dueSave, S.dueTab, S.dueClose],

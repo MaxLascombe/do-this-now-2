@@ -145,7 +145,9 @@ export const MobileTabBar = () => {
     >
       <div className="grid grid-cols-5 px-2 pt-2 pb-2">
         {tabs.map((t) => {
-          const isActive = t.id === active
+          // Goals has no tab of its own here; it opens from Stats.
+          const isActive =
+            t.id === active || (t.id === 'stats' && active === 'goals')
           if (t.primary) {
             return (
               <Link

@@ -1,4 +1,5 @@
 import {
+  goalsKey,
   progressTodayKey,
   selectionKey,
   taskKeys,
@@ -19,6 +20,7 @@ export function LiveSync() {
       void qc.invalidateQueries({ queryKey: taskKeys.all })
       void qc.invalidateQueries({ queryKey: progressTodayKey })
       void qc.invalidateQueries({ queryKey: selectionKey })
+      void qc.invalidateQueries({ queryKey: goalsKey })
     }
     return () => es.close()
   }, [qc])

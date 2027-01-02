@@ -13,6 +13,7 @@ describe('activeNavFromPath', () => {
     expect(activeNavFromPath('/new-task')).toBe('new')
     expect(activeNavFromPath('/history')).toBe('history')
     expect(activeNavFromPath('/stats')).toBe('stats')
+    expect(activeNavFromPath('/goals')).toBe('goals')
   })
 
   it('falls back to home for an unknown path', () => {

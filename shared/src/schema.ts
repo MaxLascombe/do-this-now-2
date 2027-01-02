@@ -71,6 +71,25 @@ export type {
   TimeframeType,
 } from './types'
 
+// Goals (CONTEXT.md): a short list of what the user's time is for. Retired by
+// archiving, so time already linked to one keeps its name.
+export const goals = pgTable(
+  'goals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: text('user_id').notNull(),
+    name: text('name').notNull(),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index('goals_user_id_idx').on(t.userId)],
+)
+
 export const tasks = pgTable(
   'tasks',
   {
@@ -130,6 +149,10 @@ export const tasks = pgTable(
     // land after it, completing ends the series like a one-off. Null =
     // repeats forever. Cleared on save for non-repeating tasks.
     repeatUntil: text('repeat_until'),
+    // The Goal the task serves; null = none of them.
+    goalId: uuid('goal_id').references(() => goals.id, {
+      onDelete: 'set null',
+    }),
     // Per-task timer. Null `timerStartedAt` ⇒ paused. The visible elapsed
     // value is `timerAccumulatedSeconds + (now - timerStartedAt)` while
     // running, otherwise just `timerAccumulatedSeconds`.

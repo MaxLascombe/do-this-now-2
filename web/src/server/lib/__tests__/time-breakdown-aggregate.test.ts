@@ -17,20 +17,22 @@ const row = (id: string | null, title: string, over = {}): BreakdownRow => ({
   title,
   emoji: '📝',
   repeat: 'Daily',
+  goalId: null,
   timeFrame: 10,
   actualSeconds: 600,
   completedAt: NOW,
   ...over,
 })
-const live = (id: string, title: string) => ({
+const live = (id: string, title: string, goalId: string | null = null) => ({
   id,
   title,
   emoji: '🌟',
   repeat: 'Weekly' as const,
+  goalId,
 })
 const run = (input: Partial<BreakdownInput>, limit = 50) =>
   aggregateTimeBreakdown(
-    { rows: [], liveTasks: [], snoozes: [], ...input },
+    { rows: [], liveTasks: [], snoozes: [], goals: [], ...input },
     period,
     limit,
   )
@@ -178,5 +180,99 @@ describe('aggregateTimeBreakdown', () => {
     const result = run({})
     expect(result.tasks).toEqual([])
     expect(result.totals.trackedMinutes).toBe(0)
+  })
+})
+
+describe('time per goal', () => {
+  const goal = (id: string, archived = false) => ({
+    id,
+    name: `Goal ${id}`,
+    archived,
+  })
+  const minutes = (result: ReturnType<typeof run>) =>
+    Object.fromEntries(
+      result.goals.map((g) => [g.goal ?? 'none', g.trackedMinutes]),
+    )
+
+  it('uses the current link for time from before the task was linked', () => {
+    const result = run({
+      rows: [
+        row('a', 'A'),
+        row('a', 'A', { completedAt: BEFORE, actualSeconds: 300 }),
+        row('b', 'B', { actualSeconds: 1200 }),
+        row('c', 'C', { actualSeconds: 1800 }),
+      ],
+      liveTasks: [live('a', 'A', 'g1'), live('b', 'B'), live('c', 'C')],
+      goals: [goal('g1'), goal('g2'), goal('old', true)],
+    })
+    // An active goal with no time still shows; an unused archived one doesn't.
+    expect(minutes(result)).toEqual({
+      g1: 10,
+      none: 50,
+      g2: 0,
+    })
+    expect(result.goals.find((g) => g.goal === 'g1')).toMatchObject({
+      goalName: 'Goal g1',
+      completions: 1,
+      sharePercent: 16.7,
+      previousTrackedMinutes: 5,
+      changeMinutes: 5,
+    })
+    expect(result.tasks.map((t) => t.goal)).toEqual([null, null, 'g1'])
+  })
+
+  it('ignores the old link of a live task that was unlinked since', () => {
+    const result = run({
+      rows: [row('a', 'A', { goalId: 'g1' })],
+      liveTasks: [live('a', 'A')],
+      goals: [goal('g1')],
+    })
+    expect(minutes(result)).toMatchObject({ g1: 0, none: 10 })
+  })
+
+  it('uses the saved link of a task that is gone, for all its rows', () => {
+    const result = run({
+      rows: [row('a', 'A'), row('a', 'A', { goalId: 'old' })],
+      goals: [goal('old', true)],
+    })
+    expect(minutes(result)).toMatchObject({ old: 20, none: 0 })
+    expect(result.tasks[0]).toMatchObject({
+      taskId: null,
+      finishedTaskId: 'a',
+      goal: 'old',
+      goalName: 'Goal old',
+    })
+    expect(result.goals.find((g) => g.goal === 'old')?.archived).toBe(true)
+  })
+
+  it('a task that had no goal when it was last done counts toward none', () => {
+    const result = run({
+      rows: [row('a', 'A', { goalId: 'g1' }), row('a', 'A')],
+      goals: [goal('g1')],
+    })
+    expect(minutes(result)).toEqual({ g1: 0, none: 20 })
+  })
+
+  it('gives a gone task the link of a live one with its title', () => {
+    const result = run({
+      rows: [row('a', 'Plan week')],
+      liveTasks: [live('b', 'plan  week', 'g1')],
+      goals: [goal('g1')],
+    })
+    expect(minutes(result)).toMatchObject({ g1: 10 })
+  })
+
+  it('keeps two live tasks with one title on their own goals', () => {
+    const result = run({
+      rows: [row('a', 'Read'), row('b', 'Read', { actualSeconds: 1200 })],
+      liveTasks: [live('a', 'Read', 'g1'), live('b', 'Read', 'g2')],
+      goals: [goal('g1'), goal('g2')],
+    })
+    expect(minutes(result)).toMatchObject({ g1: 10, g2: 20 })
+  })
+
+  it('counts a link to a goal that no longer exists as no goal', () => {
+    const result = run({ rows: [row('a', 'A', { goalId: 'ghost' })] })
+    expect(minutes(result)).toEqual({ none: 10 })
   })
 })

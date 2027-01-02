@@ -42,6 +42,7 @@ import { completesWhenStopped, currentTimerSeconds } from "./timer-utils";
 import { HOUR_MS } from "./time";
 import { planClock, planIsNoop } from "./clock";
 import type { ClockPlan } from "./clock";
+import type { Goal, GoalUpdate } from "./goals";
 import { taskToInput } from "./task-input";
 import { undoRef, useUndo } from "./undo";
 import type { TaskInput } from "./task-input";
@@ -58,6 +59,9 @@ export const selectionKey = ["selection"] as const;
 export const historyKey = (date: string) => ["history", date] as const;
 export const progressTodayKey = ["progresstoday"] as const;
 export const progressRecapKey = ["progressrecap"] as const;
+export const goalsKey = ["goals"] as const;
+// Under goalsKey, so whatever refreshes the goals refreshes their time.
+export const goalTimeKey = ["goals", "time"] as const;
 export const settingsKey = ["settings"] as const;
 export const statsKey = ["stats"] as const;
 export const snoozeBaselineKey = ["stats", "snoozeBaseline"] as const;
@@ -593,6 +597,7 @@ function makeOptimisticTask(input: TaskInput, userId: string): Task {
     timeframeType: input.timeframeType ?? "fluid",
     rolling: input.rolling ?? false,
     repeatExceptions: input.repeatExceptions ?? [],
+    goalId: input.goalId ?? null,
     timerStartedAt: null,
     timerAccumulatedSeconds: 0,
     measurementCount: 0,
@@ -648,7 +653,12 @@ async function optimisticUpdate(
   const existing = prevOne ?? findTaskInCaches(qc, id);
   if (!existing) return { prevTop, prevList, prevOne: { id, value: prevOne } };
 
-  const next: Task = { ...existing, ...input, updatedAt: new Date() };
+  const next: Task = {
+    ...existing,
+    ...input,
+    goalId: input.goalId === undefined ? existing.goalId : input.goalId,
+    updatedAt: new Date(),
+  };
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -935,6 +945,77 @@ export function useUpdateSettings() {
       // The Daily Target and pacing both derive from settings.
       void qc.invalidateQueries({ queryKey: progressTodayKey });
     },
+  });
+}
+
+// Every goal, archived ones included: a task can still be linked to one.
+export function useGoals() {
+  const api = useApi();
+  return useQuery({ queryKey: goalsKey, queryFn: () => api.goals.list() });
+}
+
+export function useGoalTime() {
+  const api = useApi();
+  return useQuery({
+    queryKey: goalTimeKey,
+    queryFn: () => api.goals.time(),
+    // Like the stats: every completion or new link changes it.
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
+}
+
+async function patchGoals(
+  qc: QueryClient,
+  patch: (goals: Goal[]) => Goal[],
+): Promise<{ prev: Goal[] | undefined }> {
+  await qc.cancelQueries({ queryKey: goalsKey });
+  const prev = qc.getQueryData<Goal[]>(goalsKey);
+  if (prev) qc.setQueryData<Goal[]>(goalsKey, patch(prev));
+  return { prev };
+}
+
+export function useCreateGoal() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api.goals.create(name),
+    onSuccess: (goal) =>
+      qc.setQueryData<Goal[]>(goalsKey, (gs) => gs && [...gs, goal]),
+    onSettled: () => qc.invalidateQueries({ queryKey: goalsKey }),
+  });
+}
+
+// Rename, archive or restore.
+export function useUpdateGoal() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const undo = useUndo();
+  return useMutation({
+    mutationFn: ({ id, ...patch }: GoalUpdate & { id: string }) =>
+      api.goals.update(id, patch),
+    onMutate: ({ id, ...patch }) =>
+      patchGoals(qc, (gs) =>
+        gs.map((g) => (g.id === id ? { ...g, ...patch } : g)),
+      ),
+    onError: (_e, _vars, ctx) => {
+      if (ctx?.prev) qc.setQueryData(goalsKey, ctx.prev);
+    },
+    onSuccess: (_g, { id, name }, ctx) => {
+      const was = ctx?.prev?.find((g) => g.id === id);
+      if (!was) return;
+      undo.push({
+        label: `${name !== undefined ? "Renamed" : was.archived ? "Restored" : "Archived"} '${was.name}'`,
+        run: async () => {
+          await api.goals.update(id, {
+            name: was.name,
+            archived: was.archived,
+          });
+          void qc.invalidateQueries({ queryKey: goalsKey });
+        },
+      });
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: goalsKey }),
   });
 }
 

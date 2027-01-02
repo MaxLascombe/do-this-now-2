@@ -8,6 +8,7 @@ import {
   repeatUntilBeforeDue,
 } from '@dtn/shared/task-input'
 import { showsInTopTasks, sortTasks } from '@dtn/shared/task-sorting'
+import { assertGoal } from './goals'
 import { getUserSettings } from './settings'
 import { ceilTaskTime } from '@dtn/shared/timer-utils'
 import { db } from '../../db'
@@ -134,6 +135,7 @@ export async function createTask(
     if (input.timekeeperId) {
       await assertKeeperEligible(userId, input.timekeeperId, tx)
     }
+    if (input.goalId) await assertGoal(tx, userId, input.goalId)
     const [row] = await tx
       .insert(tasks)
       .values({ ...input, userId })
@@ -206,6 +208,8 @@ export async function updateTask(
       }
       await assertKeeperEligible(userId, input.timekeeperId, tx)
     }
+    // An absent goalId leaves the stored one: a client that predates goals.
+    if (input.goalId) await assertGoal(tx, userId, input.goalId)
     // If this task is itself a keeper (has children), block transitions
     // that would invalidate the keeper rules: can't go fluid, can't go
     // zero-time. Force the user to detach children first.

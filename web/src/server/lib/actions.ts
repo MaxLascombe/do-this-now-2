@@ -6,6 +6,7 @@ import { snoozeTaskTransition } from '@dtn/shared/task-transitions'
 import { HOUR_MS } from '@dtn/shared/time'
 import { db } from '../../db'
 import { syncLockScreenSoon } from './lockscreen'
+import { goalExists } from './goals'
 import {
   TaskNotFoundError,
   completeTaskTx,
@@ -176,9 +177,15 @@ export async function uncompleteTask(
       subtasks: snap.subtasks ?? [],
       updatedAt: now,
     }
+    // The goal only matters when the row is gone: a surviving repeating task
+    // keeps its current one, which may be newer than the snapshot.
+    const goalId =
+      snap.goalId && (await goalExists(tx, userId, snap.goalId))
+        ? snap.goalId
+        : null
     await tx
       .insert(tasks)
-      .values(values)
+      .values({ ...values, goalId })
       .onConflictDoUpdate({ target: tasks.id, set: values })
     // A repeating-fixed completion may have written N sibling rows in one
     // batch (same instant, same snapshot) — undo removes the whole batch.

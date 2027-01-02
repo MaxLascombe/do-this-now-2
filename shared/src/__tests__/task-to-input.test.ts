@@ -21,6 +21,7 @@ const INPUT_KEYS = [
   'rolling',
   'repeatExceptions',
   'repeatUntil',
+  'goalId',
   'subtasks',
 ]
 

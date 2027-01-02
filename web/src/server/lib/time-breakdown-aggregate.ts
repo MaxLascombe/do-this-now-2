@@ -1,5 +1,6 @@
 import { historyRowTime, historySpentMinutes } from '@dtn/shared/history-time'
 import { normalizeTitle } from './normalize-title'
+import type { Goal } from '@dtn/shared/goals'
 import type { RepeatOption } from '@dtn/shared/types'
 
 // Pure half of getTimeBreakdown, free of the database so it can be unit-tested.
@@ -23,6 +24,8 @@ export type BreakdownRow = {
   timeFrame: number | null
   actualSeconds: number | null
   completedAt: Date
+  // The goal in the snapshot, used once the task is gone.
+  goalId: string | null
 }
 
 export type BreakdownInput = {
@@ -33,15 +36,34 @@ export type BreakdownInput = {
     title: string
     emoji: string
     repeat: RepeatOption
+    goalId: string | null
   }>
+  // Archived ones included.
+  goals: ReadonlyArray<Goal>
   // Snooze counts in [start, end); null taskId = the task no longer exists.
   snoozes: ReadonlyArray<{ taskId: string | null; count: number }>
+}
+
+export type GoalBreakdown = {
+  // Null, with no name, for tasks with no goal.
+  goal: string | null
+  goalName: string | null
+  archived: boolean
+  completions: number
+  trackedMinutes: number
+  sharePercent: number
+  previousTrackedMinutes: number
+  changeMinutes: number
 }
 
 export type TaskBreakdown = {
   title: string
   emoji: string
   taskId: string | null
+  // When the task no longer exists, the id it had, so it can still be linked.
+  finishedTaskId: string | null
+  goal: string | null
+  goalName: string | null
   repeat: RepeatOption | null
   completions: number
   trackedMinutes: number
@@ -81,6 +103,8 @@ export type TimeBreakdown = {
     trackedMinutesNotInRange: number
   }
   omittedByLimit: { tasks: number; trackedMinutes: number }
+  // Every active goal (even at zero), and the tasks with no goal.
+  goals: Array<GoalBreakdown>
   tasks: Array<TaskBreakdown>
 }
 
@@ -110,7 +134,7 @@ const percent = (part: number, whole: number) =>
   whole > 0 ? round1((part / whole) * 100) : 0
 
 export function aggregateTimeBreakdown(
-  { rows, liveTasks, snoozes }: BreakdownInput,
+  { rows, liveTasks, snoozes, goals }: BreakdownInput,
   { start }: BreakdownPeriod,
   limit: number,
 ): TimeBreakdown {
@@ -182,6 +206,46 @@ export function aggregateTimeBreakdown(
     if (group && !group.live) group.live = live
   }
 
+  const goalById = new Map(goals.map((g) => [g.id, g]))
+  const knownGoal = (id: string | null | undefined) =>
+    id && goalById.has(id) ? id : null
+  const goalFor = (g: Group) => knownGoal((g.live ?? g.last)?.goalId)
+
+  // A row counts toward its own live task's goal, so two live tasks that
+  // share a title keep their own goals. Runs after the groups are complete.
+  const byGoal = new Map<string | null, { current: Tally; previous: Tally }>()
+  const goalTally = (key: string | null) => {
+    let tally = byGoal.get(key)
+    if (!tally) {
+      tally = { current: newTally(), previous: newTally() }
+      byGoal.set(key, tally)
+    }
+    return tally
+  }
+  for (const goal of goals) if (!goal.archived) goalTally(goal.id)
+  goalTally(null)
+  for (const row of rows) {
+    const own = liveById.get(idOf(row) ?? '')
+    const tally = goalTally(
+      own ? knownGoal(own.goalId) : goalFor(groupFor(keyOf(row))),
+    )
+    addRow(row.completedAt >= start ? tally.current : tally.previous, row)
+  }
+  const goalRows = [...byGoal]
+    .sort(([, a], [, b]) => b.current.tracked - a.current.tracked)
+    .map(
+      ([key, t]): GoalBreakdown => ({
+        goal: key,
+        goalName: goalById.get(key ?? '')?.name ?? null,
+        archived: goalById.get(key ?? '')?.archived ?? false,
+        completions: t.current.completions,
+        trackedMinutes: round1(t.current.tracked),
+        sharePercent: percent(t.current.tracked, current.tracked),
+        previousTrackedMinutes: round1(t.previous.tracked),
+        changeMinutes: round1(t.current.tracked - t.previous.tracked),
+      }),
+    )
+
   const isInRange = (g: Group) => g.current.completions > 0 || g.snoozes > 0
   const all = [...groups.values()]
   const inRange = all
@@ -198,10 +262,14 @@ export function aggregateTimeBreakdown(
   const tasks = inRange.slice(0, limit).map((g): TaskBreakdown => {
     cumulative += g.current.tracked
     const change = g.current.tracked - g.previous.tracked
+    const goal = goalFor(g)
     return {
       title: g.live?.title ?? g.last?.title ?? '',
       emoji: g.live?.emoji ?? g.last?.emoji ?? '📝',
       taskId: g.live?.id ?? null,
+      finishedTaskId: !g.live && g.last ? idOf(g.last) : null,
+      goal,
+      goalName: goalById.get(goal ?? '')?.name ?? null,
       repeat: g.live?.repeat ?? g.last?.repeat ?? null,
       completions: g.current.completions,
       trackedMinutes: round1(g.current.tracked),
@@ -247,6 +315,7 @@ export function aggregateTimeBreakdown(
         inRange.slice(limit).reduce((sum, g) => sum + g.current.tracked, 0),
       ),
     },
+    goals: goalRows,
     tasks,
   }
 }

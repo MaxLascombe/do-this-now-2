@@ -7,7 +7,7 @@ import {
   robustChartMax,
 } from '@dtn/shared/heatmap'
 import { useStats } from '@dtn/shared/queries'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useLayoutEffect, useRef, useState } from 'react'
 
 import { KeyHints } from '../components/KeyHints'
@@ -41,6 +41,7 @@ function Stats() {
     bind(S.tasks, () => navigate({ to: '/tasks' })),
     bind(S.newTask, () => navigate({ to: '/new-task' })),
     bind(S.history, () => navigate({ to: '/history' })),
+    bind(S.goals, () => navigate({ to: '/goals' })),
   ]
   useKeyAction(keyActions)
 
@@ -93,6 +94,14 @@ function Stats() {
 
       <div className="flex-1 px-5 pb-28 md:px-10 md:pb-24">
         <div className="mx-auto flex max-w-5xl flex-col gap-6">
+          {/* Phones only: the top bar links to Goals on larger screens. */}
+          <Link
+            to="/goals"
+            className="flex items-center justify-between rounded-2xl border border-zinc-800 bg-zinc-900/30 px-5 py-4 font-mono text-sm text-zinc-50 md:hidden"
+          >
+            Goals
+            <span className="text-xs text-zinc-500">time per goal ›</span>
+          </Link>
           <VanityCounters data={data} />
           <StreakSummary data={data} />
           <Heatmap data={data} />

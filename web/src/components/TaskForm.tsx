@@ -24,6 +24,7 @@ import { ZodError } from 'zod'
 
 import useKeyAction, { type KeyAction } from '../hooks/useKeyAction'
 import { useConfirm } from './ConfirmProvider'
+import { GoalPicker } from './GoalPicker'
 import RepeatExceptionsField from './RepeatExceptionsField'
 import type {
   RepeatOption,
@@ -92,6 +93,7 @@ const TaskForm = ({
   rolling: initialRolling,
   repeatExceptions: initialRepeatExceptions,
   repeatUntil: initialRepeatUntil,
+  goalId: initialGoalId,
   subtasks: initialSubtasks,
   submitForm,
   isSaving = false,
@@ -171,6 +173,9 @@ const TaskForm = ({
   const [repeatUntil, setRepeatUntil] = useState<string | null>(
     initialRepeatUntil ?? NEW_TASK_DEFAULTS.repeatUntil,
   )
+  // Left undefined on a task cached before goals existed, so that saving it
+  // untouched keeps the stored goal.
+  const [goalId, setGoalId] = useState<TaskInput['goalId']>(initialGoalId)
   const chooseRepeat = (r: RepeatOption) => {
     setRepeat(r)
     if (r === 'No Repeat') setRepeatUntil(null)
@@ -290,6 +295,7 @@ const TaskForm = ({
       rolling,
       repeatExceptions: sanitizeRepeatExceptions(repeatExceptions),
       repeatUntil: repeat === 'No Repeat' ? null : repeatUntil,
+      goalId,
       // A blank step nobody typed into (the empty row "Add subtask" or
       // Break it down leaves) isn't a step.
       subtasks: subtasks.filter((s) => s.done || s.title.trim() !== ''),
@@ -319,6 +325,11 @@ const TaskForm = ({
       key: 'a',
       description: 'Stats',
       action: () => navigate({ to: '/stats' }),
+    },
+    {
+      key: 'g',
+      description: 'Goals',
+      action: () => navigate({ to: '/goals' }),
     },
   ]
   // Don't bind `c → /new-task` in edit mode — pressing it on /new-task would
@@ -393,6 +404,7 @@ const TaskForm = ({
       rolling,
       repeatExceptions,
       repeatUntil,
+      goalId: goalId ?? null,
       subtasks: subtasks.map(({ _key, ...s }) => s),
       hasSubtasks,
       keeperFilter,
@@ -436,6 +448,10 @@ const TaskForm = ({
               </div>
             )}
           </Field>
+
+          <GoalPicker goalId={goalId} onChange={setGoalId}>
+            {(chips) => <Field label="Goal">{chips}</Field>}
+          </GoalPicker>
 
           <Field
             label="Emoji"

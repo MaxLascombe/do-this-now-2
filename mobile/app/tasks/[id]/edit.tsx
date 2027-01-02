@@ -130,6 +130,7 @@ export default function EditTask() {
           rolling: seed.rolling ?? false,
           repeatExceptions: seed.repeatExceptions ?? [],
           repeatUntil: seed.repeatUntil ?? null,
+          goalId: seed.goalId,
           subtasks: seed.subtasks,
         }}
         taskId={id}

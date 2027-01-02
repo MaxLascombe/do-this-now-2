@@ -2,6 +2,7 @@ import { count, eq } from 'drizzle-orm'
 
 import {
   dailyProgress,
+  goals,
   history,
   livePushTokens,
   lockScreenDevices,
@@ -16,6 +17,7 @@ type Tx = Parameters<Parameters<typeof Db.transaction>[0]>[0]
 
 // Every table keyed by a Clerk user id; a test keeps this in step with the schema.
 export const USER_TABLES = {
+  goals,
   tasks,
   history,
   taskEvents,

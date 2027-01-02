@@ -115,6 +115,9 @@ export const taskInputSchema = z
     // wipe a stored value on edit — create treats absent as null, update
     // keeps the stored one. Forced null for non-repeating tasks.
     repeatUntil: ymdSchema.nullable().optional(),
+    // What the task is for (CONTEXT.md, Goal). Null = no goal. Absent = keep
+    // the stored one (none on create), for clients that predate goals.
+    goalId: z.string().uuid().nullable().optional(),
     subtasks: z.array(subTaskSchema),
   })
   .superRefine((data, ctx) => {
@@ -273,6 +276,9 @@ export function taskToInput(task: Task): TaskInput {
     rolling: task.rolling ?? false,
     repeatExceptions: task.repeatExceptions ?? [],
     repeatUntil: task.repeatUntil ?? null,
+    // Left undefined on a row cached before goals existed, so saving it
+    // keeps the stored link instead of clearing it.
+    goalId: task.goalId,
     subtasks: task.subtasks,
   }
 }
@@ -426,6 +432,7 @@ const MERGE_GROUPS: ReadonlyArray<MergeGroup> = [
         : sameDue(a.repeatUntil, b.repeatUntil)),
   },
   { keys: ['timeFrame', 'timekeeperId', 'timeframeType'] },
+  { keys: ['goalId'] },
   // Merged as a set below when both sides changed them; listed here so
   // sameTaskInput sees them.
   { keys: ['repeatExceptions'] },

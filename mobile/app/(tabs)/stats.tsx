@@ -8,9 +8,9 @@ import {
 } from '@dtn/shared/heatmap'
 import { useStats } from '@dtn/shared/queries'
 import type { StatsResult } from '@dtn/shared/types'
-import { Stack } from 'expo-router'
+import { Stack, useRouter } from 'expo-router'
 import { useState } from 'react'
-import { RefreshControl, ScrollView, Text, View } from 'react-native'
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native'
 
 import { ErrorState } from '../../components/ErrorState'
 import { Skeleton } from '../../components/Skeleton'
@@ -24,6 +24,7 @@ const OVERDUE = '#fb7185'
 export default function Stats() {
   const { data, isPending, isError, refetch } = useStats()
   const { refreshing, onRefresh } = usePullRefresh(refetch)
+  const router = useRouter()
 
   return (
     <View style={{ flex: 1, backgroundColor: '#0a0a0a' }}>
@@ -79,6 +80,41 @@ export default function Stats() {
               />
             }
           >
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push('/goals')}
+              style={({ pressed }) => ({
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: '#27272a',
+                backgroundColor: 'rgba(24,24,27,0.3)',
+                paddingHorizontal: 20,
+                paddingVertical: 16,
+                opacity: pressed ? 0.6 : 1,
+              })}
+            >
+              <Text
+                style={{
+                  fontFamily: 'JetBrainsMono_400Regular',
+                  fontSize: 15,
+                  color: '#fafafa',
+                }}
+              >
+                Goals
+              </Text>
+              <Text
+                style={{
+                  fontFamily: 'JetBrainsMono_400Regular',
+                  fontSize: 13,
+                  color: '#71717a',
+                }}
+              >
+                time per goal ›
+              </Text>
+            </Pressable>
             <VanityCounters data={data} />
             <StreakSummary data={data} />
             <Heatmap data={data} />

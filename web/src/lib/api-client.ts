@@ -2,6 +2,7 @@ import { ApiError } from '@dtn/shared/api-client'
 import { getTzOffsetMin } from '@dtn/shared/time'
 
 import * as actionFns from '../server/actions'
+import * as goalFns from '../server/goals'
 import * as progressFns from '../server/progress'
 import * as selectionFns from '../server/selection'
 import * as settingsFns from '../server/settings'
@@ -104,6 +105,13 @@ export const webApiClient: ApiClient = {
       progressFns.getProgressRecap({
         data: { tzOffsetMin: getTzOffsetMin() },
       }),
+  },
+  goals: {
+    list: () => goalFns.listGoals(),
+    create: (name) => goalFns.createGoal({ data: { name } }),
+    update: (id, patch) => goalFns.updateGoal({ data: { id, patch } }),
+    time: () =>
+      goalFns.getGoalTime({ data: { tzOffsetMin: getTzOffsetMin() } }),
   },
   settings: {
     get: () => settingsFns.getSettings(),

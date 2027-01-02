@@ -322,6 +322,7 @@ function TasksList() {
     bind(S.newTask, () => navigate({ to: '/new-task' })),
     bind(S.history, () => navigate({ to: '/history' })),
     bind(S.stats, () => navigate({ to: '/stats' })),
+    bind(S.goals, () => navigate({ to: '/goals' })),
     bind(S.sort, cycleSort),
     bind(S.edit, editAction),
     bind(S.select, selectAction),

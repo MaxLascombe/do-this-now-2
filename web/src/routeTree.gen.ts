@@ -10,12 +10,14 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as GoalsRouteImport } from './routes/goals'
 import { Route as HistoryRouteImport } from './routes/history'
 import { Route as NewTaskRouteImport } from './routes/new-task'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as StatsRouteImport } from './routes/stats'
 import { Route as DotwellKnownOauthAuthorizationServerRouteImport } from './routes/[.]well-known/oauth-authorization-server'
 import { Route as ApiEventsRouteImport } from './routes/api/events'
+import { Route as ApiGoalsRouteImport } from './routes/api/goals'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as ApiSelectionRouteImport } from './routes/api/selection'
 import { Route as ApiSettingsRouteImport } from './routes/api/settings'
@@ -25,6 +27,8 @@ import { Route as ApiTasksRouteImport } from './routes/api/tasks'
 import { Route as TasksIndexRouteImport } from './routes/tasks.index'
 import { Route as TasksIdRouteImport } from './routes/tasks.$id'
 import { Route as ApiAdminBackfillEmojisRouteImport } from './routes/api/admin/backfill-emojis'
+import { Route as ApiGoalsIdRouteImport } from './routes/api/goals.$id'
+import { Route as ApiGoalsTimeRouteImport } from './routes/api/goals.time'
 import { Route as ApiHistoryDateRouteImport } from './routes/api/history.$date'
 import { Route as ApiLockscreenDeviceRouteImport } from './routes/api/lockscreen.device'
 import { Route as ApiLockscreenDoneRouteImport } from './routes/api/lockscreen.done'
@@ -50,6 +54,11 @@ import { Route as ApiTasksIdUnsnoozeRouteImport } from './routes/api/tasks.$id.u
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GoalsRoute = GoalsRouteImport.update({
+  id: '/goals',
+  path: '/goals',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HistoryRoute = HistoryRouteImport.update({
@@ -81,6 +90,11 @@ const DotwellKnownOauthAuthorizationServerRoute =
 const ApiEventsRoute = ApiEventsRouteImport.update({
   id: '/api/events',
   path: '/api/events',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiGoalsRoute = ApiGoalsRouteImport.update({
+  id: '/api/goals',
+  path: '/api/goals',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMcpRoute = ApiMcpRouteImport.update({
@@ -127,6 +141,16 @@ const ApiAdminBackfillEmojisRoute = ApiAdminBackfillEmojisRouteImport.update({
   id: '/api/admin/backfill-emojis',
   path: '/api/admin/backfill-emojis',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ApiGoalsIdRoute = ApiGoalsIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => ApiGoalsRoute,
+} as any)
+const ApiGoalsTimeRoute = ApiGoalsTimeRouteImport.update({
+  id: '/time',
+  path: '/time',
+  getParentRoute: () => ApiGoalsRoute,
 } as any)
 const ApiHistoryDateRoute = ApiHistoryDateRouteImport.update({
   id: '/api/history/$date',
@@ -237,12 +261,14 @@ const ApiTasksIdUnsnoozeRoute = ApiTasksIdUnsnoozeRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/goals': typeof GoalsRoute
   '/history': typeof HistoryRoute
   '/new-task': typeof NewTaskRoute
   '/settings': typeof SettingsRoute
   '/stats': typeof StatsRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/api/events': typeof ApiEventsRoute
+  '/api/goals': typeof ApiGoalsRouteWithChildren
   '/api/mcp': typeof ApiMcpRoute
   '/api/selection': typeof ApiSelectionRouteWithChildren
   '/api/settings': typeof ApiSettingsRoute
@@ -252,6 +278,8 @@ export interface FileRoutesByFullPath {
   '/tasks/$id': typeof TasksIdRouteWithChildren
   '/tasks/': typeof TasksIndexRoute
   '/api/admin/backfill-emojis': typeof ApiAdminBackfillEmojisRoute
+  '/api/goals/$id': typeof ApiGoalsIdRoute
+  '/api/goals/time': typeof ApiGoalsTimeRoute
   '/api/history/$date': typeof ApiHistoryDateRoute
   '/api/lockscreen/device': typeof ApiLockscreenDeviceRoute
   '/api/lockscreen/done': typeof ApiLockscreenDoneRoute
@@ -276,12 +304,14 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/goals': typeof GoalsRoute
   '/history': typeof HistoryRoute
   '/new-task': typeof NewTaskRoute
   '/settings': typeof SettingsRoute
   '/stats': typeof StatsRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/api/events': typeof ApiEventsRoute
+  '/api/goals': typeof ApiGoalsRouteWithChildren
   '/api/mcp': typeof ApiMcpRoute
   '/api/selection': typeof ApiSelectionRouteWithChildren
   '/api/settings': typeof ApiSettingsRoute
@@ -290,6 +320,8 @@ export interface FileRoutesByTo {
   '/api/tasks': typeof ApiTasksRouteWithChildren
   '/tasks': typeof TasksIndexRoute
   '/api/admin/backfill-emojis': typeof ApiAdminBackfillEmojisRoute
+  '/api/goals/$id': typeof ApiGoalsIdRoute
+  '/api/goals/time': typeof ApiGoalsTimeRoute
   '/api/history/$date': typeof ApiHistoryDateRoute
   '/api/lockscreen/device': typeof ApiLockscreenDeviceRoute
   '/api/lockscreen/done': typeof ApiLockscreenDoneRoute
@@ -315,12 +347,14 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/goals': typeof GoalsRoute
   '/history': typeof HistoryRoute
   '/new-task': typeof NewTaskRoute
   '/settings': typeof SettingsRoute
   '/stats': typeof StatsRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/api/events': typeof ApiEventsRoute
+  '/api/goals': typeof ApiGoalsRouteWithChildren
   '/api/mcp': typeof ApiMcpRoute
   '/api/selection': typeof ApiSelectionRouteWithChildren
   '/api/settings': typeof ApiSettingsRoute
@@ -330,6 +364,8 @@ export interface FileRoutesById {
   '/tasks/$id': typeof TasksIdRouteWithChildren
   '/tasks/': typeof TasksIndexRoute
   '/api/admin/backfill-emojis': typeof ApiAdminBackfillEmojisRoute
+  '/api/goals/$id': typeof ApiGoalsIdRoute
+  '/api/goals/time': typeof ApiGoalsTimeRoute
   '/api/history/$date': typeof ApiHistoryDateRoute
   '/api/lockscreen/device': typeof ApiLockscreenDeviceRoute
   '/api/lockscreen/done': typeof ApiLockscreenDoneRoute
@@ -356,12 +392,14 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/goals'
     | '/history'
     | '/new-task'
     | '/settings'
     | '/stats'
     | '/.well-known/oauth-authorization-server'
     | '/api/events'
+    | '/api/goals'
     | '/api/mcp'
     | '/api/selection'
     | '/api/settings'
@@ -371,6 +409,8 @@ export interface FileRouteTypes {
     | '/tasks/$id'
     | '/tasks/'
     | '/api/admin/backfill-emojis'
+    | '/api/goals/$id'
+    | '/api/goals/time'
     | '/api/history/$date'
     | '/api/lockscreen/device'
     | '/api/lockscreen/done'
@@ -395,12 +435,14 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/goals'
     | '/history'
     | '/new-task'
     | '/settings'
     | '/stats'
     | '/.well-known/oauth-authorization-server'
     | '/api/events'
+    | '/api/goals'
     | '/api/mcp'
     | '/api/selection'
     | '/api/settings'
@@ -409,6 +451,8 @@ export interface FileRouteTypes {
     | '/api/tasks'
     | '/tasks'
     | '/api/admin/backfill-emojis'
+    | '/api/goals/$id'
+    | '/api/goals/time'
     | '/api/history/$date'
     | '/api/lockscreen/device'
     | '/api/lockscreen/done'
@@ -433,12 +477,14 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/goals'
     | '/history'
     | '/new-task'
     | '/settings'
     | '/stats'
     | '/.well-known/oauth-authorization-server'
     | '/api/events'
+    | '/api/goals'
     | '/api/mcp'
     | '/api/selection'
     | '/api/settings'
@@ -448,6 +494,8 @@ export interface FileRouteTypes {
     | '/tasks/$id'
     | '/tasks/'
     | '/api/admin/backfill-emojis'
+    | '/api/goals/$id'
+    | '/api/goals/time'
     | '/api/history/$date'
     | '/api/lockscreen/device'
     | '/api/lockscreen/done'
@@ -473,12 +521,14 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  GoalsRoute: typeof GoalsRoute
   HistoryRoute: typeof HistoryRoute
   NewTaskRoute: typeof NewTaskRoute
   SettingsRoute: typeof SettingsRoute
   StatsRoute: typeof StatsRoute
   DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRoute
   ApiEventsRoute: typeof ApiEventsRoute
+  ApiGoalsRoute: typeof ApiGoalsRouteWithChildren
   ApiMcpRoute: typeof ApiMcpRoute
   ApiSelectionRoute: typeof ApiSelectionRouteWithChildren
   ApiSettingsRoute: typeof ApiSettingsRoute
@@ -507,6 +557,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/goals': {
+      id: '/goals'
+      path: '/goals'
+      fullPath: '/goals'
+      preLoaderRoute: typeof GoalsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/history': {
@@ -549,6 +606,13 @@ declare module '@tanstack/react-router' {
       path: '/api/events'
       fullPath: '/api/events'
       preLoaderRoute: typeof ApiEventsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/goals': {
+      id: '/api/goals'
+      path: '/api/goals'
+      fullPath: '/api/goals'
+      preLoaderRoute: typeof ApiGoalsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/mcp': {
@@ -613,6 +677,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/admin/backfill-emojis'
       preLoaderRoute: typeof ApiAdminBackfillEmojisRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/api/goals/$id': {
+      id: '/api/goals/$id'
+      path: '/$id'
+      fullPath: '/api/goals/$id'
+      preLoaderRoute: typeof ApiGoalsIdRouteImport
+      parentRoute: typeof ApiGoalsRoute
+    }
+    '/api/goals/time': {
+      id: '/api/goals/time'
+      path: '/time'
+      fullPath: '/api/goals/time'
+      preLoaderRoute: typeof ApiGoalsTimeRouteImport
+      parentRoute: typeof ApiGoalsRoute
     }
     '/api/history/$date': {
       id: '/api/history/$date'
@@ -764,6 +842,20 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface ApiGoalsRouteChildren {
+  ApiGoalsIdRoute: typeof ApiGoalsIdRoute
+  ApiGoalsTimeRoute: typeof ApiGoalsTimeRoute
+}
+
+const ApiGoalsRouteChildren: ApiGoalsRouteChildren = {
+  ApiGoalsIdRoute: ApiGoalsIdRoute,
+  ApiGoalsTimeRoute: ApiGoalsTimeRoute,
+}
+
+const ApiGoalsRouteWithChildren = ApiGoalsRoute._addFileChildren(
+  ApiGoalsRouteChildren,
+)
+
 interface ApiSelectionRouteChildren {
   ApiSelectionBetweenRoute: typeof ApiSelectionBetweenRoute
   ApiSelectionClockRoute: typeof ApiSelectionClockRoute
@@ -827,6 +919,7 @@ const TasksIdRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  GoalsRoute: GoalsRoute,
   HistoryRoute: HistoryRoute,
   NewTaskRoute: NewTaskRoute,
   SettingsRoute: SettingsRoute,
@@ -834,6 +927,7 @@ const rootRouteChildren: RootRouteChildren = {
   DotwellKnownOauthAuthorizationServerRoute:
     DotwellKnownOauthAuthorizationServerRoute,
   ApiEventsRoute: ApiEventsRoute,
+  ApiGoalsRoute: ApiGoalsRouteWithChildren,
   ApiMcpRoute: ApiMcpRoute,
   ApiSelectionRoute: ApiSelectionRouteWithChildren,
   ApiSettingsRoute: ApiSettingsRoute,

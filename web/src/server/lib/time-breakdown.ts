@@ -1,8 +1,12 @@
 import { and, asc, eq, gte, lt, sql } from 'drizzle-orm'
 
+import { GOAL_TIME_DAYS } from '@dtn/shared/goals'
+import { DAY_MS } from '@dtn/shared/time'
 import { history, taskEvents, tasks } from '@dtn/shared/schema'
+import { listGoals } from './goals'
 import { db } from '../../db'
 import { aggregateTimeBreakdown } from './time-breakdown-aggregate'
+import type { GoalTime } from '@dtn/shared/goals'
 import type { RepeatOption } from '@dtn/shared/types'
 import type { BreakdownPeriod, TimeBreakdown } from './time-breakdown-aggregate'
 
@@ -14,7 +18,7 @@ export async function getTimeBreakdown(
   limit: number,
 ): Promise<TimeBreakdown> {
   const snapshot = history.taskSnapshot
-  const [rows, liveTasks, snoozes] = await Promise.all([
+  const [rows, liveTasks, snoozes, goals] = await Promise.all([
     db
       .select({
         taskId: history.taskId,
@@ -25,6 +29,7 @@ export async function getTimeBreakdown(
         timeFrame: sql<
           number | null
         >`(${snapshot}->>'timeFrame')::double precision`,
+        goalId: sql<string | null>`${snapshot}->>'goalId'`,
         actualSeconds: history.actualSeconds,
         completedAt: history.completedAt,
       })
@@ -43,6 +48,7 @@ export async function getTimeBreakdown(
         title: tasks.title,
         emoji: tasks.emoji,
         repeat: tasks.repeat,
+        goalId: tasks.goalId,
       })
       .from(tasks)
       .where(eq(tasks.userId, userId)),
@@ -61,6 +67,34 @@ export async function getTimeBreakdown(
         ),
       )
       .groupBy(taskEvents.taskId),
+    listGoals(userId),
   ])
-  return aggregateTimeBreakdown({ rows, liveTasks, snoozes }, period, limit)
+  return aggregateTimeBreakdown(
+    { rows, liveTasks, snoozes, goals },
+    period,
+    limit,
+  )
+}
+
+// The Goals page: the breakdown's own goal figures, so the page and the
+// weekly review can't disagree.
+export async function getGoalTime(
+  userId: string,
+  tzOffsetMin: number,
+  now: Date = new Date(),
+): Promise<Array<GoalTime>> {
+  const local = now.getTime() - tzOffsetMin * 60_000
+  const todayStart = Math.floor(local / DAY_MS) * DAY_MS + tzOffsetMin * 60_000
+  const start = new Date(todayStart - (GOAL_TIME_DAYS - 1) * DAY_MS)
+  const end = new Date(todayStart + DAY_MS)
+  const { goals } = await getTimeBreakdown(
+    userId,
+    { previousStart: start, start, end },
+    0,
+  )
+  return goals.map(({ goal, trackedMinutes, sharePercent }) => ({
+    goal,
+    trackedMinutes,
+    sharePercent,
+  }))
 }
