@@ -31,7 +31,7 @@ Tools that depend on "today" take an optional `timeZone` (an IANA name such as `
 
 ### Goals
 
-A task's `goal` is one value, in every tool that reads or writes it: a goal id, `"upkeep"` (necessary, but not work on any goal), or `"unclassified"` (nobody has decided yet). `create_task` and `update_task` take it, and `list_tasks` can return only the unclassified tasks (`unclassifiedOnly`).
+A task's `goal` is a goal id, or `null` when the task doesn't pertain to any goal. `create_task` and `update_task` take it, and `list_tasks` can return only the tasks without one (`withoutGoalOnly`).
 
 Claude proposes, you approve: the tool descriptions tell Claude to show its proposed link for each task and save only the ones you agree to. Goals themselves are yours to name. They can be archived but not deleted, so past time keeps its name.
 
@@ -43,7 +43,7 @@ Takes optional `startDate` and `endDate` (inclusive), `limit` (default 50 tasks)
 
 - **Tasks** are sorted by tracked minutes. Each has its share of all tracked time, a running cumulative share, and a trend against the same number of days just before the range. `totals` covers every task, and `omittedByLimit` says what the limit left out.
 - **Grouping**: a renamed task stays one row under its latest title. Tasks with the same title (ignoring case and extra spaces) are one row, so a deleted and recreated task is counted together.
-- **Goals**: `goals` has minutes, share and change per goal, plus `upkeep` and `unclassified`. Active goals are listed even at zero. Time counts toward each task's current goal, including completions from before it was linked, so linking a task today makes its whole history useful. A task that no longer exists takes the goal of a current task with the same title if there is one, else the goal it had when it was last done or was given since. `goalTimeRule` says this in the result.
+- **Goals**: `goals` has minutes, share and change per goal, plus one row with `goal: null` for tasks with no goal. Active goals are listed even at zero. Time counts toward each task's current goal, including completions from before it was linked, so linking a task today makes its whole history useful. A task that no longer exists takes the goal of a current task with the same title if there is one, else the goal it had when it was last done or was given since. `goalTimeRule` says this in the result.
 - **Time that may be off**: `nearZeroCompletions` counts completions with under 30 seconds tracked. `estimatedCompletions` counts those from before time tracking began (mid-May 2026), which use the planned time.
 - **Snoozes** include snoozes of a single subtask, because the log doesn't tell the two apart, and snoozes that were undone. Logging began on 12 May 2026. Snoozes of tasks that no longer exist, including completed one-offs, are only counted in `totals.unattributedSnoozes`; those tasks show `snoozes: null`.
 - `notes` spells out whichever of these limits apply to the range.

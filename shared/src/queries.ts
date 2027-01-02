@@ -42,7 +42,6 @@ import { completesWhenStopped, currentTimerSeconds } from "./timer-utils";
 import { HOUR_MS } from "./time";
 import { planClock, planIsNoop } from "./clock";
 import type { ClockPlan } from "./clock";
-import { linkOf, resolveLink, UNCLASSIFIED } from "./goals";
 import type { Goal, GoalUpdate } from "./goals";
 import { taskToInput } from "./task-input";
 import { undoRef, useUndo } from "./undo";
@@ -598,7 +597,7 @@ function makeOptimisticTask(input: TaskInput, userId: string): Task {
     timeframeType: input.timeframeType ?? "fluid",
     rolling: input.rolling ?? false,
     repeatExceptions: input.repeatExceptions ?? [],
-    ...resolveLink(input, UNCLASSIFIED),
+    goalId: input.goalId ?? null,
     timerStartedAt: null,
     timerAccumulatedSeconds: 0,
     measurementCount: 0,
@@ -657,7 +656,7 @@ async function optimisticUpdate(
   const next: Task = {
     ...existing,
     ...input,
-    ...resolveLink(input, linkOf(existing)),
+    goalId: input.goalId === undefined ? existing.goalId : input.goalId,
     updatedAt: new Date(),
   };
 

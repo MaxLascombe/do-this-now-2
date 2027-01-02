@@ -218,7 +218,6 @@ describe('get_time_breakdown', () => {
       repeat: 'Daily' as const,
       timeFrame: 30,
       goalId: null,
-      upkeep: false,
     }
     deps.getTimeBreakdown.mockImplementation(async (_u, period, limit) =>
       aggregateTimeBreakdown(
@@ -537,38 +536,37 @@ describe('time zone helpers', () => {
 describe('goals', () => {
   const GOAL = '44444444-4444-4444-8444-444444444444'
 
-  it('reads a link as a goal id, upkeep or unclassified, and filters on it', async () => {
+  it('reads a goal as its id or null, and filters on it', async () => {
     const { call } = setup([
       makeTask({ id: ID, goalId: GOAL }),
-      makeTask({ id: MISSING, upkeep: true }),
+      makeTask({ id: MISSING, goalId: null }),
       makeTask({ id: '55555555-5555-4555-8555-555555555555' }),
     ])
     const all = await call('list_tasks')
     expect(all.data.tasks.map((t: { goal: string }) => t.goal)).toEqual([
       GOAL,
-      'upkeep',
-      'unclassified',
+      null,
+      null,
     ])
-    const open = await call('list_tasks', { unclassifiedOnly: true })
-    expect(open.data.total).toBe(1)
+    const open = await call('list_tasks', { withoutGoalOnly: true })
+    expect(open.data.total).toBe(2)
   })
 
   it('update_task changes the link only when asked', async () => {
     const { deps, call } = setup([makeTask({ id: ID, goalId: GOAL })])
     await call('update_task', { id: ID, title: 'Renamed' })
     expect(deps.updateTask.mock.calls[0][2]).toMatchObject({ goalId: GOAL })
-    const { data } = await call('update_task', { id: ID, goal: 'upkeep' })
+    const { data } = await call('update_task', { id: ID, goal: null })
     expect(deps.updateTask.mock.calls[1][2]).toMatchObject({
       goalId: null,
-      upkeep: true,
     })
-    expect(data.goal).toBe('upkeep')
+    expect(data.goal).toBeNull()
   })
 
-  it('create_task starts unclassified unless given a goal', async () => {
+  it('create_task starts with no goal unless given a goal', async () => {
     const { call } = setup()
     const args = { title: 'Read', emoji: '📖', timeFrameMinutes: 10 }
-    expect((await call('create_task', args)).data.goal).toBe('unclassified')
+    expect((await call('create_task', args)).data.goal).toBeNull()
     expect((await call('create_task', { ...args, goal: GOAL })).data.goal).toBe(
       GOAL,
     )
@@ -576,7 +574,7 @@ describe('goals', () => {
 
   it('set_task_goals applies many links and reports unknown ids', async () => {
     const { deps, call } = setup()
-    deps.setTaskLinks.mockResolvedValue({
+    deps.setTaskGoals.mockResolvedValue({
       live: [ID],
       finished: [],
       notFound: [MISSING],
@@ -584,12 +582,12 @@ describe('goals', () => {
     const { data } = await call('set_task_goals', {
       links: [
         { taskId: ID, goal: GOAL },
-        { taskId: MISSING, goal: 'unclassified' },
+        { taskId: MISSING, goal: null },
       ],
     })
-    expect(deps.setTaskLinks).toHaveBeenCalledWith('user_mcp', [
-      { taskId: ID, goalId: GOAL, upkeep: false },
-      { taskId: MISSING, goalId: null, upkeep: false },
+    expect(deps.setTaskGoals).toHaveBeenCalledWith('user_mcp', [
+      { taskId: ID, goalId: GOAL },
+      { taskId: MISSING, goalId: null },
     ])
     expect(data).toEqual({
       saved: 1,

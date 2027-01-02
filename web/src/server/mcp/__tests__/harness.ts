@@ -161,7 +161,7 @@ export function fakeDeps(tasks: Array<Task> = [makeTask()]) {
       archived: false,
       ...patch,
     })),
-    setTaskLinks: vi.fn(async (_u: string, links) => ({
+    setTaskGoals: vi.fn(async (_u: string, links) => ({
       live: links.map((l: { taskId: string }) => l.taskId),
       finished: [] as Array<string>,
       notFound: [] as Array<string>,

@@ -1,5 +1,5 @@
 {
-  "id": "0c68bf06-f8cb-4c30-b2fc-d3511df6b185",
+  "id": "87c76cee-20d4-49b0-8e21-2f6a9be097f4",
   "prevId": "a3e81919-71d4-4c41-a3cb-d577a19daf4f",
   "version": "7",
   "dialect": "postgresql",
@@ -646,13 +646,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "upkeep": {
-          "name": "upkeep",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "timer_started_at": {
           "name": "timer_started_at",
           "type": "timestamp with time zone",
@@ -771,12 +764,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "tasks_one_link_check": {
-          "name": "tasks_one_link_check",
-          "value": "NOT (\"tasks\".\"upkeep\" AND \"tasks\".\"goal_id\" IS NOT NULL)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.user_settings": {

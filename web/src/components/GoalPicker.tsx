@@ -1,51 +1,43 @@
-import {
-  UNCLASSIFIED,
-  isClassified,
-  pickableGoals,
-  toggleLink,
-} from '@dtn/shared/goals'
+import { pickableGoals } from '@dtn/shared/goals'
 import { useGoals } from '@dtn/shared/queries'
 import type { ReactNode } from 'react'
-import type { TaskLink } from '@dtn/shared/goals'
 
-// What the task is for: one Goal, or Upkeep, or nothing. Never required. A
-// render prop because "not classified" shows in the field's label row.
+// Picks the Goal the task serves. None picked means it serves none, so there's
+// no chip for that; a second tap clears. Without goals there's nothing to pick,
+// and the whole field (the render prop) stays out of the form.
 export const GoalPicker = ({
-  link,
+  goalId,
   onChange,
   children,
 }: {
-  link: TaskLink
-  onChange: (link: TaskLink) => void
-  children: (chips: ReactNode, trailing: string | undefined) => ReactNode
+  goalId: string | null | undefined
+  onChange: (goalId: string | null) => void
+  children: (chips: ReactNode) => ReactNode
 }) => {
   const { data: goals = [] } = useGoals()
-  const chip = (key: string, label: string, pick: TaskLink) => {
-    const active = link.goalId === pick.goalId && link.upkeep === pick.upkeep
-    return (
-      <button
-        key={key}
-        type="button"
-        aria-pressed={active}
-        onClick={() => onChange(toggleLink(link, pick))}
-        className={
-          'max-w-full truncate rounded-full border px-3 py-1.5 text-sm transition-colors ' +
-          (active
-            ? 'border-zinc-100 bg-zinc-100 text-zinc-900'
-            : 'border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:border-zinc-600 hover:text-zinc-100')
-        }
-      >
-        {label}
-      </button>
-    )
-  }
+  const choices = pickableGoals(goals, goalId)
+  if (choices.length === 0) return null
   return children(
     <div className="flex flex-wrap gap-1.5 font-mono">
-      {pickableGoals(goals, link).map((g) =>
-        chip(g.id, g.name, { goalId: g.id, upkeep: false }),
-      )}
-      {chip('upkeep', 'Upkeep', { ...UNCLASSIFIED, upkeep: true })}
+      {choices.map((g) => {
+        const active = g.id === goalId
+        return (
+          <button
+            key={g.id}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(active ? null : g.id)}
+            className={
+              'max-w-full truncate rounded-full border px-3 py-1.5 text-sm transition-colors ' +
+              (active
+                ? 'border-zinc-100 bg-zinc-100 text-zinc-900'
+                : 'border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:border-zinc-600 hover:text-zinc-100')
+            }
+          >
+            {g.name}
+          </button>
+        )
+      })}
     </div>,
-    isClassified(link) ? undefined : 'not classified',
   )
 }

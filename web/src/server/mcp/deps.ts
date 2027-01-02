@@ -10,7 +10,7 @@ import {
   GoalNotFoundError,
   createGoal,
   listGoals,
-  setTaskLinks,
+  setTaskGoals,
   updateGoal,
 } from '../lib/goals'
 import { getProgressToday } from '../lib/progress'
@@ -51,7 +51,7 @@ export const serverDeps: McpDeps = {
   listGoals,
   createGoal,
   updateGoal,
-  setTaskLinks,
+  setTaskGoals,
   isNotFound: (e) => e instanceof TaskNotFoundError,
   isGoalError: (e) =>
     e instanceof GoalNotFoundError || e instanceof GoalNameTakenError,

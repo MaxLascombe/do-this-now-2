@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
 import { goals, history, tasks } from '@dtn/shared/schema'
 import { db } from '../../db'
 import { normalizeTitle } from './normalize-title'
-import type { Goal, GoalUpdate, TaskLink } from '@dtn/shared/goals'
+import type { Goal, GoalUpdate } from '@dtn/shared/goals'
 import type { Conn } from './timer-core'
 
 // REST routes map these to 404 and 409.
@@ -101,7 +101,7 @@ export async function updateGoal(
   return toGoal(row)
 }
 
-export type TaskLinkInput = TaskLink & { taskId: string }
+export type TaskGoal = { taskId: string; goalId: string | null }
 
 // Apply many links at once, all or nothing. Ids that match no task come back
 // in notFound; the rest are saved.
@@ -109,9 +109,9 @@ export type TaskLinkInput = TaskLink & { taskId: string }
 // A finished task has no row left, so its link goes into the snapshots of its
 // history. Like the time breakdown, that covers every gone task with the same
 // last title, so a one-off recreated each month is linked once.
-export async function setTaskLinks(
+export async function setTaskGoals(
   userId: string,
-  links: ReadonlyArray<TaskLinkInput>,
+  links: ReadonlyArray<TaskGoal>,
 ): Promise<{
   live: Array<string>
   finished: Array<string>
@@ -123,11 +123,11 @@ export async function setTaskLinks(
 
     const now = new Date()
     const live: Array<string> = []
-    const gone: Array<TaskLinkInput> = []
+    const gone: Array<TaskGoal> = []
     for (const link of links) {
       const updated = await tx
         .update(tasks)
-        .set({ goalId: link.goalId, upkeep: link.upkeep, updatedAt: now })
+        .set({ goalId: link.goalId, updatedAt: now })
         .where(and(eq(tasks.userId, userId), eq(tasks.id, link.taskId)))
         .returning({ id: tasks.id })
       if (updated.length > 0) live.push(link.taskId)
@@ -153,7 +153,7 @@ export async function setTaskLinks(
 
     const finished: Array<string> = []
     const notFound: Array<string> = []
-    for (const { taskId, goalId, upkeep } of gone) {
+    for (const { taskId, goalId } of gone) {
       const title = lastTitle.get(taskId)
       if (title === undefined) {
         notFound.push(taskId)
@@ -164,7 +164,7 @@ export async function setTaskLinks(
       await tx
         .update(history)
         .set({
-          taskSnapshot: sql`${history.taskSnapshot} || ${JSON.stringify({ goalId, upkeep })}::jsonb`,
+          taskSnapshot: sql`${history.taskSnapshot} || ${JSON.stringify({ goalId })}::jsonb`,
         })
         .where(and(eq(history.userId, userId), inArray(history.id, ids)))
       finished.push(taskId)

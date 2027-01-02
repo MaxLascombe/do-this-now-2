@@ -22,7 +22,6 @@ const INPUT_KEYS = [
   'repeatExceptions',
   'repeatUntil',
   'goalId',
-  'upkeep',
   'subtasks',
 ]
 

@@ -101,16 +101,8 @@ A task whose current occurrence has been snoozed far more often than the user us
 _Avoid_: blocked, procrastinated, overdue (a Stuck task need not be overdue)
 
 **Goal**:
-One of the few things the user wants their time to go toward, named by the user. It exists to answer "is my time going where I want?" in the weekly review, and never changes how tasks rank. A task links to at most one Goal. The link belongs to the task, so a repeating task keeps it across occurrences, and past time follows the task's current link. A Goal is never deleted, only archived: it leaves the choices, while its tasks stay linked and its past time keeps its name. Claude proposes links and the user approves them; sorting tasks by hand is possible but never required. Goals are named, renamed and archived on the Goals page, which shows each one's time over the last 90 days.
+One of the few things the user wants their time to go toward, named by the user. It exists to answer "is my time going where I want?" in the weekly review, and never changes how tasks rank. A task links to at most one Goal; with none, it doesn't pertain to any of them, and there is no separate state for "not decided yet". The link belongs to the task, so a repeating task keeps it across occurrences, and past time follows the task's current link. A Goal is never deleted, only archived: it leaves the choices, while its tasks stay linked and its past time keeps its name. Claude proposes links and the user approves them; sorting tasks by hand is possible but never required. Goals are named, renamed and archived on the Goals page, which shows each one's time over the last 90 days.
 _Avoid_: tag, label, category, project, target (that's the Daily Target)
-
-**Upkeep**:
-What a task is when it's necessary but serves no Goal (chores, admin). A deliberate choice, so it is not the same as Unclassified.
-_Avoid_: maintenance, other, no goal, chore
-
-**Unclassified**:
-A task nobody has linked to a Goal or marked as Upkeep yet. It says nothing about the task's worth; its time is reported on its own so the review can tell "not goal work" from "not decided".
-_Avoid_: none, other, untagged, upkeep
 
 **Subtask**:
 A step within a task. Seen and worked through in the Focus View — the Tasks list shows only a done/total count, never the subtasks themselves. There is no freeform notes field on a task; subtasks are the only sub-detail. Snoozing a subtask puts off that one step, not the task: it never adds to the task's snooze count (the "Zz N" chip and "typical snoozes before done"), which counts only snoozes of the whole task. When the last actionable step is done or snoozed while the rest are snoozed, the task itself is snoozed away and leaves the Focus View, flowing to the next Top Task as a whole-task Snooze or Done would — but it still adds nothing to the snooze count, since the user never put off the task itself.

@@ -18,7 +18,7 @@ import {
   GoalNotFoundError,
   createGoal,
   listGoals,
-  setTaskLinks,
+  setTaskGoals,
   updateGoal,
 } from '../goals'
 import { createTask, deleteTask, getTask, updateTask } from '../tasks'
@@ -65,9 +65,9 @@ const make = (over: Partial<Parameters<typeof createTask>[1]> = {}) =>
     ...over,
   })
 
-const link = async (id: string) => {
+const goalOf = async (id: string) => {
   const t = await getTask(TEST_USER, id)
-  return t && { goalId: t.goalId, upkeep: t.upkeep }
+  return t && t.goalId
 }
 
 const breakdown = () =>
@@ -109,11 +109,11 @@ describe.skipIf(!process.env.DATABASE_URL)('goals (integration)', () => {
   it('an edit from a client without goals keeps the link', async () => {
     const goal = await createGoal(TEST_USER, 'Goal A')
     const task = await make({ goalId: goal.id })
-    const { goalId, upkeep, ...old } = taskToInput(task)
+    const { goalId, ...old } = taskToInput(task)
     await updateTask(TEST_USER, task.id, { ...old, title: 'Renamed' })
-    expect(await link(task.id)).toEqual({ goalId: goal.id, upkeep: false })
-    await updateTask(TEST_USER, task.id, { ...old, upkeep: true })
-    expect(await link(task.id)).toEqual({ goalId: null, upkeep: true })
+    expect(await goalOf(task.id)).toBe(goal.id)
+    await updateTask(TEST_USER, task.id, { ...old, goalId: null })
+    expect(await goalOf(task.id)).toBe(null)
   })
 
   it("refuses another user's goal, but keeps an archived one", async () => {
@@ -123,7 +123,7 @@ describe.skipIf(!process.env.DATABASE_URL)('goals (integration)', () => {
     const task = await make({ goalId: mine.id })
     await updateGoal(TEST_USER, mine.id, { archived: true })
     await updateTask(TEST_USER, task.id, taskToInput(task))
-    expect(await link(task.id)).toEqual({ goalId: mine.id, upkeep: false })
+    expect(await goalOf(task.id)).toBe(mine.id)
   })
 
   it('a repeating task keeps its goal when done, and undo keeps a newer one', async () => {
@@ -131,12 +131,10 @@ describe.skipIf(!process.env.DATABASE_URL)('goals (integration)', () => {
     const b = await createGoal(TEST_USER, 'Goal B')
     const task = await make({ goalId: a.id })
     const { historyId } = await completeTask(TEST_USER, task.id, 0)
-    expect(await link(task.id)).toEqual({ goalId: a.id, upkeep: false })
-    await setTaskLinks(TEST_USER, [
-      { taskId: task.id, goalId: b.id, upkeep: false },
-    ])
+    expect(await goalOf(task.id)).toBe(a.id)
+    await setTaskGoals(TEST_USER, [{ taskId: task.id, goalId: b.id }])
     await uncompleteTask(TEST_USER, historyId!, 0)
-    expect(await link(task.id)).toEqual({ goalId: b.id, upkeep: false })
+    expect(await goalOf(task.id)).toBe(b.id)
   })
 
   it('undo of a finished one-off brings its goal back', async () => {
@@ -145,52 +143,49 @@ describe.skipIf(!process.env.DATABASE_URL)('goals (integration)', () => {
     const { historyId } = await completeTask(TEST_USER, task.id, 0)
     expect(await getTask(TEST_USER, task.id)).toBeNull()
     const restored = await uncompleteTask(TEST_USER, historyId!, 0)
-    expect(restored).toMatchObject({ goalId: a.id, upkeep: false })
+    expect(restored).toMatchObject({ goalId: a.id })
   })
 
   it('links live and finished tasks in one call, same titles together', async () => {
     const a = await createGoal(TEST_USER, 'Goal A')
-    const live = await make({ title: 'Live' })
+    const live = await make({ title: 'Live', goalId: a.id })
     const done: Array<string> = []
     for (const title of ['Errand', 'errand ', 'Other']) {
       const t = await make({ title, repeat: 'No Repeat' })
       await completeTask(TEST_USER, t.id, 0)
       done.push(t.id)
     }
-    const result = await setTaskLinks(TEST_USER, [
-      { taskId: live.id, goalId: null, upkeep: true },
-      { taskId: done[1], goalId: a.id, upkeep: false },
-      { taskId: MISSING, goalId: a.id, upkeep: false },
+    const result = await setTaskGoals(TEST_USER, [
+      { taskId: live.id, goalId: null },
+      { taskId: done[1], goalId: a.id },
+      { taskId: MISSING, goalId: a.id },
     ])
     expect(result).toEqual({
       live: [live.id],
       finished: [done[1]],
       notFound: [MISSING],
     })
-    expect(await link(live.id)).toEqual({ goalId: null, upkeep: true })
+    expect(await goalOf(live.id)).toBe(null)
 
     const { goals: byGoal, tasks: rows } = await breakdown()
     expect(byGoal.map((g) => [g.goal, g.completions]).sort()).toEqual(
       [
         [a.id, 2],
-        ['upkeep', 0],
-        ['unclassified', 1],
+        [null, 1],
       ].sort(),
     )
-    expect(rows.find((r) => r.finishedTaskId === done[2])?.goal).toBe(
-      'unclassified',
-    )
+    expect(rows.find((r) => r.finishedTaskId === done[2])?.goal).toBe(null)
   })
 
   it('saves nothing when one goal is unknown', async () => {
     const task = await make()
     await expect(
-      setTaskLinks(TEST_USER, [
-        { taskId: task.id, goalId: null, upkeep: true },
-        { taskId: task.id, goalId: MISSING, upkeep: false },
+      setTaskGoals(TEST_USER, [
+        { taskId: task.id, goalId: null },
+        { taskId: task.id, goalId: MISSING },
       ]),
     ).rejects.toThrow('Goal not found')
-    expect(await link(task.id)).toEqual({ goalId: null, upkeep: false })
+    expect(await goalOf(task.id)).toBe(null)
   })
 
   it('a deleted task keeps the goal of its past time', async () => {

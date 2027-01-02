@@ -76,6 +76,7 @@ function setup(ui: ReactNode, goals: Array<Goal>) {
 const button = (name: string) => screen.getByRole('button', { name })
 
 describe('the goal picker in the task form', () => {
+  const ID = '11111111-1111-4111-8111-111111111111'
   const open = (props: Partial<TaskInput>) => {
     const submitForm = vi.fn<(input: TaskInput) => void>()
     setup(
@@ -91,7 +92,7 @@ describe('the goal picker in the task form', () => {
         submitForm={submitForm}
         {...props}
       />,
-      [goal('A'), goal('B', { archived: true })],
+      [goal(ID, { name: 'Goal A' }), goal('B', { archived: true })],
     )
     return () => {
       fireEvent.click(screen.getByRole('button', { name: /save/i }))
@@ -99,27 +100,24 @@ describe('the goal picker in the task form', () => {
     }
   }
 
-  it('saves one link, the last one picked', async () => {
-    const save = open({ goalId: null, upkeep: false })
+  it('saves the goal picked, and offers no archived one', async () => {
+    const save = open({ goalId: null })
     fireEvent.click(await screen.findByRole('button', { name: 'Goal A' }))
-    fireEvent.click(button('Upkeep'))
     expect(screen.queryByRole('button', { name: 'Goal B' })).toBeNull()
-    expect(save()).toMatchObject({ goalId: null, upkeep: true })
+    expect(save().goalId).toBe(ID)
   })
 
-  it('a second tap leaves the task not classified', async () => {
-    const save = open({ goalId: 'A', upkeep: false })
+  it('a second tap leaves the task with no goal', async () => {
+    const save = open({ goalId: ID })
     const chip = await screen.findByRole('button', { name: 'Goal A' })
     expect(chip.getAttribute('aria-pressed')).toBe('true')
     fireEvent.click(chip)
-    screen.getByText('not classified')
-    expect(save()).toMatchObject({ goalId: null, upkeep: false })
+    expect(save().goalId).toBeNull()
   })
 
-  it('sends no link for a task cached before goals existed', () => {
+  it('sends no goal for a task cached before goals existed', () => {
     const saved = open({})()
     expect(saved.goalId).toBeUndefined()
-    expect(saved.upkeep).toBeUndefined()
   })
 })
 

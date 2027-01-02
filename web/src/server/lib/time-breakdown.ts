@@ -30,7 +30,6 @@ export async function getTimeBreakdown(
           number | null
         >`(${snapshot}->>'timeFrame')::double precision`,
         goalId: sql<string | null>`${snapshot}->>'goalId'`,
-        upkeep: sql<boolean>`coalesce((${snapshot}->>'upkeep')::boolean, false)`,
         actualSeconds: history.actualSeconds,
         completedAt: history.completedAt,
       })
@@ -50,7 +49,6 @@ export async function getTimeBreakdown(
         emoji: tasks.emoji,
         repeat: tasks.repeat,
         goalId: tasks.goalId,
-        upkeep: tasks.upkeep,
       })
       .from(tasks)
       .where(eq(tasks.userId, userId)),

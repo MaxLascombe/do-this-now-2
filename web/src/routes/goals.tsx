@@ -205,8 +205,7 @@ function GoalCard({
     <div
       data-testid={`goal-${row.key}`}
       className={
-        'flex flex-col gap-2 rounded-2xl border border-zinc-800 px-4 py-3.5 font-mono ' +
-        (row.key === 'unclassified' ? 'border-dashed' : 'bg-zinc-900/60')
+        'flex flex-col gap-2 rounded-2xl border border-zinc-800 bg-zinc-900/60 px-4 py-3.5 font-mono'
       }
     >
       <div className="flex min-h-7 items-center justify-between gap-3 text-sm">
@@ -237,12 +236,7 @@ function GoalCard({
           className="h-full"
           style={{
             width: `${row.percent}%`,
-            backgroundColor:
-              goal && !goal.archived
-                ? '#34d399'
-                : row.key === 'unclassified'
-                  ? '#52525b'
-                  : '#71717a',
+            backgroundColor: goal && !goal.archived ? '#34d399' : '#71717a',
           }}
         />
       </div>

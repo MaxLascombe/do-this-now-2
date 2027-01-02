@@ -1,6 +1,5 @@
 import { useApi } from '@dtn/shared/api-client'
 import { formatDueDistance } from '@dtn/shared/format'
-import { linkOf } from '@dtn/shared/goals'
 import { dateString, newSafeDate } from '@dtn/shared/helpers'
 import { useAllTasks } from '@dtn/shared/queries'
 import { sanitizeRepeatExceptions } from '@dtn/shared/repeat-exceptions'
@@ -95,7 +94,6 @@ const TaskForm = ({
   repeatExceptions: initialRepeatExceptions,
   repeatUntil: initialRepeatUntil,
   goalId: initialGoalId,
-  upkeep: initialUpkeep,
   subtasks: initialSubtasks,
   submitForm,
   isSaving = false,
@@ -176,11 +174,8 @@ const TaskForm = ({
     initialRepeatUntil ?? NEW_TASK_DEFAULTS.repeatUntil,
   )
   // Left undefined on a task cached before goals existed, so that saving it
-  // untouched keeps the stored link.
-  const [link, setLink] = useState<Pick<TaskInput, 'goalId' | 'upkeep'>>({
-    goalId: initialGoalId,
-    upkeep: initialUpkeep,
-  })
+  // untouched keeps the stored goal.
+  const [goalId, setGoalId] = useState<TaskInput['goalId']>(initialGoalId)
   const chooseRepeat = (r: RepeatOption) => {
     setRepeat(r)
     if (r === 'No Repeat') setRepeatUntil(null)
@@ -300,7 +295,7 @@ const TaskForm = ({
       rolling,
       repeatExceptions: sanitizeRepeatExceptions(repeatExceptions),
       repeatUntil: repeat === 'No Repeat' ? null : repeatUntil,
-      ...link,
+      goalId,
       // A blank step nobody typed into (the empty row "Add subtask" or
       // Break it down leaves) isn't a step.
       subtasks: subtasks.filter((s) => s.done || s.title.trim() !== ''),
@@ -409,7 +404,7 @@ const TaskForm = ({
       rolling,
       repeatExceptions,
       repeatUntil,
-      link: linkOf(link),
+      goalId: goalId ?? null,
       subtasks: subtasks.map(({ _key, ...s }) => s),
       hasSubtasks,
       keeperFilter,
@@ -454,12 +449,8 @@ const TaskForm = ({
             )}
           </Field>
 
-          <GoalPicker link={linkOf(link)} onChange={setLink}>
-            {(chips, trailing) => (
-              <Field label="Goal" trailing={trailing}>
-                {chips}
-              </Field>
-            )}
+          <GoalPicker goalId={goalId} onChange={setGoalId}>
+            {(chips) => <Field label="Goal">{chips}</Field>}
           </GoalPicker>
 
           <Field

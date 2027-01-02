@@ -203,7 +203,6 @@ function GoalCard({
   onArchive: (archived: boolean) => void
 }) {
   const { goal } = row
-  const unclassified = row.key === 'unclassified'
   const figures =
     row.minutes === null
       ? timeFailed
@@ -217,8 +216,7 @@ function GoalCard({
         borderRadius: 16,
         borderWidth: 1,
         borderColor: '#27272a',
-        borderStyle: unclassified ? 'dashed' : 'solid',
-        backgroundColor: unclassified ? 'transparent' : 'rgba(24,24,27,0.6)',
+        backgroundColor: 'rgba(24,24,27,0.6)',
         paddingHorizontal: 16,
         paddingVertical: 14,
       }}
@@ -274,12 +272,7 @@ function GoalCard({
           style={{
             height: '100%',
             width: `${row.percent}%`,
-            backgroundColor:
-              goal && !goal.archived
-                ? '#34d399'
-                : unclassified
-                  ? '#52525b'
-                  : '#71717a',
+            backgroundColor: goal && !goal.archived ? '#34d399' : '#71717a',
           }}
         />
       </View>

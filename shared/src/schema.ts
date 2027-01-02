@@ -2,7 +2,6 @@ import {
   boolean,
   doublePrecision,
   type AnyPgColumn,
-  check,
   index,
   integer,
   jsonb,
@@ -14,7 +13,6 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
-import { sql } from 'drizzle-orm'
 
 export const repeatOptionEnum = pgEnum('repeat_option', [
   'No Repeat',
@@ -151,12 +149,10 @@ export const tasks = pgTable(
     // land after it, completing ends the series like a one-off. Null =
     // repeats forever. Cleared on save for non-repeating tasks.
     repeatUntil: text('repeat_until'),
-    // What the task is for: a Goal, Upkeep, or neither = Unclassified (the
-    // CHECK below rules out both).
+    // The Goal the task serves; null = none of them.
     goalId: uuid('goal_id').references(() => goals.id, {
       onDelete: 'set null',
     }),
-    upkeep: boolean('upkeep').notNull().default(false),
     // Per-task timer. Null `timerStartedAt` ⇒ paused. The visible elapsed
     // value is `timerAccumulatedSeconds + (now - timerStartedAt)` while
     // running, otherwise just `timerAccumulatedSeconds`.
@@ -183,10 +179,6 @@ export const tasks = pgTable(
   (t) => [
     index('tasks_user_id_idx').on(t.userId),
     index('tasks_timekeeper_id_idx').on(t.timekeeperId),
-    check(
-      'tasks_one_link_check',
-      sql`NOT (${t.upkeep} AND ${t.goalId} IS NOT NULL)`,
-    ),
   ],
 )
 
