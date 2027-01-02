@@ -14,7 +14,11 @@ import { ceilTaskTime } from '@dtn/shared/timer-utils'
 import { db } from '../../db'
 import { syncLockScreenSoon } from './lockscreen'
 import { lockSelectedIdTx } from './selection'
-import { clockRunningForTx, currentTimerSeconds, settleClockTx } from './timer'
+import {
+  clockRunningForTx,
+  currentTimerSeconds,
+  settleClockTx,
+} from './timer'
 import type { TaskInput } from '@dtn/shared/task-input'
 import type { Task } from '@dtn/shared/schema'
 import type { Conn } from './timer-core'
