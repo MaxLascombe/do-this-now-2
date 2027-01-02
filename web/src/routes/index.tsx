@@ -424,6 +424,7 @@ function Home() {
   const navActions: Array<KeyAction> = [
     bind(S.tasks, () => navigate({ to: '/tasks' })),
     bind(S.newTask, () => navigate({ to: '/new-task' })),
+    bind(S.day, () => navigate({ to: '/day' })),
     bind(S.history, () => navigate({ to: '/history' })),
     bind(S.stats, () => navigate({ to: '/stats' })),
   ]

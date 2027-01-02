@@ -8,6 +8,7 @@ describe('activeNavFromPath', () => {
   })
 
   it('maps each section prefix to its nav id', () => {
+    expect(activeNavFromPath('/day')).toBe('day')
     expect(activeNavFromPath('/tasks')).toBe('tasks')
     expect(activeNavFromPath('/tasks/abc/edit')).toBe('tasks')
     expect(activeNavFromPath('/new-task')).toBe('new')

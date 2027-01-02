@@ -132,6 +132,7 @@ export const MobileTabBar = () => {
     primary?: boolean
   }> = [
     { id: 'home', label: 'Now', glyph: '◉', to: '/' },
+    { id: 'day', label: 'Day', glyph: '▦', to: '/day' },
     { id: 'tasks', label: 'Tasks', glyph: '☰', to: '/tasks' },
     { id: 'new', label: 'New', glyph: '＋', to: '/new-task', primary: true },
     { id: 'history', label: 'History', glyph: '◷', to: '/history' },
@@ -143,7 +144,7 @@ export const MobileTabBar = () => {
       className="fixed right-0 bottom-0 left-0 z-30 border-t border-zinc-900 bg-[#0a0a0b]/95 font-mono backdrop-blur md:hidden"
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 0.5rem)' }}
     >
-      <div className="grid grid-cols-5 px-2 pt-2 pb-2">
+      <div className="grid grid-cols-6 px-2 pt-2 pb-2">
         {tabs.map((t) => {
           const isActive = t.id === active
           if (t.primary) {

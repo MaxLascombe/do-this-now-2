@@ -38,6 +38,7 @@ function Stats() {
   const keyActions: Array<KeyAction> = [
     bind(S.home, () => navigate({ to: '/' })),
     bind(S.now, () => navigate({ to: '/' })),
+    bind(S.day, () => navigate({ to: '/day' })),
     bind(S.tasks, () => navigate({ to: '/tasks' })),
     bind(S.newTask, () => navigate({ to: '/new-task' })),
     bind(S.history, () => navigate({ to: '/history' })),

@@ -319,6 +319,7 @@ function TasksList() {
     }),
     bind(S.done, completeAction),
     bind(S.now, () => navigate({ to: '/' })),
+    bind(S.day, () => navigate({ to: '/day' })),
     bind(S.newTask, () => navigate({ to: '/new-task' })),
     bind(S.history, () => navigate({ to: '/history' })),
     bind(S.stats, () => navigate({ to: '/stats' })),

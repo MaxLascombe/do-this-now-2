@@ -84,6 +84,10 @@ _Avoid_: hit target, target met, completed day
 The count of consecutive Won Days. It shows yesterday's count until the moment today is won, then ticks up immediately; a lost day resets it to 0 — Lives are the only mercy mechanic.
 _Avoid_: chain, run
 
+**Day Plan**:
+The "Your day" page: a calendar of today from now (or wake-up, if that is still ahead) to bedtime, with the Top Tasks laid end to end in their ranked order. A projection, never a schedule: nothing is stored, and it redraws as tasks and the clock change. Each block is the time left on a task (its plan minus its Timer); a Child takes no time. The green line sits where done minutes plus Lives would reach the Daily Target — always at the end of a block, since only completions count — and is absent when the day is already won or this order doesn't win it by bedtime. Each Top Task appears once; breaks, due-times and Time Available are not modelled. Short blocks are drawn taller than scale so they stay readable, and the hour lines stretch with them.
+_Avoid_: schedule, agenda, time blocking (in UI copy)
+
 **Progress Bar**:
 The bar tracking today's minutes toward the Daily Target. Done minutes fill from the start; banked Lives extend the fill beyond them in a distinct color, so cushion is visible but never mistaken for work. A full bar (done + Lives) always means the day is won, and the bar is never shown full before then.
 _Avoid_: streak bar

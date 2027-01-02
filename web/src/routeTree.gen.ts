@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as DayRouteImport } from './routes/day'
 import { Route as HistoryRouteImport } from './routes/history'
 import { Route as NewTaskRouteImport } from './routes/new-task'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -50,6 +51,11 @@ import { Route as ApiTasksIdUnsnoozeRouteImport } from './routes/api/tasks.$id.u
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DayRoute = DayRouteImport.update({
+  id: '/day',
+  path: '/day',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HistoryRoute = HistoryRouteImport.update({
@@ -237,6 +243,7 @@ const ApiTasksIdUnsnoozeRoute = ApiTasksIdUnsnoozeRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/day': typeof DayRoute
   '/history': typeof HistoryRoute
   '/new-task': typeof NewTaskRoute
   '/settings': typeof SettingsRoute
@@ -276,6 +283,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/day': typeof DayRoute
   '/history': typeof HistoryRoute
   '/new-task': typeof NewTaskRoute
   '/settings': typeof SettingsRoute
@@ -315,6 +323,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/day': typeof DayRoute
   '/history': typeof HistoryRoute
   '/new-task': typeof NewTaskRoute
   '/settings': typeof SettingsRoute
@@ -356,6 +365,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/day'
     | '/history'
     | '/new-task'
     | '/settings'
@@ -395,6 +405,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/day'
     | '/history'
     | '/new-task'
     | '/settings'
@@ -433,6 +444,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/day'
     | '/history'
     | '/new-task'
     | '/settings'
@@ -473,6 +485,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  DayRoute: typeof DayRoute
   HistoryRoute: typeof HistoryRoute
   NewTaskRoute: typeof NewTaskRoute
   SettingsRoute: typeof SettingsRoute
@@ -507,6 +520,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/day': {
+      id: '/day'
+      path: '/day'
+      fullPath: '/day'
+      preLoaderRoute: typeof DayRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/history': {
@@ -827,6 +847,7 @@ const TasksIdRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  DayRoute: DayRoute,
   HistoryRoute: HistoryRoute,
   NewTaskRoute: NewTaskRoute,
   SettingsRoute: SettingsRoute,

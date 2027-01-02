@@ -29,6 +29,7 @@ type NavItem = {
 
 const ALL_NAV: ReadonlyArray<NavItem> = [
   { id: 'home', label: 'Now', to: '/', kbd: 'n' },
+  { id: 'day', label: 'Day', to: '/day', kbd: 'y' },
   { id: 'tasks', label: 'Tasks', to: '/tasks', kbd: 't' },
   { id: 'new', label: 'New', to: '/new-task', kbd: '+' },
   { id: 'history', label: 'History', to: '/history', kbd: 'h' },
@@ -176,7 +177,7 @@ export const TopBar = () => {
                 to={it.to}
                 aria-current={isActive ? 'page' : undefined}
                 className={
-                  'flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm transition-colors ' +
+                  'flex items-center gap-1.5 rounded-full px-1.5 xl:px-3 py-1.5 text-sm transition-colors ' +
                   (isActive
                     ? 'bg-zinc-50 text-zinc-900'
                     : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100')
@@ -192,7 +193,7 @@ export const TopBar = () => {
             aria-label="Profile & settings"
             aria-current={pathname.startsWith('/settings') ? 'page' : undefined}
             className={
-              'flex items-center rounded-full px-3 py-1.5 text-base transition-colors ' +
+              'flex items-center rounded-full px-1.5 xl:px-3 py-1.5 text-base transition-colors ' +
               (pathname.startsWith('/settings')
                 ? 'bg-zinc-50 text-zinc-900'
                 : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100')
