@@ -4,8 +4,10 @@ import {
   buildDayPlan,
   describeDayWin,
   describeLeftOut,
+  formatBlockLength,
   layoutDayPlan,
 } from '../day-plan'
+import type { HistoryEntry } from '../types'
 import { makeTask } from './_factories'
 
 const at = (h: number, m = 0) => new Date(2026, 4, 1, h, m)
@@ -87,6 +89,43 @@ describe('buildDayPlan', () => {
     expect(plan.win).toEqual({ kind: 'short', minutes: 90 })
   })
 
+  it('puts the task in hand first, even when snoozed or not a Top Task', () => {
+    const keeper = task('keeper', 30)
+    const child = task('child', 0, {
+      timekeeperId: 'keeper',
+      snooze: new Date(Date.now() + 3_600_000),
+    })
+    const plan = buildDayPlan({
+      tasks: [task('a', 60), keeper, task('b', 60)],
+      current: [child, keeper],
+      progress,
+      now: at(10),
+    })
+    expect(plan.blocks.map((b) => [b.task.id, b.startMin])).toEqual([
+      ['child', 600],
+      ['keeper', 600],
+      ['a', 630],
+      ['b', 690],
+    ])
+    expect(plan.leftOut).toBe(0)
+  })
+
+  it('counts a running timer, and labels a task past its plan', () => {
+    const running = (min: number) => ({
+      timerStartedAt: new Date(at(10).getTime() - min * 60_000),
+    })
+    const labels = [20, 70].map((min) =>
+      formatBlockLength(
+        buildDayPlan({
+          tasks: [task('a', 60, running(min))],
+          progress,
+          now: at(10),
+        }).blocks[0],
+      ),
+    )
+    expect(labels).toEqual(['0h40', 'over plan'])
+  })
+
   it('starts at wake-up when that is still ahead', () => {
     const plan = buildDayPlan({
       tasks: [task('a', 30)],
@@ -131,8 +170,82 @@ describe('buildDayPlan', () => {
       now: at(10),
     })
     expect(plan.blocks.map((b) => b.task.id)).toEqual(['a'])
-    expect(plan.win).toEqual({ kind: 'won' })
-    expect(layoutDayPlan(plan).winTop).toBeNull()
+    expect(plan.win).toEqual({ kind: 'won', at: null })
+    expect(layoutDayPlan(plan).win).toBeNull()
+  })
+})
+
+const entry = (
+  id: string,
+  completedAt: Date,
+  plan: number,
+  tracked: number,
+): HistoryEntry => ({
+  id,
+  userId: 'u',
+  taskId: 't-' + id,
+  taskSnapshot: task('t-' + id, plan),
+  actualSeconds: tracked * 60,
+  completedAt,
+})
+
+describe('completed today', () => {
+  const history = [
+    entry('late', at(11), 30, 90),
+    entry('early', at(9), 60, 40),
+  ]
+  const build = (over = {}) =>
+    buildDayPlan({
+      tasks: [task('next', 60)],
+      history,
+      progress: { ...progress, todo: 200, done: 150 },
+      now: at(11, 30),
+      ...over,
+    })
+
+  it('ends each at its completion, oldest first, without overlapping', () => {
+    const wide = build({
+      history: [entry('late', at(11), 30, 180), entry('early', at(9), 60, 40)],
+    })
+    expect(wide.done.map((d) => [d.id, d.startMin, d.endMin])).toEqual([
+      ['early', 500, 540],
+      ['late', 540, 660],
+    ])
+    expect(wide.done[1].trackedMinutes).toBe(180)
+  })
+
+  it('merges the rows of one catch-up completion', () => {
+    const row = entry('x', at(9), 30, 30)
+    expect(build({ history: [row, { ...row, id: 'y' }] }).done).toMatchObject([
+      { startMin: 480, endMin: 540, trackedMinutes: 60 },
+    ])
+  })
+
+  it('draws the win at the completion that reached the target', () => {
+    const plan = build({ progress: { ...progress, todo: 100, done: 150 } })
+    expect(plan.win).toEqual({
+      kind: 'won',
+      at: { minutesOfDay: 660, doneBlock: 1 },
+    })
+    expect(describeDayWin(plan.win)).toBe('Day won at 11:00')
+    const layout = layoutDayPlan(plan)
+    expect(layout.win?.top).toBeLessThan(layout.nowTop ?? 0)
+  })
+
+  it('puts the now line between what was done and what is next', () => {
+    const plan = build()
+    expect(plan.win).toMatchObject({ kind: 'at', minutesOfDay: 750 })
+    const { done, blocks, nowTop, hours } = layoutDayPlan(plan)
+    const last = done[1]
+    expect(nowTop).toBeGreaterThanOrEqual(last.top + last.height)
+    expect(blocks[0].top).toBe(nowTop)
+    expect(hours[0]).toEqual({ min: 480, top: 0 })
+  })
+
+  it('shows now before wake-up once something is done', () => {
+    const plan = build({ history: [entry('x', at(6), 10, 10)], now: at(6, 30) })
+    expect(layoutDayPlan(plan).nowTop).not.toBeNull()
+    expect(plan.blocks[0].startMin).toBe(480)
   })
 })
 
@@ -161,8 +274,8 @@ describe('layoutDayPlan', () => {
 
   it('puts the win line between the winning block and the next', () => {
     const [, b, child] = layout.blocks
-    expect(layout.winTop).toBeGreaterThan(b.top + b.height)
-    expect(layout.winTop).toBeLessThan(child.top)
+    expect(layout.win?.top).toBeGreaterThan(b.top + b.height)
+    expect(layout.win?.top).toBeLessThan(child.top)
   })
 
   it('keeps hour lines in order, aligned with the blocks they cross', () => {
@@ -178,7 +291,7 @@ describe('layoutDayPlan', () => {
 
 describe('copy', () => {
   it('says when the day is won, or how far short it falls', () => {
-    expect(describeDayWin({ kind: 'won' })).toBe('Day already won')
+    expect(describeDayWin({ kind: 'won', at: null })).toBe('Day already won')
     expect(describeDayWin({ kind: 'at', minutesOfDay: 1440, block: 0 })).toBe(
       'Win the day at 00:00',
     )

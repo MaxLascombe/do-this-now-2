@@ -55,6 +55,8 @@ export const taskKeys = {
   one: (id: string) => ["tasks", "get", id] as const,
 };
 export const selectionKey = ["selection"] as const;
+// Prefix of every day's historyKey.
+export const historyKeyAll = ["history"] as const;
 export const historyKey = (date: string) => ["history", date] as const;
 export const progressTodayKey = ["progresstoday"] as const;
 export const progressRecapKey = ["progressrecap"] as const;
@@ -146,6 +148,7 @@ export const invalidateTaskCaches = (qc: QueryClient) => {
   // taskKeys.one(id) in one call.
   qc.invalidateQueries({ queryKey: taskKeys.all });
   qc.invalidateQueries({ queryKey: progressTodayKey });
+  qc.invalidateQueries({ queryKey: historyKeyAll });
 };
 
 // Task mutations that can move the selection or Between Time server-side

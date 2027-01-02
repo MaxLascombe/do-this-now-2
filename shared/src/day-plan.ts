@@ -1,14 +1,14 @@
-import { historyRowTime } from './history-time'
+import { historyRowTime, historySpentMinutes } from './history-time'
 import type { ProgressTodayResult } from './api-client'
 import { minutesOfDayToHHMM } from './settings'
 import { isSnoozed } from './task-sorting'
 import { applyFullCompletion } from './task-transitions'
 import { MINUTES_IN_DAY, minutesToHours } from './time'
 import { currentTimerSeconds } from './timer-utils'
-import type { Task } from './types'
+import type { HistoryEntry, Task } from './types'
 
-// The Day Plan (CONTEXT.md): the Top Tasks laid end to end from now to
-// bedtime, in the order the server ranked them. All times are minutes of the
+// The Day Plan (CONTEXT.md): what was completed today, then the Top Tasks laid end to end from now to
+// bedtime, in the order the server ranked them, after the task in hand. All times are minutes of the
 // user's local day.
 
 export type DayPlanBlock = {
@@ -21,8 +21,21 @@ export type DayPlanBlock = {
   cutOff: boolean
 }
 
+// A completion from earlier today. History knows when a task was finished and
+// how long it took, not when it was worked on, so the block is a guess: it
+// ends at the completion and reaches back at most to the one before.
+export type DayDoneBlock = {
+  id: string
+  title: string
+  emoji: string
+  startMin: number
+  endMin: number
+  trackedMinutes: number
+}
+
 export type DayPlanWin =
-  | { kind: 'won' }
+  // `at`: the completion that won it; null when Lives covered the whole target.
+  | { kind: 'won'; at: { minutesOfDay: number; doneBlock: number } | null }
   // `block` indexes the one whose completion wins the day.
   | { kind: 'at'; minutesOfDay: number; block: number }
   | { kind: 'short'; minutes: number }
@@ -31,6 +44,7 @@ export type DayPlan = {
   nowMin: number
   startMin: number
   endMin: number
+  done: DayDoneBlock[]
   blocks: DayPlanBlock[]
   win: DayPlanWin
   // Top Tasks that never get a start before bedtime.
@@ -57,24 +71,82 @@ function projectTask(task: Task, now: Date) {
   }
 }
 
+function buildDone(
+  history: ReadonlyArray<HistoryEntry>,
+  nowMin: number,
+  neededBefore: number,
+) {
+  // One Done can write several rows (a fixed repeat catching up).
+  const groups = new Map<string, HistoryEntry[]>()
+  for (const e of history) {
+    const key = `${e.taskId ?? e.id}@${new Date(e.completedAt).getTime()}`
+    groups.set(key, [...(groups.get(key) ?? []), e])
+  }
+  const sorted = [...groups.values()].sort(
+    ([a], [b]) =>
+      new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime(),
+  )
+  const done: DayDoneBlock[] = []
+  let wonAt: { minutesOfDay: number; doneBlock: number } | null = null
+  let needed = neededBefore
+  let previousEnd = 0
+  for (const rows of sorted) {
+    const at = new Date(rows[0].completedAt)
+    // `now` ticks once a minute, so a fresh completion can be just past it.
+    const endMin = Math.min(nowMin, at.getHours() * 60 + at.getMinutes())
+    const trackedMinutes = Math.round(
+      rows.reduce((sum, r) => sum + historySpentMinutes(r), 0),
+    )
+    done.push({
+      id: rows[0].id,
+      title: rows[0].taskSnapshot.title,
+      emoji: rows[0].taskSnapshot.emoji,
+      startMin: Math.max(previousEnd, endMin - trackedMinutes),
+      endMin,
+      trackedMinutes,
+    })
+    previousEnd = endMin
+    const wasShort = needed > 0
+    for (const r of rows) needed -= historyRowTime(r).countedMinutes
+    if (wasShort && needed <= 0) {
+      wonAt = { minutesOfDay: endMin, doneBlock: done.length - 1 }
+    }
+  }
+  return { done, wonAt }
+}
+
 export function buildDayPlan(opts: {
   tasks: ReadonlyArray<Task>
+  // What the user is on now: the Selected Task, then its Keeper if it's a
+  // Child. Goes first whatever its rank or snooze.
+  current?: ReadonlyArray<Task>
+  // Today's completions, in any order.
+  history?: ReadonlyArray<HistoryEntry>
   progress: Pick<
     ProgressTodayResult,
     'done' | 'lives' | 'todo' | 'workdayStartMin' | 'workdayEndMin'
   >
   now: Date
 }): DayPlan {
-  const { progress, now } = opts
-  const tasks = opts.tasks.filter((t) => !isSnoozed(t))
+  const { progress, now, current = [], history = [] } = opts
+  const currentIds = new Set(current.map((t) => t.id))
+  const tasks = [
+    ...current,
+    ...opts.tasks.filter((t) => !isSnoozed(t) && !currentIds.has(t.id)),
+  ]
   const nowMin = now.getHours() * 60 + now.getMinutes()
   const startMin = Math.max(nowMin, progress.workdayStartMin)
   // Up past bedtime: plan what's left of the calendar day instead.
   const endMin =
     nowMin < progress.workdayEndMin ? progress.workdayEndMin : MINUTES_IN_DAY
 
+  const { done, wonAt } = buildDone(
+    history,
+    nowMin,
+    progress.todo - progress.lives,
+  )
   let needed = progress.todo - progress.done - progress.lives
-  let win: DayPlanWin | null = needed <= 0 ? { kind: 'won' } : null
+  let win: DayPlanWin | null = needed <= 0 ? { kind: 'won', at: wonAt } : null
   const blocks: DayPlanBlock[] = []
   let cursor = startMin
   for (const task of tasks) {
@@ -96,6 +168,7 @@ export function buildDayPlan(opts: {
     nowMin,
     startMin,
     endMin,
+    done,
     blocks,
     win: win ?? { kind: 'short', minutes: Math.ceil(needed) },
     leftOut: tasks.length - blocks.length,
@@ -107,18 +180,22 @@ const PX_PER_MIN = 1.5
 const MIN_BLOCK_PX = 30
 const WIN_GAP_PX = 32
 
+type Placed<T> = { block: T; top: number; height: number }
+
 export type DayLayout = {
   height: number
-  blocks: Array<{ block: DayPlanBlock; top: number; height: number }>
+  done: Placed<DayDoneBlock>[]
+  blocks: Placed<DayPlanBlock>[]
   hours: Array<{ min: number; top: number }>
-  // null before wake-up, when the plan hasn't started.
+  // null before wake-up with nothing done yet: the day hasn't started.
   nowTop: number | null
-  // null when the day is already won, or isn't won in this order.
-  winTop: number | null
+  // The green line; null when no completion, past or planned, wins the day.
+  win: { minutesOfDay: number; top: number } | null
 }
 
 export function layoutDayPlan(plan: DayPlan): DayLayout {
-  const gridStart = Math.floor(plan.startMin / 60) * 60
+  const firstMin = Math.min(plan.startMin, plan.done.at(0)?.startMin ?? Infinity)
+  const gridStart = Math.floor(firstMin / 60) * 60
   const segments: Array<{
     from: number
     to: number
@@ -126,30 +203,43 @@ export function layoutDayPlan(plan: DayPlan): DayLayout {
     height: number
   }> = []
   let y = 0
-  const push = (from: number, to: number, height: number) => {
-    segments.push({ from, to, top: y, height })
-    y += height
-  }
-  push(gridStart, plan.startMin, (plan.startMin - gridStart) * PX_PER_MIN)
-  const nowTop = plan.nowMin >= plan.startMin ? y : null
-
-  let winTop: number | null = null
-  const winBlock = plan.win.kind === 'at' ? plan.win.block : -1
-  const blocks = plan.blocks.map((block, i) => {
+  let cursor = gridStart
+  const advance = (to: number, minHeight = 0) => {
     const top = y
-    const height = Math.max(
-      MIN_BLOCK_PX,
-      (block.endMin - block.startMin) * PX_PER_MIN,
-    )
-    push(block.startMin, block.endMin, height)
-    if (i === winBlock) {
-      winTop = y + WIN_GAP_PX / 2
-      y += WIN_GAP_PX
-    }
-    return { block, top, height }
+    const height = Math.max(minHeight, (to - cursor) * PX_PER_MIN)
+    segments.push({ from: cursor, to, top, height })
+    y += height
+    cursor = to
+    return { top, height }
+  }
+  let win: DayLayout['win'] = null
+  const placeWin = (minutesOfDay: number) => {
+    win = { minutesOfDay, top: y + WIN_GAP_PX / 2 }
+    y += WIN_GAP_PX
+  }
+
+  const wonAt = plan.win.kind === 'won' ? plan.win.at : null
+  const done = plan.done.map((block, i) => {
+    advance(block.startMin)
+    const placed = { block, ...advance(block.endMin, MIN_BLOCK_PX) }
+    if (wonAt?.doneBlock === i) placeWin(wonAt.minutesOfDay)
+    return placed
   })
-  const lastMin = plan.blocks.at(-1)?.endMin ?? plan.startMin
-  push(lastMin, plan.endMin, (plan.endMin - lastMin) * PX_PER_MIN)
+
+  let nowTop: number | null = null
+  if (plan.nowMin >= plan.startMin || done.length > 0) {
+    advance(plan.nowMin)
+    nowTop = y
+  }
+  advance(plan.startMin)
+
+  const winsAt = plan.win.kind === 'at' ? plan.win : null
+  const blocks = plan.blocks.map((block, i) => {
+    const placed = { block, ...advance(block.endMin, MIN_BLOCK_PX) }
+    if (winsAt?.block === i) placeWin(winsAt.minutesOfDay)
+    return placed
+  })
+  advance(plan.endMin)
 
   const topOf = (min: number): number => {
     const s = segments.find((x) => x.to > x.from && min >= x.from && min <= x.to)
@@ -159,7 +249,7 @@ export function layoutDayPlan(plan: DayPlan): DayLayout {
   for (let min = gridStart; min <= plan.endMin; min += 60) {
     hours.push({ min, top: topOf(min) })
   }
-  return { height: y, blocks, hours, nowTop, winTop }
+  return { height: y, done, blocks, hours, nowTop, win }
 }
 
 const clock = (min: number) => minutesOfDayToHHMM(min % MINUTES_IN_DAY)
@@ -168,9 +258,28 @@ const clock = (min: number) => minutesOfDayToHHMM(min % MINUTES_IN_DAY)
 export const formatBlockTime = (b: DayPlanBlock): string =>
   `${clock(b.startMin)} – ${clock(b.endMin)}`
 
+// A block's right-hand label. Nothing left on a task that has a plan means its
+// timer already passed it.
+export const formatBlockLength = (b: DayPlanBlock): string => {
+  if (b.cutOff) return 'past bedtime'
+  if (b.minutes === 0 && !b.task.timekeeperId) return 'over plan'
+  return minutesToHours(b.minutes)
+}
+
+// "done 14:10 · 0h30"; no length when nothing was on the timer.
+export const formatDoneTime = (b: DayDoneBlock): string =>
+  ['done ' + clock(b.endMin), formatDoneLength(b)].filter(Boolean).join(' · ')
+
+export const formatDoneLength = (b: DayDoneBlock): string =>
+  b.trackedMinutes > 0 ? minutesToHours(b.trackedMinutes) : ''
+
 // The line under the heading: when this order wins the day, or how far off.
 export const describeDayWin = (win: DayPlanWin): string => {
-  if (win.kind === 'won') return 'Day already won'
+  if (win.kind === 'won') {
+    return win.at
+      ? `Day won at ${clock(win.at.minutesOfDay)}`
+      : 'Day already won'
+  }
   if (win.kind === 'at') return `Win the day at ${clock(win.minutesOfDay)}`
   return `${minutesToHours(win.minutes)} short of winning by bedtime`
 }

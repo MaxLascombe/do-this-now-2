@@ -43,7 +43,8 @@
     "./boot": "./src/boot.ts",
     "./use-task-edit": "./src/use-task-edit.ts",
     "./due-picker": "./src/due-picker.ts",
-    "./day-plan": "./src/day-plan.ts"
+    "./day-plan": "./src/day-plan.ts",
+    "./use-day-plan": "./src/use-day-plan.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.1",

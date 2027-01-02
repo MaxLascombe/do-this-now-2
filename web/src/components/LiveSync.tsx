@@ -1,4 +1,5 @@
 import {
+  historyKeyAll,
   progressTodayKey,
   selectionKey,
   taskKeys,
@@ -18,6 +19,7 @@ export function LiveSync() {
     es.onmessage = () => {
       void qc.invalidateQueries({ queryKey: taskKeys.all })
       void qc.invalidateQueries({ queryKey: progressTodayKey })
+      void qc.invalidateQueries({ queryKey: historyKeyAll })
       void qc.invalidateQueries({ queryKey: selectionKey })
     }
     return () => es.close()

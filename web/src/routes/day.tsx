@@ -1,15 +1,16 @@
 import {
-  buildDayPlan,
   describeDayWin,
   describeLeftOut,
+  formatBlockLength,
   formatBlockTime,
+  formatDoneLength,
+  formatDoneTime,
   layoutDayPlan,
 } from '@dtn/shared/day-plan'
-import { useProgressToday, useTopTasks } from '@dtn/shared/queries'
 import { formatBedtime } from '@dtn/shared/settings'
-import { minutesToHours } from '@dtn/shared/time'
+import { useDayPlan } from '@dtn/shared/use-day-plan'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { ErrorState } from '../components/ErrorState'
 import { KeyHints } from '../components/KeyHints'
@@ -32,9 +33,7 @@ export const Route = createFileRoute('/day')({
 function Day() {
   const navigate = useNavigate()
   const [sheetOpen, setSheetOpen] = useState(false)
-  const topTasks = useTopTasks()
-  const progress = useProgressToday()
-  const now = useDate()
+  const { plan, isError, refetch } = useDayPlan(useDate())
 
   const keyActions: Array<KeyAction> = [
     bind(S.home, () => navigate({ to: '/' })),
@@ -45,12 +44,6 @@ function Day() {
     bind(S.stats, () => navigate({ to: '/stats' })),
   ]
   useKeyAction(keyActions)
-
-  const plan =
-    topTasks.data && progress.data
-      ? buildDayPlan({ tasks: topTasks.data, progress: progress.data, now })
-      : null
-  const isError = topTasks.isError || progress.isError
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -71,7 +64,7 @@ function Day() {
             >
               {describeDayWin(plan.win)}
             </p>
-            {plan.blocks.length === 0 ? (
+            {plan.blocks.length + plan.done.length === 0 ? (
               <p className="mt-8 text-center font-mono text-sm text-zinc-500">
                 Nothing to do right now.
               </p>
@@ -83,10 +76,7 @@ function Day() {
           <div className="mt-8">
             <ErrorState
               message="Couldn't load your day."
-              onRetry={() => {
-                void topTasks.refetch()
-                void progress.refetch()
-              }}
+              onRetry={() => void refetch()}
             />
           </div>
         ) : (
@@ -114,8 +104,18 @@ function Day() {
 }
 
 const Calendar = ({ plan }: { plan: DayPlan }) => {
-  const { height, blocks, hours, nowTop, winTop } = layoutDayPlan(plan)
+  const { height, blocks, done, hours, nowTop, win } = layoutDayPlan(plan)
   const leftOut = describeLeftOut(plan.leftOut)
+
+  // Open on now: a morning's worth of done blocks would push it off screen.
+  const nowRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    const el = nowRef.current
+    if (el && el.getBoundingClientRect().top > window.innerHeight * 0.6) {
+      el.scrollIntoView({ block: 'center' })
+    }
+  }, [])
+
   return (
     <>
       <div className="relative font-mono" style={{ height }}>
@@ -137,6 +137,27 @@ const Calendar = ({ plan }: { plan: DayPlan }) => {
         ))}
 
         <ol className="absolute inset-y-0 right-0 left-14">
+          {done.map(({ block, top, height: blockHeight }) => (
+            <li
+              key={block.id}
+              className="absolute inset-x-0 flex items-start gap-2 overflow-hidden rounded-lg border border-zinc-800/60 bg-zinc-950 px-3 py-1 text-[13px] leading-5 text-zinc-500"
+              style={{ top: top + 1, height: blockHeight - 2 }}
+            >
+              <span aria-hidden="true">{block.emoji}</span>
+              <span className="min-w-0 flex-1 truncate line-through decoration-white/25">
+                {block.title}
+              </span>
+              <span className="shrink-0 text-[11px] text-zinc-500 tabular-nums">
+                <span className="hidden sm:inline">
+                  {formatDoneTime(block)}
+                </span>
+                <span className="sm:hidden">{formatDoneLength(block)}</span>
+              </span>
+              <span aria-hidden="true" style={{ color: ACCENT }}>
+                ✓
+              </span>
+            </li>
+          ))}
           {blocks.map(({ block, top, height: blockHeight }) => (
             <li
               key={block.task.id}
@@ -156,7 +177,7 @@ const Calendar = ({ plan }: { plan: DayPlan }) => {
                 <span className="hidden sm:inline">
                   {formatBlockTime(block)} ·{' '}
                 </span>
-                {block.cutOff ? 'past bedtime' : minutesToHours(block.minutes)}
+                {formatBlockLength(block)}
               </span>
             </li>
           ))}
@@ -164,6 +185,7 @@ const Calendar = ({ plan }: { plan: DayPlan }) => {
 
         {nowTop !== null && (
           <div
+            ref={nowRef}
             className="absolute inset-x-0 flex items-center"
             style={{ top: nowTop, height: 0 }}
           >
@@ -175,13 +197,13 @@ const Calendar = ({ plan }: { plan: DayPlan }) => {
           </div>
         )}
 
-        {winTop !== null && plan.win.kind === 'at' && (
+        {win && (
           <div
             className="absolute inset-x-0 flex items-center gap-2"
-            style={{ top: winTop, height: 0, color: ACCENT }}
+            style={{ top: win.top, height: 0, color: ACCENT }}
           >
             <span className="w-12 shrink-0 text-[11px] font-bold tabular-nums">
-              {formatBedtime(plan.win.minutesOfDay)}
+              {formatBedtime(win.minutesOfDay)}
             </span>
             <span className="h-0.5 flex-1" style={{ background: ACCENT }} />
             <span className="text-xs font-bold">Day won</span>

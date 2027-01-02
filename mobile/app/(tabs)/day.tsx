@@ -1,16 +1,23 @@
 import {
-  buildDayPlan,
   describeDayWin,
   describeLeftOut,
+  formatBlockLength,
   formatBlockTime,
+  formatDoneLength,
+  formatDoneTime,
   layoutDayPlan,
   type DayPlan,
 } from '@dtn/shared/day-plan'
-import { useProgressToday, useTopTasks } from '@dtn/shared/queries'
 import { formatBedtime } from '@dtn/shared/settings'
-import { minutesToHours } from '@dtn/shared/time'
-import { useCallback } from 'react'
-import { RefreshControl, ScrollView, Text, View } from 'react-native'
+import { useDayPlan } from '@dtn/shared/use-day-plan'
+import { useRef } from 'react'
+import {
+  RefreshControl,
+  ScrollView,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native'
 
 import { ErrorState } from '../../components/ErrorState'
 import { PageHeading } from '../../components/PageHeading'
@@ -24,25 +31,29 @@ const REGULAR = 'JetBrainsMono_400Regular'
 const BOLD = 'JetBrainsMono_700Bold'
 
 export default function Day() {
-  const { data: tasks, isError: tasksError, refetch: refetchTasks } =
-    useTopTasks()
-  const {
-    data: progress,
-    isError: progressError,
-    refetch: refetchProgress,
-  } = useProgressToday()
-  const now = useDate()
-  const refetch = useCallback(
-    () => Promise.all([refetchTasks(), refetchProgress()]),
-    [refetchTasks, refetchProgress],
-  )
+  const { plan, isError, refetch } = useDayPlan(useDate())
   const { refreshing, onRefresh } = usePullRefresh(refetch)
 
-  const plan = tasks && progress ? buildDayPlan({ tasks, progress, now }) : null
+  // Open on now, once: a morning's worth of done blocks would push it off
+  // screen. Roughly centered; the heading above the calendar makes up the rest.
+  const scrollRef = useRef<ScrollView | null>(null)
+  const openedOnNow = useRef(false)
+  const windowHeight = useWindowDimensions().height
+  const openOnNow = (nowTop: number) => {
+    if (openedOnNow.current) return
+    openedOnNow.current = true
+    if (nowTop > windowHeight * 0.4) {
+      scrollRef.current?.scrollTo({
+        y: nowTop - windowHeight * 0.2,
+        animated: false,
+      })
+    }
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: '#0a0a0a' }}>
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={{ paddingBottom: 32 }}
         refreshControl={
           <RefreshControl
@@ -67,7 +78,7 @@ export default function Day() {
             >
               {describeDayWin(plan.win)}
             </Text>
-            {plan.blocks.length === 0 ? (
+            {plan.blocks.length + plan.done.length === 0 ? (
               <Text
                 style={{
                   fontFamily: REGULAR,
@@ -80,10 +91,10 @@ export default function Day() {
                 Nothing to do right now.
               </Text>
             ) : (
-              <Calendar plan={plan} />
+              <Calendar plan={plan} onNowLayout={openOnNow} />
             )}
           </View>
-        ) : tasksError || progressError ? (
+        ) : isError ? (
           <ErrorState
             message="Couldn't load your day."
             onRetry={() => void refetch()}
@@ -117,12 +128,40 @@ const lineAt = (top: number) =>
     alignItems: 'center',
   }) as const
 
-function Calendar({ plan }: { plan: DayPlan }) {
-  const { height, blocks, hours, nowTop, winTop } = layoutDayPlan(plan)
+const blockAt = (top: number, height: number) =>
+  ({
+    position: 'absolute',
+    left: GUTTER,
+    right: 0,
+    top: top + 1,
+    height: height - 2,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    overflow: 'hidden',
+    borderRadius: 8,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 3,
+  }) as const
+
+function Calendar({
+  plan,
+  onNowLayout,
+}: {
+  plan: DayPlan
+  onNowLayout: (nowTop: number) => void
+}) {
+  const { height, blocks, done, hours, nowTop, win } = layoutDayPlan(plan)
   const leftOut = describeLeftOut(plan.leftOut)
   return (
     <>
-      <View style={{ height }}>
+      <View
+        style={{ height }}
+        onLayout={() => {
+          if (nowTop !== null) onNowLayout(nowTop)
+        }}
+      >
         {hours.map(({ min, top }) => (
           <View
             key={min}
@@ -153,28 +192,58 @@ function Calendar({ plan }: { plan: DayPlan }) {
           </View>
         ))}
 
+        {done.map(({ block, top, height: blockHeight }) => (
+          <View
+            key={block.id}
+            accessible
+            accessibilityLabel={`${block.title}, ${formatDoneTime(block)}`}
+            style={{
+              ...blockAt(top, blockHeight),
+              borderColor: 'rgba(39,39,42,0.6)',
+              backgroundColor: '#09090b',
+            }}
+          >
+            <Text style={{ fontSize: 14, lineHeight: 20 }}>{block.emoji}</Text>
+            <Text
+              numberOfLines={1}
+              style={{
+                flex: 1,
+                fontFamily: REGULAR,
+                fontSize: 14,
+                lineHeight: 20,
+                color: '#71717a',
+                textDecorationLine: 'line-through',
+                textDecorationColor: 'rgba(255,255,255,0.25)',
+              }}
+            >
+              {block.title}
+            </Text>
+            <Text
+              style={{
+                fontFamily: REGULAR,
+                fontSize: 12,
+                lineHeight: 20,
+                color: '#71717a',
+              }}
+            >
+              {formatDoneLength(block)}
+            </Text>
+            <Text style={{ fontSize: 14, lineHeight: 20, color: ACCENT }}>
+              ✓
+            </Text>
+          </View>
+        ))}
+
         {blocks.map(({ block, top, height: blockHeight }) => (
           <View
             key={block.task.id}
             accessible
-            accessibilityLabel={`${block.task.title}, ${formatBlockTime(block)}${block.cutOff ? ', past bedtime' : ''}`}
+            accessibilityLabel={`${block.task.title}, ${formatBlockTime(block)}, ${formatBlockLength(block)}`}
             style={{
-              position: 'absolute',
-              left: GUTTER,
-              right: 0,
-              top: top + 1,
-              height: blockHeight - 2,
-              flexDirection: 'row',
-              alignItems: 'flex-start',
-              gap: 8,
-              overflow: 'hidden',
-              borderRadius: 8,
-              borderWidth: 1,
+              ...blockAt(top, blockHeight),
               borderStyle: block.cutOff ? 'dashed' : 'solid',
               borderColor: block.cutOff ? '#3f3f46' : '#27272a',
               backgroundColor: '#18181b',
-              paddingHorizontal: 12,
-              paddingVertical: 3,
             }}
           >
             <Text style={{ fontSize: 14, lineHeight: 20 }}>
@@ -200,7 +269,7 @@ function Calendar({ plan }: { plan: DayPlan }) {
                 color: '#71717a',
               }}
             >
-              {block.cutOff ? 'past bedtime' : minutesToHours(block.minutes)}
+              {formatBlockLength(block)}
             </Text>
           </View>
         ))}
@@ -222,11 +291,11 @@ function Calendar({ plan }: { plan: DayPlan }) {
           </View>
         )}
 
-        {winTop !== null && plan.win.kind === 'at' && (
+        {win && (
           <View
             accessible
             accessibilityLabel={describeDayWin(plan.win)}
-            style={{ ...lineAt(winTop), gap: 8 }}
+            style={{ ...lineAt(win.top), gap: 8 }}
           >
             <Text
               style={{
@@ -236,7 +305,7 @@ function Calendar({ plan }: { plan: DayPlan }) {
                 color: ACCENT,
               }}
             >
-              {formatBedtime(plan.win.minutesOfDay)}
+              {formatBedtime(win.minutesOfDay)}
             </Text>
             <View style={{ flex: 1, height: 2, backgroundColor: ACCENT }} />
             <Text style={{ fontFamily: BOLD, fontSize: 13, color: ACCENT }}>
