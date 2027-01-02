@@ -6,8 +6,7 @@ import { dailyProgress, history, tasks, userState } from '@dtn/shared/schema'
 import { db } from '../../../db'
 import { completeTask } from '../actions'
 
-// A fluid task's estimate is the average of its counted sessions from the
-// last 14 calendar days. Integration tests; skipped without DATABASE_URL.
+// A fluid task's estimate is the average of its last 14 counted sessions. Integration tests; skipped without DATABASE_URL.
 
 const TEST_USER = 'user_vitest_fluid_estimate'
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -61,19 +60,32 @@ const reload = async (id: string) =>
   (await db.select().from(tasks).where(eq(tasks.id, id)))[0]
 
 describe.skipIf(!process.env.DATABASE_URL)(
-  'fluid estimate = 14-day average (integration)',
+  'fluid estimate = 14-session average (integration)',
   () => {
     beforeEach(cleanup)
     afterAll(cleanup)
 
-    it('averages only sessions inside the window', async () => {
+    it('averages sessions however far apart they are', async () => {
       const task = await makeTask()
-      await addSession(task, 13, 10)
-      await addSession(task, 14, 500)
+      await addSession(task, 30, 10)
+      await addSession(task, 400, 50)
       await completeTask(TEST_USER, task.id, 0)
       expect(await reload(task.id)).toMatchObject({
-        timeFrame: 20, // (10 + 30) / 2
-        measurementCount: 2,
+        timeFrame: 30, // (10 + 50 + 30) / 3
+        measurementCount: 3,
+      })
+    })
+
+    it('uses only the latest 14 sessions, this one included', async () => {
+      const task = await makeTask()
+      await addSession(task, 14, 500)
+      for (let d = 1; d <= 13; d++) await addSession(task, d, 16)
+      // A left-out session doesn't take up one of the 14 places.
+      await addSession(task, 0, 500, { counts: false })
+      await completeTask(TEST_USER, task.id, 0)
+      expect(await reload(task.id)).toMatchObject({
+        timeFrame: 17, // (13 * 16 + 30) / 14
+        measurementCount: 14,
       })
     })
 

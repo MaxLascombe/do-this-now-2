@@ -53,7 +53,7 @@ export const taskSurfaceEnum = pgEnum('task_surface', [
 ])
 
 // Fixed: target time per repetition; over/under carries forward.
-// Fluid: actual time, self-tuning to the average of the last 14 days' sessions.
+// Fluid: actual time, self-tuning to the average of the last 14 sessions.
 export const timeframeTypeEnum = pgEnum('timeframe_type', ['fixed', 'fluid'])
 
 import type { SubTask, Task } from './types'

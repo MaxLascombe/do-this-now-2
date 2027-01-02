@@ -368,7 +368,7 @@ describe("applyFullCompletion", () => {
       });
     });
 
-    it("first session in the window sets the time frame from actual", () => {
+    it("first session sets the time frame from actual", () => {
       const t = makeTask({
         timeFrame: 10,
         timeframeType: "fluid",
@@ -397,7 +397,7 @@ describe("applyFullCompletion", () => {
       expect(r.nextTask?.due).toBe("2026-5-2");
     });
 
-    it("averages the window's sessions with this one, ignoring the old estimate", () => {
+    it("averages the recent sessions with this one, ignoring the old estimate", () => {
       const t = makeTask({
         timeFrame: 100,
         timeframeType: "fluid",
@@ -414,7 +414,7 @@ describe("applyFullCompletion", () => {
       expect(r.nextTask?.measurementCount).toBe(4);
     });
 
-    it("an all-zero window keeps the estimate", () => {
+    it("all-zero sessions keep the estimate", () => {
       const t = makeTask({
         timeFrame: 30,
         timeframeType: "fluid",

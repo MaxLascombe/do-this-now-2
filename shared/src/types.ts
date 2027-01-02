@@ -29,7 +29,7 @@ export type TaskSurface = 'anytime' | 'counting' | 'due'
 
 // Fixed: timeFrame is the target; over/under-runs carry into the next instance.
 // Fluid: timeFrame is the latest estimate; on completion we update it to
-// the average of the last 14 days' sessions (applyFullCompletion).
+// the average of the last 14 sessions (applyFullCompletion).
 export type TimeframeType = 'fixed' | 'fluid'
 
 export type Task = {

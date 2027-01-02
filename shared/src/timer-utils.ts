@@ -160,7 +160,7 @@ export function completionConfirmKind(
 // Prompt copy for the count/don't-count dialog. The action isn't really
 // "are you sure you want to complete?" — both choices complete the task.
 // The user is deciding whether this session's recorded time should
-// update the 14-day average estimate or be skipped as a non-
+// update the 14-session average estimate or be skipped as a non-
 // measurement.
 export function confirmMessage(
   task: Task,

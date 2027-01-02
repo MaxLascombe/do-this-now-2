@@ -700,7 +700,7 @@ export function TaskForm({
                 <TimeframeTypeOption
                   active={timeframeType === 'fluid'}
                   label="Fluid — measured time"
-                  description="The time frame is a live estimate. Each completion sets it to the average of your sessions from the last 14 days. Best when you want a realistic recurring estimate (workout, design review)."
+                  description="The time frame is a live estimate. Each completion sets it to the average of your last 14 sessions. Best when you want a realistic recurring estimate (workout, design review)."
                   isDefault
                   onPress={() => setTimeframeType('fluid')}
                 />

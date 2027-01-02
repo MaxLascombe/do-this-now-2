@@ -82,9 +82,9 @@ export function completeTaskTransition(
   }
 }
 
-// A fluid task's estimate is the average of its sessions over this many
-// calendar days, today included.
-export const ESTIMATE_WINDOW_DAYS = 14
+// A fluid task's estimate is the average of its last this-many counted
+// sessions, however far apart they are.
+export const ESTIMATE_SESSIONS = 14
 
 // "Full" completion — the user pressed Done with no remaining subtasks
 // to advance. This is the path that consumes the timer value and writes
@@ -98,9 +98,8 @@ export type FullCompletionInput = {
   // task still completes, history rows still write; only the running
   // estimate is preserved as-is. Default true (normal completion path).
   countMeasurement?: boolean
-  // Fluid only: seconds of this task's earlier counted sessions inside the
-  // estimate window (ESTIMATE_WINDOW_DAYS). The server reads them from
-  // history; callers that don't use the new estimate can leave them out.
+  // Fluid only: seconds of this task's most recent earlier counted sessions, at
+  // most ESTIMATE_SESSIONS - 1. The server reads them from history; callers that don't use the new estimate can leave them out.
   recentSeconds?: readonly number[]
   // The user's calendar day; Rolling tasks reschedule from it. Defaults to
   // the local day of `now` (right on clients; servers pass the tz day).
@@ -169,8 +168,7 @@ export function applyFullCompletion(
   }
 
   // Fluid: 1 completion. The time frame becomes the plain average of the
-  // sessions finished in the last ESTIMATE_WINDOW_DAYS days, this one
-  // included. The user-facing "don't count" choice in the over/under confirm
+  // last ESTIMATE_SESSIONS counted sessions, this one included. The user-facing "don't count" choice in the over/under confirm
   // sets countMeasurement=false to skip the update — useful when the timer
   // ran wrong (forgot to pause / forgot to start) and recording it would
   // pollute the estimate. Zero seconds DOES count when countMeasurement is
