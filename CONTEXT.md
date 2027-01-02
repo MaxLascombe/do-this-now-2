@@ -97,7 +97,7 @@ A task whose current occurrence has been snoozed far more often than the user us
 _Avoid_: blocked, procrastinated, overdue (a Stuck task need not be overdue)
 
 **Goal**:
-One of the few things the user wants their time to go toward, named by the user. It exists to answer "is my time going where I want?" in the weekly review, and never changes how tasks rank. A task links to at most one Goal. The link belongs to the task, so a repeating task keeps it across occurrences, and past time follows the task's current link. A Goal is never deleted, only archived: it leaves the choices, while its tasks stay linked and its past time keeps its name. Claude proposes links and the user approves them; sorting tasks by hand is possible but never required.
+One of the few things the user wants their time to go toward, named by the user. It exists to answer "is my time going where I want?" in the weekly review, and never changes how tasks rank. A task links to at most one Goal. The link belongs to the task, so a repeating task keeps it across occurrences, and past time follows the task's current link. A Goal is never deleted, only archived: it leaves the choices, while its tasks stay linked and its past time keeps its name. Claude proposes links and the user approves them; sorting tasks by hand is possible but never required. Goals are named, renamed and archived on the Goals page, which shows each one's time over the last 90 days.
 _Avoid_: tag, label, category, project, target (that's the Daily Target)
 
 **Upkeep**:

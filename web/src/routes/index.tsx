@@ -426,6 +426,7 @@ function Home() {
     bind(S.newTask, () => navigate({ to: '/new-task' })),
     bind(S.history, () => navigate({ to: '/history' })),
     bind(S.stats, () => navigate({ to: '/stats' })),
+    bind(S.goals, () => navigate({ to: '/goals' })),
   ]
 
   // Focus View: shortcuts act on the one Selected Task. Timer toggles on Space

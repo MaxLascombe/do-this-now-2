@@ -22,7 +22,7 @@ import {
   updateGoal,
 } from '../goals'
 import { createTask, deleteTask, getTask, updateTask } from '../tasks'
-import { getTimeBreakdown } from '../time-breakdown'
+import { getGoalTime, getTimeBreakdown } from '../time-breakdown'
 
 // Integration tests; skipped without DATABASE_URL.
 
@@ -200,5 +200,32 @@ describe.skipIf(!process.env.DATABASE_URL)('goals (integration)', () => {
     await deleteTask(TEST_USER, task.id)
     const { goals: byGoal } = await breakdown()
     expect(byGoal.find((g) => g.goal === a.id)?.completions).toBe(1)
+  })
+
+  it('the Goals page counts the last 90 local days, today included', async () => {
+    const a = await createGoal(TEST_USER, 'Goal A')
+    const task = await make({ goalId: a.id })
+    // 23:30 on 1 June in UTC-4, already 2 June in UTC.
+    const now = new Date('2026-06-02T03:30:00Z')
+    await db.insert(history).values(
+      // First minute of the window, last minute before it, and today.
+      [
+        '2026-03-04T04:00:00Z',
+        '2026-03-04T03:59:00Z',
+        '2026-06-02T03:00:00Z',
+      ].map((at) => ({
+        userId: TEST_USER,
+        taskId: task.id,
+        completedAt: new Date(at),
+        actualSeconds: 600,
+        taskSnapshot: task,
+      })),
+    )
+    const time = await getGoalTime(TEST_USER, 240, now)
+    expect(time.find((t) => t.goal === a.id)).toEqual({
+      goal: a.id,
+      trackedMinutes: 20,
+      sharePercent: 100,
+    })
   })
 })

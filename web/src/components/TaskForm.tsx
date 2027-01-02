@@ -1,5 +1,6 @@
 import { useApi } from '@dtn/shared/api-client'
 import { formatDueDistance } from '@dtn/shared/format'
+import { linkOf } from '@dtn/shared/goals'
 import { dateString, newSafeDate } from '@dtn/shared/helpers'
 import { useAllTasks } from '@dtn/shared/queries'
 import { sanitizeRepeatExceptions } from '@dtn/shared/repeat-exceptions'
@@ -24,6 +25,7 @@ import { ZodError } from 'zod'
 
 import useKeyAction, { type KeyAction } from '../hooks/useKeyAction'
 import { useConfirm } from './ConfirmProvider'
+import { GoalPicker } from './GoalPicker'
 import RepeatExceptionsField from './RepeatExceptionsField'
 import type {
   RepeatOption,
@@ -92,6 +94,8 @@ const TaskForm = ({
   rolling: initialRolling,
   repeatExceptions: initialRepeatExceptions,
   repeatUntil: initialRepeatUntil,
+  goalId: initialGoalId,
+  upkeep: initialUpkeep,
   subtasks: initialSubtasks,
   submitForm,
   isSaving = false,
@@ -171,6 +175,12 @@ const TaskForm = ({
   const [repeatUntil, setRepeatUntil] = useState<string | null>(
     initialRepeatUntil ?? NEW_TASK_DEFAULTS.repeatUntil,
   )
+  // Left undefined on a task cached before goals existed, so that saving it
+  // untouched keeps the stored link.
+  const [link, setLink] = useState<Pick<TaskInput, 'goalId' | 'upkeep'>>({
+    goalId: initialGoalId,
+    upkeep: initialUpkeep,
+  })
   const chooseRepeat = (r: RepeatOption) => {
     setRepeat(r)
     if (r === 'No Repeat') setRepeatUntil(null)
@@ -290,6 +300,7 @@ const TaskForm = ({
       rolling,
       repeatExceptions: sanitizeRepeatExceptions(repeatExceptions),
       repeatUntil: repeat === 'No Repeat' ? null : repeatUntil,
+      ...link,
       // A blank step nobody typed into (the empty row "Add subtask" or
       // Break it down leaves) isn't a step.
       subtasks: subtasks.filter((s) => s.done || s.title.trim() !== ''),
@@ -319,6 +330,11 @@ const TaskForm = ({
       key: 'a',
       description: 'Stats',
       action: () => navigate({ to: '/stats' }),
+    },
+    {
+      key: 'g',
+      description: 'Goals',
+      action: () => navigate({ to: '/goals' }),
     },
   ]
   // Don't bind `c → /new-task` in edit mode — pressing it on /new-task would
@@ -393,6 +409,7 @@ const TaskForm = ({
       rolling,
       repeatExceptions,
       repeatUntil,
+      link: linkOf(link),
       subtasks: subtasks.map(({ _key, ...s }) => s),
       hasSubtasks,
       keeperFilter,
@@ -436,6 +453,14 @@ const TaskForm = ({
               </div>
             )}
           </Field>
+
+          <GoalPicker link={linkOf(link)} onChange={setLink}>
+            {(chips, trailing) => (
+              <Field label="Goal" trailing={trailing}>
+                {chips}
+              </Field>
+            )}
+          </GoalPicker>
 
           <Field
             label="Emoji"

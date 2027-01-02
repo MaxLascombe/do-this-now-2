@@ -77,6 +77,7 @@ function History() {
     bind(S.tasks, () => navigate({ to: '/tasks' })),
     bind(S.newTask, () => navigate({ to: '/new-task' })),
     bind(S.stats, () => navigate({ to: '/stats' })),
+    bind(S.goals, () => navigate({ to: '/goals' })),
     bind(S.prevDay, prev),
     bind(S.nextDay, next),
   ]

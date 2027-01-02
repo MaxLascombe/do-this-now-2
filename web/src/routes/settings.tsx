@@ -119,6 +119,11 @@ function Settings() {
       description: 'Stats',
       action: () => navigate({ to: '/stats' }),
     },
+    {
+      key: 'g',
+      description: 'Goals',
+      action: () => navigate({ to: '/goals' }),
+    },
   ]
   useKeyAction(keyActions)
 

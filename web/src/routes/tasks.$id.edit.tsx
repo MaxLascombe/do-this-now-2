@@ -170,6 +170,8 @@ function EditTask() {
         rolling={seed.rolling ?? false}
         repeatExceptions={seed.repeatExceptions ?? []}
         repeatUntil={seed.repeatUntil ?? null}
+        goalId={seed.goalId}
+        upkeep={seed.upkeep}
         subtasks={seed.subtasks}
         initialFocus={focus}
         isEdit

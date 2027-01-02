@@ -110,6 +110,8 @@ export const webApiClient: ApiClient = {
     list: () => goalFns.listGoals(),
     create: (name) => goalFns.createGoal({ data: { name } }),
     update: (id, patch) => goalFns.updateGoal({ data: { id, patch } }),
+    time: () =>
+      goalFns.getGoalTime({ data: { tzOffsetMin: getTzOffsetMin() } }),
   },
   settings: {
     get: () => settingsFns.getSettings(),

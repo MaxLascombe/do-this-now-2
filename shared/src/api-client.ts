@@ -10,7 +10,7 @@ import type { BetweenAction, BetweenState } from './between'
 import type { JumpBackItem } from './jump-back'
 import type { ProgressTimer } from './progress-display'
 import type { TaskInput } from './task-input'
-import type { Goal, GoalUpdate } from './goals'
+import type { Goal, GoalTime, GoalUpdate } from './goals'
 import type { UserSettings } from './settings'
 
 // Structured error thrown by both web and mobile API adapters when the
@@ -204,6 +204,8 @@ export interface ApiClient {
     list(): Promise<Goal[]>
     create(name: string): Promise<Goal>
     update(id: string, patch: GoalUpdate): Promise<Goal>
+    // The last GOAL_TIME_DAYS days, today included.
+    time(): Promise<GoalTime[]>
   }
   settings: {
     get(): Promise<UserSettings>

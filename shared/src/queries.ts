@@ -61,6 +61,8 @@ export const historyKey = (date: string) => ["history", date] as const;
 export const progressTodayKey = ["progresstoday"] as const;
 export const progressRecapKey = ["progressrecap"] as const;
 export const goalsKey = ["goals"] as const;
+// Under goalsKey, so whatever refreshes the goals refreshes their time.
+export const goalTimeKey = ["goals", "time"] as const;
 export const settingsKey = ["settings"] as const;
 export const statsKey = ["stats"] as const;
 export const snoozeBaselineKey = ["stats", "snoozeBaseline"] as const;
@@ -951,6 +953,17 @@ export function useUpdateSettings() {
 export function useGoals() {
   const api = useApi();
   return useQuery({ queryKey: goalsKey, queryFn: () => api.goals.list() });
+}
+
+export function useGoalTime() {
+  const api = useApi();
+  return useQuery({
+    queryKey: goalTimeKey,
+    queryFn: () => api.goals.time(),
+    // Like the stats: every completion or new link changes it.
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
 }
 
 async function patchGoals(

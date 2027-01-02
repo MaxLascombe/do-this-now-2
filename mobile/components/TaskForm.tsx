@@ -1,5 +1,6 @@
 import { useApi } from '@dtn/shared/api-client'
 import { formatDueDistance } from '@dtn/shared/format'
+import { linkOf } from '@dtn/shared/goals'
 import { dateString, newSafeDate, newSafeDateTime } from '@dtn/shared/helpers'
 import { useAllTasks } from '@dtn/shared/queries'
 import { sanitizeRepeatExceptions } from '@dtn/shared/repeat-exceptions'
@@ -34,6 +35,7 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
+import { GoalPicker } from './GoalPicker'
 import { RepeatExceptionsField } from './RepeatExceptionsField'
 
 const ACCENT = '#34d399'
@@ -73,6 +75,8 @@ type Props = {
     rolling: boolean
     repeatExceptions: Array<{ start: string; end: string }>
     repeatUntil: string | null
+    goalId: string | null
+    upkeep: boolean
     subtasks: SubTask[]
   }>
   // Required in edit mode so we can exclude this task from its own
@@ -151,6 +155,12 @@ export function TaskForm({
   const [repeatUntil, setRepeatUntil] = useState<string | null>(
     initial.repeatUntil ?? NEW_TASK_DEFAULTS.repeatUntil,
   )
+  // Left undefined on a task cached before goals existed, so that saving it
+  // untouched keeps the stored link.
+  const [link, setLink] = useState<Pick<TaskInput, 'goalId' | 'upkeep'>>({
+    goalId: initial.goalId,
+    upkeep: initial.upkeep,
+  })
   const chooseRepeat = (r: RepeatOption) => {
     setRepeat(r)
     if (r === 'No Repeat') setRepeatUntil(null)
@@ -262,6 +272,7 @@ export function TaskForm({
       rolling,
       repeatExceptions,
       repeatUntil,
+      link: linkOf(link),
       subtasks: subtasks.map(({ _key, ...s }) => s),
       hasSubtasks,
       keeperQuery,
@@ -334,6 +345,7 @@ export function TaskForm({
       rolling,
       repeatExceptions: sanitizeRepeatExceptions(repeatExceptions),
       repeatUntil: repeat === 'No Repeat' ? null : repeatUntil,
+      ...link,
       // A blank step nobody typed into isn't a step.
       subtasks: subtasks.filter((s) => s.done || s.title.trim() !== ''),
     })
@@ -393,6 +405,14 @@ export function TaskForm({
           />
           {errors.title && <FieldError msg={errors.title} />}
         </Field>
+
+        <GoalPicker link={linkOf(link)} onChange={setLink}>
+          {(chips, trailing) => (
+            <Field label="Goal" trailing={trailing}>
+              {chips}
+            </Field>
+          )}
+        </GoalPicker>
 
         <Field
           label="Emoji"

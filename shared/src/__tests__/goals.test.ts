@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveLink } from "../goals";
+import { goalPageRows, pickableGoals, resolveLink, toggleLink } from "../goals";
 import {
   mergeTaskEdits,
   sameTaskInput,
@@ -82,5 +82,76 @@ describe("task input with a link", () => {
     const t = makeTask();
     expect(sameTaskInput(t, { ...t, upkeep: false, goalId: null })).toBe(true);
     expect(sameTaskInput(t, { ...t, goalId: A })).toBe(false);
+  });
+});
+
+describe("toggleLink", () => {
+  const upkeep = { goalId: null, upkeep: true };
+  it("picks one link at a time, and a second tap clears it", () => {
+    expect(toggleLink(stored, upkeep)).toEqual(upkeep);
+    expect(toggleLink(upkeep, stored)).toEqual(stored);
+    expect(toggleLink(stored, stored)).toEqual({ goalId: null, upkeep: false });
+  });
+});
+
+describe("with an archived goal", () => {
+  const goals = [
+    { id: A, name: "Goal A", archived: false },
+    { id: B, name: "Goal B", archived: true },
+  ];
+
+  it("offers it only to a task already linked to it", () => {
+    const ids = (goalId: string | null) =>
+      pickableGoals(goals, { goalId, upkeep: false }).map((g) => g.id);
+    expect(ids(null)).toEqual([A]);
+    expect(ids(B)).toEqual([A, B]);
+  });
+
+  it("lists its time apart from the active rows", () => {
+    const { rows, archived } = goalPageRows(
+      goals,
+      [
+        { goal: B, trackedMinutes: 30, sharePercent: 25 },
+        { goal: "upkeep", trackedMinutes: 90, sharePercent: 75 },
+      ],
+      [{ goalId: A }, { upkeep: true }, { upkeep: true }, {}],
+    );
+    expect(rows.map((r) => [r.key, r.minutes, r.detail])).toEqual([
+      [A, 0, "1 task"],
+      ["upkeep", 90, "2 tasks · necessary, serves no goal"],
+      ["unclassified", 0, "1 task · ask Claude to suggest links"],
+    ]);
+    expect(archived.map((r) => [r.key, r.minutes, r.detail])).toEqual([
+      [B, 30, "no tasks"],
+    ]);
+  });
+});
+
+describe("goalPageRows", () => {
+  const goals = [
+    { id: A, name: "Goal A", archived: false },
+    { id: B, name: "Goal B", archived: false },
+  ];
+
+  it("puts the goal with the most time first", () => {
+    const { rows } = goalPageRows(
+      goals,
+      [
+        { goal: A, trackedMinutes: 10, sharePercent: 25 },
+        { goal: B, trackedMinutes: 30, sharePercent: 75 },
+      ],
+      [],
+    );
+    expect(rows.map((r) => r.key)).toEqual([B, A, "upkeep", "unclassified"]);
+  });
+
+  it("claims no time and no task count before they load", () => {
+    const { rows } = goalPageRows(goals, undefined, undefined);
+    expect(rows.map((r) => [r.minutes, r.detail])).toEqual([
+      [null, ""],
+      [null, ""],
+      [null, "necessary, serves no goal"],
+      [null, "ask Claude to suggest links"],
+    ]);
   });
 });

@@ -237,6 +237,7 @@ export default function RootLayout() {
                       name="tasks/[id]/edit"
                       options={{ presentation: "modal", title: "Edit task" }}
                     />
+                    <Stack.Screen name="goals" options={{ title: "" }} />
                     <Stack.Screen
                       name="settings"
                       options={{ title: "Settings" }}

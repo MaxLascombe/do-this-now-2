@@ -15,7 +15,7 @@ import type { BetweenState } from '@dtn/shared/between'
 import { TOKEN_TIMEOUT_MS, withTimeout } from '@dtn/shared/boot'
 import { getTzOffsetMin } from '@dtn/shared/time'
 import { UndoProvider } from '@dtn/shared/undo'
-import type { Goal } from '@dtn/shared/goals'
+import type { Goal, GoalTime } from '@dtn/shared/goals'
 import type { UserSettings } from '@dtn/shared/settings'
 import type { HistoryEntry, StatsResult, Task } from '@dtn/shared/types'
 import { type ReactNode, useMemo } from 'react'
@@ -179,6 +179,7 @@ function createMobileApi(getToken: () => Promise<string | null>): ApiClient {
         call<Goal>('/api/goals', { method: 'POST', body: { name } }),
       update: (id, patch) =>
         call<Goal>(`/api/goals/${id}`, { method: 'PATCH', body: patch }),
+      time: () => call<GoalTime[]>('/api/goals/time'),
     },
     settings: {
       get: () => call<UserSettings>('/api/settings'),
